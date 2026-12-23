@@ -1,0 +1,290 @@
+import { randomBytes } from "node:crypto";
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { extname, join, normalize, resolve, sep } from "node:path";
+import { WebSocketServer, type WebSocket } from "ws";
+import type { Spielleiter } from "../meister/meister.js";
+import { EIGENSCHAFTEN, HELDENTYPEN } from "../modell.js";
+import type { HeldEingabe } from "../spiel/heldenerschaffung.js";
+import type { Runde } from "../spiel/runde.js";
+import type { Speicher } from "../spiel/speicher.js";
+import type { Vorleser } from "../sprache/vorleser.js";
+import { regelwerk } from "../regeln/regelwerk.js";
+import { sichtbar, type Spiel } from "../spiel/spiel.js";
+import type { QrCode, VomClient, VomServer } from "./protokoll.js";
+
+interface Verbindung {
+  ws: WebSocket;
+  rolle: "spieler" | "tisch" | "leitung";
+  spielerId?: string;
+}
+
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".json": "application/json",
+  ".woff2": "font/woff2",
+};
+
+export interface ServerTeile {
+  spiel: Spiel;
+  runde: Runde;
+  meister: Spielleiter;
+  speicher: Speicher;
+  /** Fehlt er, bleibt die Runde stumm. */
+  vorleser?: Vorleser;
+  /** Adresse, unter der die Handys den Server erreichen (für QR-Codes), z. B. http://192.168.1.5:3000 */
+  basisUrl?: string;
+  /** Verzeichnis mit der gebauten Oberfläche. */
+  webVerzeichnis: string;
+}
+
+/**
+ * HTTP für die Oberfläche, WebSocket für das Spiel. Wer welchen Ausschnitt
+ * sieht, entscheidet allein der Token im Link: Spieler, Leitung oder (ohne
+ * Token) die Tischansicht.
+ */
+export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basisUrl, webVerzeichnis }: ServerTeile): {
+  server: Server;
+  leitungToken: string;
+} {
+  let leitungToken = speicher.lies<string>("leitung");
+  if (!leitungToken) {
+    leitungToken = randomBytes(6).toString("hex");
+    speicher.schreibe("leitung", leitungToken);
+  }
+
+  const wurzel = resolve(webVerzeichnis);
+  const server = createServer((req, res) => {
+    const pfad = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
+    // Wiederholen: Ton einer früheren Erzählung (neu) bereitstellen und sagen, wie viele Teile es sind.
+    const nochmal = /^\/sprache\/(\d+)$/.exec(pfad);
+    if (nochmal) {
+      const id = Number(nochmal[1]);
+      const e = vorleser && spiel.ereignisseFuer().find((x) => x.id === id);
+      if (!vorleser || !e || e.art !== "erzaehlung") {
+        res.writeHead(404).end();
+        return;
+      }
+      const teile = vorleser.teileVon(id) ?? vorleser.bereite(id, e.text);
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ teile }));
+      return;
+    }
+    const sprache = /^\/sprache\/(\d+)\/(\d+)$/.exec(pfad);
+    if (sprache) {
+      const ton = vorleser?.hole(Number(sprache[1]), Number(sprache[2]));
+      if (!ton) {
+        res.writeHead(404).end();
+        return;
+      }
+      ton.then(
+        (wav) => res.writeHead(200, { "content-type": "audio/wav", "content-length": wav.length, "cache-control": "no-store" }).end(wav),
+        (err) => {
+          console.error(`Sprachausgabe: ${err instanceof Error ? err.message : err}`);
+          res.writeHead(503).end();
+        },
+      );
+      return;
+    }
+    let datei = resolve(join(wurzel, normalize(pfad)));
+    if (datei !== wurzel && !datei.startsWith(wurzel + sep)) {
+      res.writeHead(403).end();
+      return;
+    }
+    // Unbekannte Pfade ohne Dateiendung sind Seiten der Oberfläche.
+    if (!existsSync(datei) || statSync(datei).isDirectory()) {
+      if (extname(pfad)) {
+        res.writeHead(404).end();
+        return;
+      }
+      datei = join(wurzel, "index.html");
+    }
+    if (!existsSync(datei)) {
+      res.writeHead(503, { "content-type": "text/plain; charset=utf-8" }).end("Oberfläche fehlt: erst `pnpm build` ausführen.");
+      return;
+    }
+    res.writeHead(200, { "content-type": MIME[extname(datei)] ?? "application/octet-stream" });
+    createReadStream(datei).pipe(res);
+  });
+
+  const verbindungen = new Set<Verbindung>();
+  const sende = (v: Verbindung, n: VomServer) => {
+    if (v.ws.readyState === v.ws.OPEN) v.ws.send(JSON.stringify(n));
+  };
+  const anAlle = (n: VomServer) => verbindungen.forEach((v) => sende(v, n));
+  const sicht = (v: Verbindung) =>
+    v.rolle === "spieler" && v.spielerId
+      ? spiel.spielerSicht(v.spielerId)
+      : v.rolle === "leitung"
+        ? spiel.leitungSicht()
+        : spiel.tischSicht();
+
+  // Ein Spieler-Link ist ein Schlüssel zu dessen Geheimnissen. Die Tischansicht kennt ihn
+  // deshalb nur, solange die Leitung ihn dort ausdrücklich zeigen lässt; gespeichert wird das nicht.
+  const qrGezeigt = new Set<string>();
+  const qrCodes = (): QrCode[] =>
+    spiel
+      .leitungSicht()
+      .spieler.filter((s) => qrGezeigt.has(s.id))
+      .map((s) => ({ spielerId: s.id, name: s.name, link: `${basisUrl ?? ""}/?t=${s.token}` }));
+  const sendeQr = () => {
+    const codes = qrCodes();
+    for (const v of verbindungen) if (v.rolle !== "spieler") sende(v, { typ: "qr", codes });
+  };
+
+  spiel.beiEreignis = (e) => {
+    for (const v of verbindungen) if (sichtbar(e, v.spielerId)) sende(v, { typ: "ereignis", ereignis: e });
+    // Vorgelesen wird nur, was alle hören dürfen, und nur am Tisch.
+    if (vorleser && e.art === "erzaehlung" && e.sichtbarFuer === "alle") {
+      const teile = vorleser.bereite(e.id, e.text);
+      for (const v of verbindungen) if (v.rolle === "tisch") sende(v, { typ: "sprache", ereignisId: e.id, teile });
+    }
+  };
+  // Mehrere Änderungen in einem Schritt ergeben eine einzige neue Sicht.
+  let sichtGeplant = false;
+  spiel.beiAenderung = () => {
+    if (sichtGeplant) return;
+    sichtGeplant = true;
+    setImmediate(() => {
+      sichtGeplant = false;
+      for (const v of verbindungen) sende(v, { typ: "sicht", sicht: sicht(v) });
+    });
+  };
+  meister.beiTeil = (text) => anAlle({ typ: "teil", text });
+  runde.beiStatus = () => anAlle({ typ: "status", beschaeftigt: runde.beschaeftigt });
+
+  const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 64 * 1024 });
+  wss.on("connection", (ws, req) => {
+    const token = new URL(req.url ?? "/", "http://x").searchParams.get("t");
+    const spieler = token ? spiel.spielerMitToken(token) : undefined;
+    if (token && token !== leitungToken && !spieler) {
+      ws.close(4001, "Unbekannter Link");
+      return;
+    }
+    const v: Verbindung = { ws, rolle: spieler ? "spieler" : token ? "leitung" : "tisch", spielerId: spieler?.id };
+    verbindungen.add(v);
+    ws.on("close", () => verbindungen.delete(v));
+    ws.on("error", () => verbindungen.delete(v));
+    sende(v, { typ: "regelwerk", regelwerk: regelwerk() });
+    sende(v, { typ: "sicht", sicht: sicht(v) });
+    sende(v, { typ: "verlauf", ereignisse: spiel.ereignisseFuer(v.spielerId) });
+    sende(v, { typ: "status", beschaeftigt: runde.beschaeftigt });
+    if (v.rolle !== "spieler") sende(v, { typ: "qr", codes: qrCodes() });
+    // Hat der Spieler seinen Link geöffnet, verschwindet der Code vom Tisch.
+    else if (v.spielerId && qrGezeigt.delete(v.spielerId)) sendeQr();
+
+    ws.on("message", (daten) => {
+      try {
+        const hinweis = verarbeite(v, JSON.parse(String(daten)) as VomClient);
+        if (hinweis) sende(v, { typ: "hinweis", text: hinweis });
+        void runde.anstossen();
+      } catch (err) {
+        sende(v, { typ: "fehler", text: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  });
+
+  function verarbeite(v: Verbindung, n: VomClient): string | void {
+    if (typeof n !== "object" || n === null) throw new Error("Ungültige Nachricht.");
+    // Die Erzählstufe ist kein Geheimnis und keine Regel: Tisch und Leitung dürfen sie umstellen.
+    if (n.typ === "kampfstil" && v.rolle !== "spieler") return spiel.kampfstilSetzen(n.stil);
+    if (v.rolle === "spieler" && v.spielerId) {
+      switch (n.typ) {
+        case "aktion":
+          return spiel.aktion(v.spielerId, text(n.text, 2000));
+        case "bewegen": {
+          const figur = spiel.figurVon(v.spielerId);
+          if (!figur) throw new Error("Du hast noch keinen Helden.");
+          return spiel.bewegen(figur.id, { x: ganzzahl(n.x), y: ganzzahl(n.y) }, v.spielerId);
+        }
+        case "wurf":
+          return spiel.wurfEintragen(v.spielerId, ganzzahl(n.anforderungId), ganzzahl(n.ergebnis));
+        case "wuerfle_fuer_mich":
+          spiel.wuerfleFuer(v.spielerId, ganzzahl(n.anforderungId));
+          for (const x of verbindungen) if (x.rolle === "tisch") sende(x, { typ: "wuerfelklang" });
+          return;
+        case "kampfwurf": {
+          const oder = (x: unknown) => (x === undefined || x === null ? undefined : ganzzahl(x));
+          return spiel.kampfwurfEintragen(v.spielerId, ganzzahl(n.anforderungId), {
+            attacke: oder(n.attacke),
+            parade: oder(n.parade),
+            trefferpunkte: oder(n.trefferpunkte),
+          });
+        }
+        case "held_erschaffen": {
+          const { offen } = spiel.heldErschaffen(v.spielerId, heldEingabe(n.eingabe));
+          return offen.length ? `Noch offen: ${offen.join("; ")}.` : undefined;
+        }
+      }
+    }
+    if (v.rolle === "leitung") {
+      switch (n.typ) {
+        case "spieler_anlegen":
+          spiel.spielerAnlegen(text(n.name, 40));
+          return;
+        case "bewegen":
+          return spiel.bewegen(text(n.id, 60), { x: ganzzahl(n.x), y: ganzzahl(n.y) });
+        case "spieler_entfernen": {
+          const id = text(n.spielerId, 40);
+          spiel.spielerEntfernen(id);
+          if (qrGezeigt.delete(id)) sendeQr();
+          // Offene Ansichten dieses Spielers schließen; der Link ist ab jetzt ungültig.
+          for (const x of [...verbindungen]) {
+            if (x.spielerId !== id) continue;
+            verbindungen.delete(x); // sofort, sonst bekäme sie noch eine Sicht für einen Spieler, den es nicht mehr gibt
+            x.ws.close(4001, "Entfernt");
+          }
+          return;
+        }
+        case "starten":
+          return spiel.starten();
+        case "anforderung_abbrechen":
+          return spiel.anforderungAbbrechen(ganzzahl(n.anforderungId));
+        case "qr_zeigen": {
+          const id = text(n.spielerId, 40);
+          if (n.an === true && spiel.leitungSicht().spieler.some((s) => s.id === id)) qrGezeigt.add(id);
+          else qrGezeigt.delete(id);
+          sendeQr();
+          return;
+        }
+        case "erneut":
+          return;
+      }
+    }
+    throw new Error("Das ist in dieser Ansicht nicht erlaubt.");
+  }
+
+  return { server, leitungToken };
+}
+
+function text(wert: unknown, hoechstens: number): string {
+  if (typeof wert !== "string") throw new Error("Text erwartet.");
+  return wert.slice(0, hoechstens);
+}
+
+function ganzzahl(wert: unknown): number {
+  if (typeof wert !== "number" || !Number.isInteger(wert)) throw new Error("Ganze Zahl erwartet.");
+  return wert;
+}
+
+/** Eingaben aus dem Browser sind ungeprüft; hier werden sie in Form gebracht. */
+function heldEingabe(e: unknown): HeldEingabe {
+  if (typeof e !== "object" || e === null) throw new Error("Ungültige Heldendaten.");
+  const r = e as Record<string, unknown>;
+  const typ = HELDENTYPEN.find((t) => t === r.heldentyp);
+  if (!typ) throw new Error("Unbekannter Heldentyp.");
+  const w = (typeof r.wuerfe === "object" && r.wuerfe !== null ? r.wuerfe : {}) as Record<string, unknown>;
+  const wuerfe = Object.fromEntries(EIGENSCHAFTEN.map((k) => [k, ganzzahl(w[k])])) as HeldEingabe["wuerfe"];
+  return {
+    name: text(r.name, 40),
+    heldentyp: typ,
+    wuerfe,
+    startkapitalWurf: ganzzahl(r.startkapitalWurf),
+    waffe: r.waffe ? text(r.waffe, 40) : undefined,
+    ruestung: r.ruestung ? text(r.ruestung, 40) : undefined,
+    schild: r.schild === true,
+  };
+}

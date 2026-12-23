@@ -1,0 +1,178 @@
+:root {
+  --grund: #1c1814;
+  --flaeche: #27211b;
+  --rand: #3d342a;
+  --text: #ece3d3;
+  --leise: #a99b86;
+  --gold: #d9a441;
+  --rot: #c8553d;
+  --blau: #7fa6c9;
+  color-scheme: dark;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body { background: var(--grund); color: var(--text); }
+h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 600; margin: 0 0 .4rem; line-height: 1.2; }
+h1 { font-size: 1.6rem; color: var(--gold); }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1rem; color: var(--gold); margin-top: .8rem; }
+h3:first-child { margin-top: 0; }
+p { margin: 0 0 .6rem; }
+ul { margin: 0; padding-left: 1.1rem; }
+.leise { color: var(--leise); font-size: .9rem; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+input, select, textarea {
+  background: var(--grund); border: 1px solid var(--rand); border-radius: 8px; padding: .55rem .7rem; width: 100%;
+}
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+button {
+  background: var(--flaeche); border: 1px solid var(--rand); border-radius: 8px; padding: .55rem .9rem; cursor: pointer; white-space: nowrap;
+}
+button.haupt { background: var(--gold); border-color: var(--gold); color: #1c1814; font-weight: 600; }
+button:disabled { opacity: .45; cursor: default; }
+button.aktiv { border-color: var(--gold); color: var(--gold); }
+label { display: block; margin-bottom: .7rem; font-size: .9rem; color: var(--leise); }
+label > input, label > select { margin-top: .25rem; color: var(--text); font-size: 1rem; }
+fieldset { border: 0; border-top: 1px solid var(--rand); margin: 1rem 0 0; padding: .8rem 0 0; }
+legend { padding: 0 .5rem 0 0; color: var(--gold); font-family: Georgia, serif; }
+
+.karte { background: var(--flaeche); border: 1px solid var(--rand); border-radius: 12px; padding: 1rem; margin-bottom: .8rem; }
+.zeile { display: flex; align-items: center; gap: .7rem; justify-content: space-between; }
+.zeile > span { flex: 1; }
+input.wuerfel { width: 4.2rem; text-align: center; font-size: 1.1rem; margin: 0; flex: none; }
+input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
+.wert { width: 2rem; text-align: right; font-size: 1.1rem; color: var(--text); }
+.auswahl { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
+.haken { display: flex; align-items: center; gap: .6rem; color: var(--text); }
+.haken input { width: auto; margin: 0; }
+
+.hinweisseite { display: grid; place-items: center; height: 100%; padding: 2rem; text-align: center; color: var(--leise); }
+.band { position: fixed; top: 0; left: 0; right: 0; background: var(--rot); color: #fff; text-align: center; padding: .3rem; font-size: .85rem; z-index: 3; }
+.meldung {
+  position: fixed; left: .8rem; right: .8rem; bottom: 5.5rem; max-width: 34rem; margin: 0 auto; z-index: 4;
+  display: flex; gap: .8rem; align-items: center; justify-content: space-between;
+  background: var(--flaeche); border: 1px solid var(--blau); border-radius: 10px; padding: .7rem .9rem; box-shadow: 0 6px 24px #0008;
+}
+.meldung.fehler { border-color: var(--rot); }
+
+/* Spieleransicht (Handy) */
+.spieler { max-width: 40rem; margin: 0 auto; padding: .8rem; min-height: 100%; display: flex; flex-direction: column; }
+.kopf { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem .6rem; margin: -.8rem -.8rem .8rem; padding: calc(.6rem + env(safe-area-inset-top)) .8rem .5rem; background: var(--grund); border-bottom: 1px solid var(--rand); }
+.leiste { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .9rem; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.kurzwert small { color: var(--leise); font-size: .72rem; letter-spacing: .04em; }
+.kurzwert.knapp { color: var(--rot); font-weight: 600; }
+.kurzwaffe { color: var(--leise); font-size: .85rem; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reiter { display: flex; gap: .3rem; }
+.reiter button { padding: .35rem .7rem; font-size: .9rem; }
+.wurf { border-color: var(--gold); }
+.wurf .zeile { justify-content: flex-start; }
+.fuss { position: sticky; bottom: 0; margin-top: auto; padding: .6rem 0 calc(.6rem + env(safe-area-inset-bottom)); background: var(--grund); }
+.fuss:empty { display: none; }
+.fuss .karte { margin-bottom: .6rem; box-shadow: 0 -6px 18px #0009; }
+.fuss .karte:last-child { margin-bottom: 0; }
+.eingabe { display: flex; gap: .5rem; align-items: flex-end; }
+.eingabe textarea { resize: none; }
+.bogen .raster { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem .4rem; }
+.wertfeld { text-align: center; }
+.wertfeld b { display: block; font-size: 1.5rem; font-family: Georgia, serif; }
+.wertfeld span { font-size: .75rem; color: var(--leise); }
+.balken { margin-top: .7rem; }
+.spur { height: .5rem; background: var(--grund); border-radius: 99px; overflow: hidden; margin-top: .25rem; }
+.fuellung { height: 100%; background: var(--gold); border-radius: 99px; transition: width .4s; }
+.fuellung.knapp { background: var(--rot); }
+
+/* Protokoll */
+.protokoll { flex: 1; padding: .2rem 0 1rem; }
+.protokoll p { margin: 0 0 .8rem; }
+.ende { scroll-margin-bottom: 14rem; }
+.erzaehlung { font-family: Georgia, "Times New Roman", serif; font-size: 1.08rem; line-height: 1.6; white-space: pre-wrap; }
+.erzaehlung.entsteht { opacity: .75; }
+.aktion { color: var(--leise); padding-left: .8rem; border-left: 2px solid var(--rand); white-space: pre-wrap; }
+.aktion.eigene { border-color: var(--gold); }
+.aktion b { color: var(--text); }
+.privat { background: #22303c; border: 1px solid var(--blau); border-radius: 10px; padding: .6rem .8rem; white-space: pre-wrap; }
+.privat b { display: block; color: var(--blau); font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; }
+.wurfzeile { font-size: .9rem; color: var(--gold); }
+.system, .denkt { font-size: .85rem; color: var(--leise); text-align: center; }
+.ort { text-align: center; margin: 1.2rem 0 .8rem; letter-spacing: .04em; }
+.ort::before, .ort::after { content: " · "; color: var(--rand); }
+
+/* Tisch und Leitung (großer Bildschirm) */
+.tisch { display: grid; grid-template-columns: minmax(0, 1fr) clamp(15rem, 28vw, 21rem); gap: 1.2rem; height: 100dvh; padding: 1.2rem; padding: max(1.2rem, env(safe-area-inset-top)) max(1.2rem, env(safe-area-inset-right)) max(1.2rem, env(safe-area-inset-bottom)) max(1.2rem, env(safe-area-inset-left)); }
+.buehne { overflow-y: auto; padding-right: .4rem; display: flex; flex-direction: column; }
+.seite { overflow-y: auto; display: flex; flex-direction: column; min-height: 0; }
+.seite > h1 { margin-bottom: .8rem; }
+.seite > * { flex-shrink: 0; }
+.bedienung { margin-top: auto; margin-bottom: 0; display: flex; flex-direction: column; gap: .5rem; position: sticky; bottom: 0; }
+.bedienung .stufen { margin-left: 0; }
+.bedienung .stufen button { flex: 1; }
+.qrkarte { margin-left: 0; margin-right: 0; text-align: center; }
+.qrkarte .qrbild { width: 100%; max-width: 14rem; margin: 0 auto; }
+.qrkarte figcaption { display: flex; flex-direction: column; margin-top: .5rem; font-size: 1.1rem; }
+.protokoll.gross .erzaehlung { font-size: 1.5rem; max-width: 46rem; }
+.protokoll.gross .aktion, .protokoll.gross .wurfzeile { font-size: 1.1rem; }
+.gruppe { list-style: none; padding: 0; }
+.gruppe li { padding: .4rem 0; border-bottom: 1px solid var(--rand); display: flex; flex-wrap: wrap; gap: 0 .5rem; align-items: baseline; }
+.gruppe li:last-child { border: 0; }
+.gruppe em { color: var(--rot); font-style: normal; font-size: .85rem; margin-left: auto; }
+.gruppe li.tot b { text-decoration: line-through; }
+.spielerliste { list-style: none; padding: 0; margin-bottom: .8rem; }
+.spielerliste li > :first-child { flex: 1; min-width: 0; }
+.spielerliste li { display: flex; justify-content: space-between; align-items: center; gap: .8rem; padding: .5rem 0; border-bottom: 1px solid var(--rand); }
+.spielerliste .link { display: block; font-size: .8rem; font-family: ui-monospace, monospace; color: var(--blau); overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .tisch { grid-template-columns: 1fr; height: auto; }
+  .protokoll.gross .erzaehlung { font-size: 1.15rem; }
+}
+.nochmal { display: inline-block; margin-left: .6rem; padding: .1rem .5rem; font: .8rem system-ui, sans-serif; color: var(--leise); vertical-align: middle; opacity: .55; }
+.nochmal:hover, .nochmal:focus-visible { opacity: 1; color: var(--gold); border-color: var(--gold); }
+.summe { color: var(--gold); font-size: 1.05rem; }
+.qrreihe { display: flex; flex-wrap: wrap; gap: .8rem; margin: .8rem 0; }
+.qrreihe figure { margin: 0; text-align: center; }
+.qrbild { width: 13rem; background: #fff; border-radius: 8px; overflow: hidden; line-height: 0; }
+.qrreihe figcaption { display: flex; flex-direction: column; margin-top: .5rem; font-size: 1.1rem; }
+.kampfwuerfe { align-items: flex-end; gap: .5rem; }
+.kampfwuerfe label { margin: 0; flex: 1; min-width: 0; color: var(--text); }
+.kampfwuerfe label small { color: var(--leise); }
+.kampfwuerfe label input.wuerfel { width: 100%; min-width: 0; display: block; }
+.stufen { display: flex; margin-left: auto; }
+.stufen button { border-radius: 0; margin-left: -1px; padding: .45rem .7rem; font-size: .9rem; }
+.stufen button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.stufen button:last-child { border-radius: 0 8px 8px 0; }
+.stufen button.aktiv { position: relative; z-index: 1; }
+.wuerfelknopf { font-size: 1.3rem; padding: .35rem .6rem; line-height: 1; }
+.kampfwuerfe { flex-wrap: wrap; } .kampfwuerfe label { flex: 1 0 4.5rem; }
+.leben { flex-basis: 100%; display: flex; align-items: center; gap: .5rem; margin-top: .15rem; }
+.leben .spur { flex: 1; margin-top: 0; background: #0006; }
+.leben b { min-width: 1.6rem; text-align: right; font-variant-numeric: tabular-nums; }
+.leben b { white-space: nowrap; } .leben b small { font-weight: 400; font-size: .72rem; color: var(--leise); }
+
+/* Karte und Kampfraster */
+.plan { margin: 0; }
+.plan svg { display: block; width: 100%; max-height: 70dvh; touch-action: manipulation; }
+.plan-raum rect { fill: #3a3128; stroke: #0003; stroke-width: .02; }
+.plan-raum.hier rect { fill: #5b4d3c; stroke: #0005; }
+.plan-raum rect.ziel { cursor: pointer; }
+.plan-raum rect.ziel:hover { fill: #75644d; }
+.plan-wand { fill: none; stroke: #b9a88c; stroke-width: .1; stroke-linecap: square; }
+.plan-tuer { stroke: #f0c35a; stroke-width: .34; stroke-linecap: butt; }
+.plan-tuer.vorhang { stroke-dasharray: .12 .08; }
+.plan-tuer.offen { stroke: #5b4d3c; }
+.plan-tuer.geheimtuer, .plan-tuer.falltuer, .plan-tuer.leiter, .plan-tuer.treppe { stroke: var(--blau); }
+.plan-stein circle { stroke: #1c1814; stroke-width: .06; }
+.plan-stein text { font: 600 .36px system-ui, sans-serif; fill: #1c1814; text-anchor: middle; pointer-events: none; }
+.plan-stein.eigener circle, .plan-stein.gewaehlt circle { stroke: #fff; stroke-width: .09; }
+.plan-stein.waehlbar { cursor: pointer; }
+.plan-stein.besiegt { opacity: .4; }
+.plan-stein { transition: transform .35s; }
+.plan figcaption { display: flex; flex-wrap: wrap; gap: .1rem .8rem; margin-top: .5rem; font-size: .85rem; }
+.plan figcaption i { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .3rem; }
+.plan figcaption .besiegt { opacity: .5; text-decoration: line-through; }
+.plankarte { display: flex; flex-direction: column; gap: .5rem; }
+.plankarte.gross { position: sticky; top: 0; z-index: 1; flex: none; box-shadow: 0 8px 20px #000a; }
+.plankarte.gross .plan svg { max-height: 48dvh; }
+.seite .plankarte { padding: .7rem; }
+.seite .plankarte .plan svg { max-height: 13rem; }
+.seite .plankarte button { padding: .3rem .6rem; font-size: .85rem; }

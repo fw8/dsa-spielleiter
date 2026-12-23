@@ -1,0 +1,86 @@
+{
+  "id": "muehlenkeller",
+  "titel": "Der Mühlenkeller",
+  "quelle": "Frei erfundenes Beispielabenteuer, gehört zu keinem veröffentlichten Regelwerk.",
+  "hintergrund": "Seit Tagen steht das Mühlrad still. Der Müller schwört, dass es nachts in seinem Keller scharrt, und bietet jedem ein Fass Mehl, der nachsieht.",
+  "meisterwissen": [
+    "Zwei Riesenratten haben sich durch einen alten Abwasserstollen in den Keller gegraben und nagen an der Welle des Mühlrads.",
+    "Hinter den Mehlsäcken im Vorratskeller liegt ein vergessener Stollen, in dem der Großvater des Müllers seine Ersparnisse versteckt hat."
+  ],
+  "startSzeneId": "hof",
+  "szenen": [
+    {
+      "id": "hof",
+      "titel": "Der Mühlenhof",
+      "vorlesetext": "Der Bach rauscht am stillen Mühlrad vorbei. Vor der Tür wartet der Müller, mehlbestäubt und blass, und zeigt wortlos auf die Kellertreppe.",
+      "allgemein": "Ein gepflasterter Hof zwischen Mühle und Bach.",
+      "speziell": "Das Mühlrad steht still, obwohl der Bach Wasser führt.",
+      "meister": ["Der Müller kommt nicht mit hinunter, leiht aber eine Laterne."],
+      "npcs": [{ "vorlageId": "mueller", "anzahl": 1 }],
+      "ausgaenge": [{ "nach": "treppe", "beschreibung": "Die Kellertreppe neben der Mühlentür", "art": "treppe", "verborgen": false }],
+      "schaetze": []
+    },
+    {
+      "id": "treppe",
+      "titel": "Der Kellergang",
+      "allgemein": "Ein schmaler, feuchter Gang, drei Schritt lang.",
+      "speziell": "Im Staub verlaufen frische Schleifspuren.",
+      "meister": ["Die Spuren stammen von den Ratten."],
+      "npcs": [],
+      "ausgaenge": [
+        { "nach": "hof", "beschreibung": "Die Treppe hinauf in den Hof", "art": "treppe", "verborgen": false },
+        { "nach": "vorratskeller", "beschreibung": "Die angelehnte Brettertür am Ende des Ganges", "art": "tuer", "verborgen": false }
+      ],
+      "schaetze": [],
+      "plan": [{ "x": 1, "y": 3, "breite": 3, "hoehe": 1 }]
+    },
+    {
+      "id": "vorratskeller",
+      "titel": "Der Vorratskeller",
+      "allgemein": "Ein gewölbter Keller, drei Schritt breit und fünf Schritt lang.",
+      "speziell": "Mehlsäcke stapeln sich an der Ostwand, einige sind aufgerissen.",
+      "meister": ["Die Ratten greifen an, sobald jemand die Säcke berührt.", "Hinter den Säcken ist die Wand hohl."],
+      "npcs": [{ "vorlageId": "riesenratte", "anzahl": 2 }],
+      "ausgaenge": [
+        { "nach": "treppe", "beschreibung": "Die Brettertür zum Gang", "art": "tuer", "verborgen": false },
+        { "nach": "stollen", "beschreibung": "Ein niedriger Durchbruch hinter den Mehlsäcken", "art": "geheimtuer", "verborgen": true, "hinweis": "Wird gefunden, wenn jemand die Säcke beiseite räumt." }
+      ],
+      "schaetze": [],
+      "plan": [{ "x": 4, "y": 1, "breite": 3, "hoehe": 5 }]
+    },
+    {
+      "id": "stollen",
+      "titel": "Der vergessene Stollen",
+      "allgemein": "Ein niedriger Stollen, zwei Schritt tief.",
+      "speziell": "Am Ende steht ein kleiner eisenbeschlagener Kasten.",
+      "meister": ["Der Kasten ist unverschlossen."],
+      "npcs": [],
+      "ausgaenge": [{ "nach": "vorratskeller", "beschreibung": "Zurück durch den Durchbruch", "art": "geheimtuer", "verborgen": false }],
+      "schaetze": ["Im Kasten liegen 30 Silbertaler. Sie gehören rechtmäßig dem Müller."],
+      "plan": [{ "x": 7, "y": 3, "breite": 2, "hoehe": 1 }]
+    }
+  ],
+  "npcs": [
+    {
+      "id": "mueller",
+      "name": "Der Müller",
+      "beschreibung": "Ein breiter, ängstlicher Mann mit Mehl im Bart.",
+      "verhalten": ["Redet viel, wenn er Angst hat.", "Betritt den Keller auf keinen Fall."],
+      "wissen": ["Das Scharren begann vor vier Nächten.", "Sein Großvater galt als geizig; vom Versteck weiß er nichts."]
+    },
+    {
+      "id": "riesenratte",
+      "name": "Riesenratte",
+      "beschreibung": "Groß wie ein Hofhund, mit gelben Zähnen.",
+      "werte": { "mut": 8, "attacke": 8, "parade": 6, "ruestungsschutz": 1, "lebensenergie": 10, "trefferpunkte": "1W6+1", "monsterklasse": 5 },
+      "verhalten": ["Flieht in den Abwasserstollen, sobald die andere Ratte besiegt ist."],
+      "wissen": []
+    }
+  ],
+  "abschluss": {
+    "bedingung": "Die Ratten sind vertrieben oder besiegt und der Müller weiß es.",
+    "abenteuerpunkteJeHeld": 20,
+    "belohnung": "Ein Fass Mehl und ein Abendessen in der Mühle."
+  },
+  "luecken": []
+}

@@ -1,0 +1,78 @@
+import { networkInterfaces } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ladeAbenteuer } from "../abenteuer/laden.js";
+import { ladeRegelwerk } from "../regeln/laden.js";
+import { AttrappenLlm } from "../meister/attrappe.js";
+import { ClaudeCodeMeister } from "../meister/claudecode.js";
+import { AnthropicLlm, Meister } from "../meister/meister.js";
+import { Runde } from "../spiel/runde.js";
+import { Speicher } from "../spiel/speicher.js";
+import { Spiel } from "../spiel/spiel.js";
+import { existsSync } from "node:fs";
+import { ladeAussprache, starteSprachserver, Vorleser } from "../sprache/vorleser.js";
+import { erstelleServer } from "./server.js";
+
+const wurzel = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+// Eigene Einstellungen des Rechners (Pfade, Stimme) stehen in einer .env neben package.json; sie gehört nicht ins Repo.
+if (existsSync(join(wurzel, ".env"))) process.loadEnvFile(join(wurzel, ".env"));
+const port = Number(process.env.DSA_PORT ?? 3000);
+
+// Die Werte aus dem Regelbuch liegen wie das Abenteuer nur lokal vor.
+ladeRegelwerk(process.env.DSA_REGELWERK ?? join(wurzel, "material", "aufbereitet", "regelwerk.json"));
+const abenteuer = ladeAbenteuer(
+  process.env.DSA_ABENTEUER ?? join(wurzel, "material", "aufbereitet", "silvanas-befreiung.json"),
+);
+const speicher = new Speicher(process.env.DSA_DB ?? join(wurzel, "spiel.sqlite"));
+const spiel = new Spiel(abenteuer, speicher);
+// Wie der Spielleiter das Sprachmodell erreicht: "api" (Claude-API), "claude-code"
+// (lokal installiertes Claude Code mit dessen Login) oder "attrappe" (gar nicht).
+const weg = process.env.DSA_MEISTER ?? "api";
+if (!["api", "claude-code", "attrappe"].includes(weg)) throw new Error(`Unbekannter Wert für DSA_MEISTER: ${weg}`);
+const meister =
+  weg === "claude-code"
+    ? new ClaudeCodeMeister(abenteuer, spiel, speicher)
+    : new Meister(abenteuer, spiel, speicher, weg === "attrappe" ? new AttrappenLlm() : new AnthropicLlm());
+const runde = new Runde(spiel, meister);
+
+// Sprachausgabe: lokal über sprache/sprachserver.py (mlx-audio, Voxtral). DSA_SPRACHE_PYTHON nennt
+// ein Python mit mlx-audio; ohne diese Angabe bleibt die Sprache aus. DSA_SPRACHE=aus schaltet sie ab,
+// DSA_SPRACHE_URL nutzt stattdessen einen schon laufenden Sprachserver.
+const python = process.env.DSA_SPRACHE_PYTHON ?? "";
+let sprachUrl = process.env.DSA_SPRACHE_URL;
+let spracheBereit: Promise<boolean> | undefined;
+if (process.env.DSA_SPRACHE !== "aus" && !sprachUrl && existsSync(python)) {
+  const s = starteSprachserver(python, join(wurzel, "sprache", "sprachserver.py"), Number(process.env.DSA_SPRACHE_PORT ?? 8791));
+  sprachUrl = s.url;
+  spracheBereit = s.bereit;
+}
+const vorleser =
+  process.env.DSA_SPRACHE !== "aus" && sprachUrl
+    ? new Vorleser({
+        url: sprachUrl,
+        stimme: process.env.DSA_STIMME ?? "de_male",
+        aussprache: ladeAussprache(process.env.DSA_AUSSPRACHE ?? join(wurzel, "material", "aufbereitet", "aussprache.tsv")),
+      })
+    : undefined;
+const adressen = Object.values(networkInterfaces())
+  .flat()
+  .filter((n) => n && n.family === "IPv4" && !n.internal)
+  .map((n) => n!.address);
+const basis = `http://${adressen[0] ?? "localhost"}:${port}`;
+
+const { server, leitungToken } = erstelleServer({ spiel, runde, meister, speicher, vorleser, basisUrl: basis, webVerzeichnis: join(wurzel, "web", "dist") });
+
+server.listen(port, "0.0.0.0", () => {
+  console.log(`Abenteuer: ${abenteuer.titel}`);
+  console.log(`Spielleiter: ${{ api: "Claude-API", "claude-code": "lokales Claude Code", attrappe: "Attrappe, kein Sprachmodell" }[weg]}`);
+  console.log(`Leitung (Spieler anlegen, starten): ${basis}/?t=${leitungToken}`);
+  console.log(`Tischansicht:                       ${basis}/`);
+  if (!vorleser) console.log("Sprachausgabe: aus");
+  else if (!spracheBereit) console.log(`Sprachausgabe: ${sprachUrl}`);
+  else {
+    console.log("Sprachausgabe: Stimme wird geladen …");
+    void spracheBereit.then((ok) => console.log(ok ? "Sprachausgabe: bereit" : "Sprachausgabe: Sprachserver ist nicht gestartet"));
+  }
+  // Ein unterbrochener Zug wird nach dem Neustart fortgesetzt.
+  void runde.anstossen();
+});

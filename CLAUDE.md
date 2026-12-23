@@ -1,0 +1,130 @@
+# KI-Spielleiter für DSA
+
+KI-gestützter Spielleiter für Das Schwarze Auge: führt Abenteuer, spielt NPCs,
+übernimmt Buchhaltung und Regelarbeit. Die Spieler würfeln selbst mit echten
+Würfeln und geben die Ergebnisse ein.
+
+## Entscheidungen (22.12.2026)
+
+- **Edition:** DSA 1. Gewünscht ist Basis plus Ausbau-Spiel; vorhanden ist
+  bisher nur das Basis-Regelbuch 1 "Der Weg ins Abenteuer" (1984). Ausbau-Regeln
+  ("Die Helden des Schwarzen Auges") erst umsetzen, wenn sie gescannt vorliegen.
+- **Runde:** gemeinsam am Tisch, 4 bis 5 Spieler. Server läuft lokal im WLAN,
+  Handys als Spieleransicht, ein gemeinsamer Bildschirm als Tischansicht.
+- **Stack:** TypeScript durchgehend. Node-Server mit WebSockets, SQLite,
+  React-Oberfläche, Claude-API als Spielleiter. Paketmanager: pnpm.
+- **Material:** Handy-Scans ohne Textebene in `material/` (gut lesbar, direkt
+  als PDF-Seiten lesen). Vorhanden: `regelwerk/Regelbuch 1.pdf` (S. 6-19) und
+  `abenteuer/Silvanas Befreiung.pdf` (S. 20-28). Weltbände später.
+- **Erstes Abenteuer:** "Silvanas Befreiung" aus dem Regelbuch 1. Aufbereitet in
+  `material/aufbereitet/silvanas-befreiung.json` (ignoriert, nicht committen);
+  Format `Abenteuer` in `src/modell.ts`, Laden und Prüfen in `src/abenteuer/laden.ts`.
+  Der Grundrissplan fehlt in den Scans; die Rasterlage der Räume (`plan`) ist von
+  einem Foto im Netz abgelesen. Alle Lücken stehen im Feld `luecken`.
+- **Spoilerschutz:** An Spieler geht nur, was `spielersicht()` liefert. Felder
+  `meister`, `schaetze`, `hinweis`, `verhalten`, `wissen`, `meisterwissen` sind
+  nur für den Spielleiter.
+- **Sprache lokal statt Cloud:** alles über `mlx-audio` auf dem Mac. Das Python dafür
+  nennt `DSA_SPRACHE_PYTHON` (in `.env`, nicht im Repo).
+  - Sprachausgabe: Voxtral TTS (`mlx-community/Voxtral-4B-TTS-2603-mlx-bf16`,
+    20 feste Stimmen, deutsch `de_female`/`de_male`; Gewichte CC-BY-NC, privat ok).
+  - Stimmklon aus 8-15 s Vorlage plus genauem Wortlaut: Qwen3-TTS Base 1.7B.
+  - Spracherkennung: `parakeet-tdt-0.6b-v3`, auch `whisper-large-v3-turbo` liegt im Cache.
+  - Anbindung an Node: `mlx_audio.server` bietet eine OpenAI-kompatible HTTP-API
+    (`/v1/audio/speech`, `/v1/audio/transcriptions`, Realtime-WebSocket).
+  - Gemessen 22.12.2026 (M4 Pro, Voxtral): Laden 3,5 s, mit `stream=True` erster
+    Ton nach ca. 1,4 s, 6 s Audio in ca. 4,3 s erzeugt.
+  - Aussprache von Eigennamen über eine Ersetzungstabelle lösen (dort bewährt).
+
+- **Öffentliches Repo (seit 23.12.2026):** Alles, was aus dem Regelbuch stammt, liegt nur lokal:
+  Waffen, Rüstungen, Startwerte der Heldentypen und Zauber in `material/aufbereitet/regelwerk.json`
+  (Format `Regelwerk` in `src/regeln/regelwerk.ts`, geladen über `DSA_REGELWERK`), die Zauberformeln als
+  Code in `material/regeln-lokal/`. Im Repo stehen nur Mechanik, Format und frei erfundene Beispiele
+  (`beispiele/`, `src/regeln/testregelwerk.ts`). Tests laufen mit den erfundenen Werten.
+
+## Leitprinzip
+
+Das LLM erzählt, der Spielzustand lebt in Code und Datenbank. Das Modell ändert
+Zustand nur über Werkzeugaufrufe; Regeln werden deterministisch im Code
+ausgewertet (`src/regeln/`).
+
+## Regeln
+
+- Regelwerte nie aus dem Gedächtnis ergänzen. Was nicht gegen das gescannte
+  Material geprüft ist, bleibt offen oder wird im Code als ungeprüft markiert.
+- Urheberrechtlich geschütztes Material liegt nur in `material/` (ignoriert)
+  und wird nie committet.
+- Fachbegriffe im Code auf Deutsch (Figur, Probe, Attacke, Szene).
+
+## Reihenfolge
+
+1. Textbasiert: ein Abenteuer, Spielzustand, Proben, Charakterbögen, private Nachrichten.
+2. Karte und Kampfraster.
+3. Sprache (Push-to-Talk am Handy, feste Stimme pro NPC).
+4. Bilder.
+
+## Aufbau (Stufe 1, Stand 22.12.2026)
+
+- `src/regeln/`: Regeln des Basis-Spiels, reine Funktionen.
+- `src/spiel/spiel.ts`: Spielzustand und alle erlaubten Änderungen (Würfelanforderungen,
+  Kampfablauf, Sichten für Spieler, Tisch, Leitung). `speicher.ts`: SQLite über das
+  eingebaute `node:sqlite` (Stand als JSON, Ereignisprotokoll, LLM-Verlauf).
+  `runde.ts`: stößt den Spielleiter an, sobald Post da ist und kein Wurf offen ist.
+- `src/meister/`: Systemprompt, Werkzeuge und Schleife des Spielleiters. Messages API
+  mit eigener Schleife, weil ein Zug auf echte Würfel der Spieler wartet. Modell
+  `claude-opus-5-6` (über `DSA_MODELL` änderbar), Streaming, Prompt-Cache, Verlauf nur
+  anhängen. `attrappe.ts` ersetzt das Modell für Versuche ohne API-Zugang.
+  `claudecode.ts`: derselbe Spielleiter über das lokal installierte Claude Code
+  (Agent SDK, Login von Claude Code statt API-Schlüssel). Claude Code führt dort
+  Werkzeugschleife und Verlauf als eigene Sitzung; freigegeben sind nur die
+  Spielwerkzeuge (MCP-Server im Prozess), keine eingebauten Werkzeuge, keine
+  Einstellungen des Rechners. Am 22.12.2026 echt geprüft: Eröffnung, Zug, Szenenwechsel.
+- `src/server/`: HTTP und WebSocket (`ws`). Der Token im Link bestimmt die Rolle:
+  Spieler, Leitung oder ohne Token die Tischansicht.
+- `web/`: React-Oberfläche (Vite), teilt Typen und Regeln mit `src/`.
+- Sprachausgabe (seit 22.12.2026): `sprache/sprachserver.py` ist ein eigener kleiner
+  HTTP-Server um Voxtral (`mlx-audio`), weil `mlx_audio.server` zusätzlich uvicorn braucht.
+  Der Spielserver startet ihn als Kindprozess mit dem Python aus `DSA_SPRACHE_PYTHON`. `src/sprache/vorleser.ts` teilt jede Erzählung in Sätze,
+  lässt sie nacheinander sprechen und reicht den Ton unter `/sprache/<ereignis>/<n>` an
+  die Tischansicht (Knopf "Vorlesen einschalten"). Private Nachrichten werden nie
+  gesprochen. Aussprachetabelle optional in `material/aufbereitet/aussprache.tsv`
+  (Name, Tab, Sprechweise). Gemessen: 5 s Ton in etwa 4 s.
+- Kampf (seit 23.12.2026): Werkzeug `kampfrunde` bündelt eine ganze Runde. Der Server würfelt
+  zuerst die Attacken der Gegner, jeder beteiligte Spieler bekommt eine Karte für Attacke,
+  Parade (nur wenn nötig) und Trefferpunkte, alle würfeln gleichzeitig, ausgewertet wird nach
+  Mut am Stück (`werteKampfrundeAus` in `spiel.ts`). Gleichstand beim Mut: Helden zuerst, das
+  ist eine eigene Festlegung. Erzählregeln für Kampfrunden stehen im Systemprompt;
+  die Erzählstufe (`knapp`, `normal`, `episch`) stellt die Runde in der Tischansicht um, sie
+  steht in jedem Stand an den Spielleiter; `DSA_KAMPFSTIL` setzt nur die Vorgabe. Kritische Treffer, Patzer und Moral gibt es
+  nicht, solange sie nicht gegen das Regelbuch geprüft sind.
+- Karte und Kampfraster (seit 23.12.2026, als Versuch): `src/spiel/karte.ts` baut aus den `plan`-Rechtecken
+  der Szenen die Karte, `web/src/Plan.tsx` zeichnet sie (SVG). Gezeigt werden nur betretene Räume, Türen
+  nur von dort aus, verborgene erst nach der Entdeckung; die Lage der Türen ist aus den Raumgrenzen
+  abgeleitet, nicht vom Plan abgelesen. Die Karte erscheint nur, wenn die aktuelle Szene einen Grundriss hat
+  (in der Stadt wird rein erzählt). Aufstellung in `Stand.positionen`: Helden stellen sich beim Betreten an
+  den Eingang, NPCs stellt der Spielleiter mit `aufstellen` oder sie treten in einer Kampfrunde neben ihren
+  Gegner. Spieler schieben den eigenen Helden (Reiter "Karte"), die Leitung jeden Stein. Helden dürfen in
+  jedem betretenen Raum stehen (getrennte Gruppe), der Spielstand kennt aber weiter nur eine gemeinsame Szene.
+  Die Aufstellung ist nur Anschauung: Regeln für Bewegung und Reichweite sind nicht gegen das Regelbuch
+  geprüft und nicht umgesetzt.
+- Würfe: Spieler würfeln alles für ihre Helden und tippen es ein; für NPCs würfelt
+  der Server. Das Modell erfindet keine Würfelergebnisse.
+- Offen: Zauber nur über allgemeine Werkzeuge (kein eigenes Zauber-Werkzeug), Einzelangriffe
+  außerhalb von `kampfrunde` führen nicht Buch über Paraden,
+  Dukaten/Heller werden nicht umgerechnet, Stufenanstieg ohne Steigerungen, kein
+  Kürzen des LLM-Verlaufs. Gegen die Claude-API direkt (`DSA_MEISTER=api`) ist noch
+  nichts gelaufen. Die Wege `api` und `claude-code` führen getrennte Verläufe: ein
+  begonnenes Spiel nicht mittendrin umstellen.
+
+## Befehle
+
+- `pnpm start` baut die Oberfläche und startet den Server (Port 3000, `DSA_PORT`).
+  Zugang: `ant auth login` oder `ANTHROPIC_API_KEY`. Die Konsole nennt die Links.
+- `DSA_MEISTER=claude-code pnpm start` nutzt das lokale Claude Code (kein API-Schlüssel nötig).
+- `DSA_MEISTER=attrappe pnpm start` läuft ohne Sprachmodell.
+- Sprache: `DSA_SPRACHE=aus` schaltet sie ab, `DSA_STIMME` (Standard `de_male`, auch
+  `de_female`), `DSA_SPRACHE_PYTHON`, `DSA_SPRACHE_PORT` (8791), `DSA_SPRACHE_URL` für
+  einen schon laufenden Sprachserver.
+- `DSA_DB` (Standard `spiel.sqlite`) und `DSA_ABENTEUER` wählen Spielstand und Abenteuer.
+- `pnpm test`
+- `pnpm typecheck`

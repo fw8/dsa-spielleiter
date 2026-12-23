@@ -1,0 +1,180 @@
+/**
+ * Datenmodell Stufe 1 (DSA 1, Basis-Spiel "Der Weg ins Abenteuer").
+ * Der Spielzustand lebt hier und in der Datenbank, nicht im Gedächtnis des LLM.
+ */
+
+export const EIGENSCHAFTEN = [
+  "mut",
+  "klugheit",
+  "charisma",
+  "geschicklichkeit",
+  "koerperkraft",
+] as const;
+export type Eigenschaft = (typeof EIGENSCHAFTEN)[number];
+
+export const HELDENTYPEN = ["abenteurer", "krieger", "zwerg", "elf", "magier"] as const;
+export type Heldentyp = (typeof HELDENTYPEN)[number];
+
+export interface Waffe {
+  name: string;
+  /** Trefferpunkte-Notation, z. B. "1W6+4". */
+  trefferpunkte: string;
+}
+
+export interface Gegenstand {
+  name: string;
+  anzahl: number;
+  notiz?: string;
+}
+
+/** Gemeinsame Kampf- und Lebenswerte von Helden und NPCs. */
+export interface Kampfwerte {
+  attacke: number;
+  parade: number;
+  ruestungsschutz: number;
+  lebensenergie: { aktuell: number; max: number };
+  /** Nur bei Zauberkundigen. */
+  astralenergie?: { aktuell: number; max: number };
+  waffen: Waffe[];
+}
+
+export interface Figur extends Kampfwerte {
+  id: string;
+  spielerId: string;
+  name: string;
+  heldentyp: Heldentyp;
+  stufe: number;
+  abenteuerpunkte: number;
+  eigenschaften: Record<Eigenschaft, number>;
+  inventar: Gegenstand[];
+  /** Geld in Silbertalern. */
+  silbertaler: number;
+}
+
+export interface Npc extends Kampfwerte {
+  id: string;
+  name: string;
+  beschreibung: string;
+  mut: number;
+  /** Abenteuerpunkte für den Sieg; zugleich Widerstand gegen Zauber. */
+  monsterklasse: number;
+  /** Feste Stimme für die Sprachausgabe (Stufe 3). */
+  stimme?: string;
+  /** Was dieser NPC weiß; wird nach jeder Szene fortgeschrieben. */
+  wissen: string[];
+}
+
+/** Kampfwerte, wie das Abenteuer sie für Gegner angibt. */
+export interface GegnerWerte {
+  mut: number;
+  attacke: number;
+  parade: number;
+  ruestungsschutz: number;
+  lebensenergie: number;
+  /** Trefferpunkte-Notation, z. B. "1W6+3". */
+  trefferpunkte: string;
+  monsterklasse: number;
+}
+
+/** Vorlage für eine Figur des Abenteuers; im Spiel entstehen daraus `Npc`-Instanzen. */
+export interface NpcVorlage {
+  id: string;
+  name: string;
+  beschreibung: string;
+  werte?: GegnerWerte;
+  waffe?: string;
+  /** Wie die Figur handelt: Flucht, Aufgabe, Verhör. Nur für den Spielleiter. */
+  verhalten: string[];
+  /** Was die Figur weiß und preisgeben kann. Nur für den Spielleiter. */
+  wissen: string[];
+}
+
+export interface Ausgang {
+  nach: string;
+  /** Was die Helden davon sehen bzw. wo der Ausgang liegt. */
+  beschreibung: string;
+  art: "tuer" | "vorhang" | "falltuer" | "geheimtuer" | "treppe" | "leiter" | "offen";
+  /** Verborgene Ausgänge nennt der Spielleiter erst, wenn die Helden sie finden. */
+  verborgen: boolean;
+  /** Schloss, Zauber, Bedingung zum Öffnen. Nur für den Spielleiter. */
+  hinweis?: string;
+}
+
+/**
+ * Ein Raum oder Abschnitt des Abenteuers. Der Aufbau folgt dem Regelbuch:
+ * allgemeine und spezielle Informationen gehen an die Spieler, die
+ * Meisterinformationen nie ungefiltert.
+ */
+export interface Szene {
+  id: string;
+  titel: string;
+  /** Wörtlich vorzulesender Text, falls das Abenteuer einen vorgibt. */
+  vorlesetext?: string;
+  /** Auf den ersten Blick sichtbar: Maße, Türen. */
+  allgemein: string;
+  /** Bei genauerem Hinsehen: Bewohner, Einrichtung. */
+  speziell: string;
+  /** Nur für den Spielleiter: Geheimnisse, Fallen, Regieanweisungen. */
+  meister: string[];
+  npcs: { vorlageId: string; anzahl: number; bedingung?: string }[];
+  ausgaenge: Ausgang[];
+  /** Fundstücke mit Wert und Wirkung. Nur für den Spielleiter, bis sie gefunden sind. */
+  schaetze: string[];
+  /**
+   * Lage auf dem Grundrissplan als Rechtecke im Raster (1 Feld = 1 Meter,
+   * x = Spalte ab 1, y = Zeile ab 1 für A, Norden oben). Für Karte und Kampfraster.
+   */
+  plan?: { x: number; y: number; breite: number; hoehe: number }[];
+}
+
+export interface Abenteuer {
+  id: string;
+  titel: string;
+  quelle: string;
+  /** Was die Helden antreibt; darf erzählt werden. */
+  hintergrund: string;
+  /** Die Wahrheit hinter dem Abenteuer. Nur für den Spielleiter. */
+  meisterwissen: string[];
+  startSzeneId: string;
+  szenen: Szene[];
+  npcs: NpcVorlage[];
+  abschluss: { bedingung: string; abenteuerpunkteJeHeld: number; belohnung: string };
+  /** Herkunft und Raster der `plan`-Angaben in den Szenen. */
+  plan?: { quelle: string; raster: string; genauigkeit: string };
+  /** Was in der Vorlage fehlt oder unklar ist. */
+  luecken: string[];
+}
+
+export interface Spielzustand {
+  abenteuerId: string;
+  aktuelleSzeneId: string;
+  /** Fortlaufende Zusammenfassung: wer weiß was, offene Fäden. */
+  chronik: string[];
+  kampf?: {
+    runde: number;
+    /** Figuren- und NPC-IDs in Zugreihenfolge. */
+    reihenfolge: string[];
+    amZug: number;
+  };
+}
+
+/** Jede Zustandsänderung wird protokolliert; `sichtbarFuer` regelt die Privatsphäre. */
+export type EreignisInhalt =
+  | { art: "erzaehlung"; text: string }
+  /** Was ein Spieler seine Figur tun oder sagen lässt. */
+  | { art: "aktion"; spielerId: string; name: string; text: string }
+  | { art: "private_nachricht"; spielerId: string; text: string }
+  /** Ein Spieler soll würfeln. */
+  | { art: "anforderung"; anforderungId: number; figurId: string; text: string }
+  /** Ausgewerteter Wurf, für alle am Tisch lesbar formuliert. */
+  | { art: "wurf"; figurId?: string; text: string }
+  | { art: "wert_geaendert"; zielId: string; feld: string; alt: unknown; neu: unknown; grund?: string }
+  | { art: "szenenwechsel"; vonSzeneId: string; nachSzeneId: string; titel: string }
+  | { art: "system"; text: string };
+
+export type Ereignis = {
+  id: number;
+  zeit: string;
+  /** "alle" oder die Spieler-IDs, die das Ereignis sehen dürfen. */
+  sichtbarFuer: "alle" | string[];
+} & EreignisInhalt;

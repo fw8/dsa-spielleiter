@@ -1,0 +1,467 @@
+import { describe, expect, it } from "vitest";
+import { pruefeAbenteuer } from "../abenteuer/laden.js";
+import { antwort } from "../meister/attrappe.js";
+import { ClaudeCodeMeister, type Abfrage } from "../meister/claudecode.js";
+import { Meister, type Llm, type LlmAnfrage } from "../meister/meister.js";
+import { fuehreWerkzeugAus } from "../meister/werkzeuge.js";
+import type { Abenteuer } from "../modell.js";
+import type { HeldEingabe } from "./heldenerschaffung.js";
+import { Runde } from "./runde.js";
+import { Speicher } from "./speicher.js";
+import { Spiel } from "./spiel.js";
+
+/** Erfundenes Kleinstabenteuer; die echten liegen außerhalb des Repos. */
+const ABENTEUER: Abenteuer = {
+  id: "test",
+  titel: "Der Keller",
+  quelle: "Test",
+  hintergrund: "Im Keller rumort es.",
+  meisterwissen: ["GEHEIM-HINTERGRUND"],
+  startSzeneId: "stube",
+  szenen: [
+    {
+      id: "stube",
+      titel: "Stube",
+      allgemein: "Eine Stube.",
+      speziell: "Ein Teppich liegt schief.",
+      meister: ["GEHEIM-FALLTUER unter dem Teppich"],
+      npcs: [],
+      ausgaenge: [{ nach: "keller", beschreibung: "Falltür unter dem Teppich", art: "falltuer", verborgen: true }],
+      schaetze: ["GEHEIM-SCHATZ"],
+    },
+    {
+      id: "keller",
+      titel: "Keller",
+      allgemein: "Ein feuchter Keller.",
+      speziell: "Es stinkt.",
+      meister: [],
+      npcs: [{ vorlageId: "ratte", anzahl: 2 }],
+      ausgaenge: [{ nach: "stube", beschreibung: "Leiter nach oben", art: "leiter", verborgen: false }],
+      schaetze: [],
+    },
+  ],
+  npcs: [
+    {
+      id: "ratte",
+      name: "Riesenratte",
+      beschreibung: "Groß wie ein Hund.",
+      werte: { mut: 8, attacke: 8, parade: 6, ruestungsschutz: 1, lebensenergie: 10, trefferpunkte: "1W6+2", monsterklasse: 5 },
+      verhalten: ["GEHEIM-VERHALTEN"],
+      wissen: [],
+    },
+  ],
+  abschluss: { bedingung: "Der Keller ist ruhig.", abenteuerpunkteJeHeld: 100, belohnung: "Ein Dank." },
+  luecken: [],
+};
+
+const HELD: HeldEingabe = {
+  name: "Alrik",
+  heldentyp: "abenteurer",
+  wuerfe: { mut: 4, klugheit: 3, charisma: 2, geschicklichkeit: 5, koerperkraft: 6 },
+  startkapitalWurf: 1,
+  waffe: "Übungsklinge",
+  ruestung: "Wams",
+};
+
+/** Spiel mit zwei Spielern; `wuerfe` sind die nächsten Würfe des Servers. */
+function aufbau(wuerfe: number[] = []) {
+  const speicher = new Speicher();
+  const spiel = new Spiel(ABENTEUER, speicher, () => {
+    const w = wuerfe.shift();
+    if (w === undefined) throw new Error("Unerwarteter Serverwurf");
+    return w;
+  });
+  const anna = spiel.spielerAnlegen("Anna");
+  const ben = spiel.spielerAnlegen("Ben");
+  const alrik = spiel.heldErschaffen(anna.id, HELD).figur;
+  const bela = spiel.heldErschaffen(ben.id, { ...HELD, name: "Bela" }).figur;
+  spiel.starten();
+  spiel.holePost();
+  return { speicher, spiel, anna, ben, alrik, bela };
+}
+
+describe("Testabenteuer", () => {
+  it("ist in sich stimmig", () => expect(pruefeAbenteuer(ABENTEUER)).toEqual([]));
+});
+
+describe("Heldenerschaffung", () => {
+  it("rechnet Würfe in Werte um und zieht Silbertaler-Preise ab", () => {
+    const { alrik } = aufbau();
+    expect(alrik.eigenschaften).toEqual({ mut: 11, klugheit: 10, charisma: 9, geschicklichkeit: 12, koerperkraft: 13 });
+    expect(alrik).toMatchObject({ attacke: 11, parade: 9, ruestungsschutz: 1, silbertaler: 70 - 35 - 15 });
+    expect(alrik.lebensenergie).toEqual({ aktuell: 32, max: 32 });
+  });
+
+  it("lehnt Heldentypen ohne die nötigen Eigenschaften ab", () => {
+    const spiel = new Spiel(ABENTEUER, new Speicher());
+    const s = spiel.spielerAnlegen("Cora");
+    expect(() => spiel.heldErschaffen(s.id, { ...HELD, heldentyp: "magier" })).toThrow(/reichen nicht/);
+  });
+
+  it("meldet Dukatenpreise als offen, statt sie umzurechnen", () => {
+    const spiel = new Spiel(ABENTEUER, new Speicher());
+    const s = spiel.spielerAnlegen("Cora");
+    const { figur, offen } = spiel.heldErschaffen(s.id, { ...HELD, ruestung: "Prunkharnisch" });
+    expect(figur.silbertaler).toBe(35);
+    expect(offen).toEqual(["Prunkharnisch: 7 Dukaten von Hand abziehen"]);
+  });
+});
+
+describe("Würfe der Spieler", () => {
+  it("wertet eine Probe aus und meldet sie dem Spielleiter", () => {
+    const { spiel, anna, ben, alrik } = aufbau();
+    spiel.probeAnfordern(alrik.id, "mut", 2, "Dunkler Gang");
+    const [a] = spiel.offeneAnforderungen;
+    expect(spiel.spielerSicht(ben.id).anforderungen).toEqual([]);
+    expect(() => spiel.wurfEintragen(ben.id, a!.id, 5)).toThrow(/anderen Spieler/);
+    expect(() => spiel.wurfEintragen(anna.id, a!.id, 21)).toThrow(/1 bis 20/);
+    spiel.wurfEintragen(anna.id, a!.id, 10);
+    expect(spiel.offeneAnforderungen).toEqual([]);
+    expect(spiel.holePost()).toEqual(["[Wurf] Alrik: Probe auf Mut 11 +2, Wurf 10: misslungen."]);
+  });
+
+  it("führt den Angriff eines Helden über Attacke und Trefferpunkte", () => {
+    const { spiel, anna, alrik } = aufbau([20]); // Parade der Ratte misslingt
+    spiel.szeneWechseln("keller");
+    spiel.attackeAnfordern(alrik.id, "ratte_1");
+    const id = spiel.offeneAnforderungen[0]!.id;
+    spiel.wurfEintragen(anna.id, id, 7);
+    expect(spiel.offeneAnforderungen[0]).toMatchObject({ id, wuerfel: "1W6+2" });
+    // Eingetragen werden nur die Augen; die +2 des der Übungsklinge rechnet der Server dazu.
+    expect(() => spiel.wurfEintragen(anna.id, id, 7)).toThrow(/1 bis 6 Augen/);
+    spiel.wurfEintragen(anna.id, id, 4);
+    expect(spiel.meisterSicht().npcs[0]!.lebensenergie!.aktuell).toBe(10 - (6 - 1));
+    expect(spiel.holePost().at(-1)).toMatch(/5 Schadenspunkte\. Riesenratte 1 hat noch 5 Lebenspunkte/);
+    // Die Lebenspunkte des Gegners stehen nicht im öffentlichen Protokoll.
+    expect(JSON.stringify(spiel.ereignisseFuer(anna.id))).not.toMatch(/Lebenspunkte/);
+  });
+
+  it("lässt den Spieler den Angriff eines NPC parieren", () => {
+    const { spiel, ben, bela } = aufbau([3, 4]); // Attacke der Ratte gelingt, 1W6+2 = 6
+    spiel.szeneWechseln("keller");
+    expect(spiel.npcAngriff("ratte_2", bela.id)).toMatch(/Parade von Bela angefordert/);
+    spiel.wurfEintragen(ben.id, spiel.offeneAnforderungen[0]!.id, 15);
+    expect(spiel.figurVon(ben.id)!.lebensenergie.aktuell).toBe(32 - (6 - 1));
+  });
+
+  it("verfehlt, wenn der NPC eine 19 würfelt", () => {
+    const { spiel, bela } = aufbau([19]);
+    spiel.szeneWechseln("keller");
+    expect(spiel.npcAngriff("ratte_1", bela.id)).toMatch(/verfehlt/);
+    expect(spiel.offeneAnforderungen).toEqual([]);
+  });
+});
+
+describe("Spoilerschutz", () => {
+  it("zeigt Spielern weder Meisterwissen noch verborgene Ausgänge", () => {
+    const { spiel, anna } = aufbau();
+    const vorher = JSON.stringify([spiel.spielerSicht(anna.id), spiel.tischSicht(), spiel.leitungSicht()]);
+    expect(vorher).not.toMatch(/GEHEIM|Falltür/);
+    spiel.ausgangEntdecken("keller");
+    expect(spiel.spielerSicht(anna.id).szene!.ausgaenge).toHaveLength(1);
+    spiel.szeneWechseln("keller");
+    expect(JSON.stringify([spiel.spielerSicht(anna.id), spiel.ereignisseFuer(anna.id)])).not.toMatch(/GEHEIM|ratte_/);
+  });
+
+  it("stellt private Nachrichten und Wertänderungen nur dem Betroffenen zu", () => {
+    const { spiel, anna, ben, alrik } = aufbau();
+    spiel.privateNachricht(alrik.id, "Du hörst ein Kratzen.");
+    spiel.wertAendern(alrik.id, "lebensenergie", -4, "Sturz");
+    const arten = (id?: string) => spiel.ereignisseFuer(id).map((e) => e.art);
+    expect(arten(anna.id)).toContain("private_nachricht");
+    expect(arten(anna.id)).toContain("wert_geaendert");
+    expect(arten(ben.id)).not.toContain("private_nachricht");
+    expect(arten(ben.id)).not.toContain("wert_geaendert");
+    expect(arten()).not.toContain("private_nachricht");
+  });
+});
+
+describe("Kampfrunde", () => {
+  it("bündelt alle Würfe, wertet nach Mut aus und meldet die Runde am Stück", () => {
+    // Serverwürfe: Attacke der Ratte auf Bela (gelingt), dann bei der Auswertung Parade der Ratte, Trefferpunkte der Ratte.
+    const { spiel, anna, ben, alrik, bela } = aufbau([1, 20, 3]);
+    spiel.szeneWechseln("keller");
+    spiel.holePost();
+    const antwort = fuehreWerkzeugAus(spiel, "kampfrunde", { helden: `${alrik.id}>ratte_1, ${bela.id}>ratte_1`, gegner: `ratte_1>${bela.id}` });
+    expect(antwort).toMatchObject({ fehler: false, text: expect.stringContaining("Alrik, Bela") });
+    // Nur wer angegriffen wird und getroffen würde, muss parieren.
+    expect(spiel.spielerSicht(anna.id).anforderungen[0]!.kampf).toEqual({ attacke: true, parade: false, trefferpunkte: "1W6+2", waffe: "Übungsklinge" });
+    expect(spiel.spielerSicht(ben.id).anforderungen[0]!.kampf).toMatchObject({ attacke: true, parade: true });
+    const [a1, a2] = spiel.offeneAnforderungen;
+    expect(() => spiel.wurfEintragen(anna.id, a1!.id, 5)).toThrow(/zusammen/);
+    expect(() => spiel.kampfwurfEintragen(anna.id, a1!.id, { attacke: 5 })).toThrow(/Trefferpunkte/);
+    spiel.kampfwurfEintragen(anna.id, a1!.id, { attacke: 5, trefferpunkte: 4 });
+    expect(spiel.holePost()).toEqual([]); // der Meister wartet, bis alle gewürfelt haben
+    spiel.kampfwurfEintragen(ben.id, a2!.id, { attacke: 19, parade: 20, trefferpunkte: 6 });
+    expect(spiel.offeneAnforderungen).toEqual([]);
+    const post = spiel.holePost();
+    expect(post).toHaveLength(1);
+    expect(post[0]).toMatch(/^\[Kampfrunde\]/);
+    expect(post[0]).toContain("Alrik -> Riesenratte 1: Treffer mit Übungsklinge, 6 Trefferpunkte, 5 Schadenspunkte");
+    expect(post[0]).toContain("Bela -> Riesenratte 1: verfehlt");
+    expect(post[0]).toMatch(/Riesenratte 1 trifft Bela/);
+    expect(spiel.meisterSicht().npcs[0]!.lebensenergie!.aktuell).toBe(5);
+  });
+
+  it("wertet sofort aus, wenn kein Spieler würfeln muss, und lässt Gefallene nicht mehr zuschlagen", () => {
+    const { spiel, alrik } = aufbau([20]); // die Ratte verfehlt
+    spiel.szeneWechseln("keller");
+    const sofort = spiel.kampfrunde([], [{ npcId: "ratte_1", figurId: alrik.id }]);
+    expect(sofort).toMatch(/Riesenratte 1 -> Alrik: verfehlt/);
+    expect(spiel.offeneAnforderungen).toEqual([]);
+    expect(() => spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }, { figurId: alrik.id, npcId: "ratte_1" }], [])).toThrow(/nur eine Attacke/);
+  });
+
+  it("wird als Ganzes gestrichen, wenn die Leitung einen Wurf streicht", () => {
+    const { spiel, alrik, bela } = aufbau();
+    spiel.szeneWechseln("keller");
+    spiel.holePost();
+    spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }, { figurId: bela.id, npcId: "ratte_1" }], []);
+    spiel.anforderungAbbrechen(spiel.offeneAnforderungen[0]!.id);
+    expect(spiel.offeneAnforderungen).toEqual([]);
+    expect(spiel.holePost()[0]).toMatch(/Gestrichen/);
+    expect(spiel.meisterSicht().npcs[0]!.lebensenergie!.aktuell).toBe(10);
+  });
+});
+
+describe("Würfel-Knopf", () => {
+  it("lässt den Server würfeln, zählt sofort und rechnet den Zuschlag der Waffe selbst dazu", () => {
+    // Serverwürfe: Attacke 5, Parade der Ratte 20, Trefferpunkte 4 Augen
+    const { spiel, anna, ben, alrik } = aufbau([5, 20, 4]);
+    spiel.szeneWechseln("keller");
+    spiel.attackeAnfordern(alrik.id, "ratte_1");
+    const id = spiel.offeneAnforderungen[0]!.id;
+    expect(() => spiel.wuerfleFuer(ben.id, id)).toThrow(/anderen Spieler/);
+    spiel.wuerfleFuer(anna.id, id);
+    expect(spiel.offeneAnforderungen[0]).toMatchObject({ id, wuerfel: "1W6+2" });
+    spiel.wuerfleFuer(anna.id, id);
+    expect(spiel.offeneAnforderungen).toEqual([]);
+    expect(spiel.holePost().at(-1)).toMatch(/6 Trefferpunkte, 5 Schadenspunkte/);
+  });
+
+  it("würfelt in der Kampfrunde alle Würfel der Karte", () => {
+    // Serverwürfe: Attacke der Ratte 1 (trifft), dann für Alrik Attacke 5, Parade 20, Schaden 4; Parade der Ratte 20, Trefferpunkte der Ratte 3
+    const { spiel, anna, alrik } = aufbau([1, 5, 20, 4, 20, 3]);
+    spiel.szeneWechseln("keller");
+    spiel.holePost();
+    spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }], [{ npcId: "ratte_1", figurId: alrik.id }]);
+    spiel.wuerfleFuer(anna.id, spiel.offeneAnforderungen[0]!.id);
+    expect(spiel.offeneAnforderungen).toEqual([]);
+    expect(spiel.holePost()[0]).toMatch(/Alrik -> Riesenratte 1: Treffer[\s\S]*Riesenratte 1 trifft Alrik/);
+  });
+});
+
+describe("Erzählstufe", () => {
+  it("lässt sich im Spiel umstellen und steht im Stand für den Spielleiter", () => {
+    const { spiel, speicher } = aufbau();
+    expect(spiel.kurzstand()).toContain("Erzählstufe: normal");
+    spiel.kampfstilSetzen("knapp");
+    expect(spiel.kurzstand()).toContain("Erzählstufe: knapp");
+    expect(spiel.tischSicht().kampfstil).toBe("knapp");
+    expect(new Spiel(ABENTEUER, speicher).kampfstil).toBe("knapp");
+    expect(() => spiel.kampfstilSetzen("laut" as never)).toThrow(/erlaubt/);
+  });
+});
+
+describe("Waffen", () => {
+  it("wechseln zwischen Helden den Bogen, und nur der neue Besitzer kann damit angreifen", () => {
+    const { spiel, anna, ben, alrik, bela } = aufbau();
+    spiel.szeneWechseln("keller");
+    expect(fuehreWerkzeugAus(spiel, "waffe_uebergeben", { von: alrik.id, an: bela.id, waffe: "Übungsklinge" }).fehler).toBe(false);
+    expect(spiel.figurVon(anna.id)!.waffen).toEqual([]);
+    expect(spiel.figurVon(ben.id)!.waffen.map((w) => w.name)).toEqual(["Übungsklinge", "Übungsklinge"]);
+    expect(fuehreWerkzeugAus(spiel, "attacke_anfordern", { held: alrik.id, npc: "ratte_1" })).toMatchObject({ fehler: true, text: expect.stringContaining("keine") });
+    expect(spiel.kurzstand()).toContain("Alrik (" + alrik.id + "): LE 32/32, handlungsfaehig, Waffen: unbewaffnet");
+    expect(fuehreWerkzeugAus(spiel, "waffe_uebergeben", { von: alrik.id, an: bela.id, waffe: "Übungsklinge" }).fehler).toBe(true);
+  });
+
+  it("kommen nur aus der Waffenliste und beachten die Grenzen des Heldentyps", () => {
+    const { spiel, anna, alrik } = aufbau();
+    expect(spiel.waffeAendern(alrik.id, "Haumesser", "geben")).toContain("Haumesser (1W6+3)");
+    expect(() => spiel.waffeAendern(alrik.id, "Zweihänder", "geben")).toThrow(/nicht in der Waffenliste/);
+    spiel.waffeAendern(alrik.id, "Übungsklinge", "nehmen");
+    expect(spiel.figurVon(anna.id)!.waffen.map((w) => w.name)).toEqual(["Haumesser"]);
+    const cora = spiel.spielerAnlegen("Cora");
+    const magier = spiel.heldErschaffen(cora.id, { ...HELD, name: "Zara", heldentyp: "magier", wuerfe: { ...HELD.wuerfe, klugheit: 5, charisma: 5 }, waffe: undefined }).figur;
+    expect(() => spiel.waffeUebergeben(alrik.id, magier.id, "Haumesser")).toThrow(/zu schwer/);
+  });
+});
+
+describe("Spieler entfernen", () => {
+  it("nimmt Held, Link und offene Würfe mit und sagt dem Spielleiter Bescheid", () => {
+    const { spiel, anna, ben, alrik } = aufbau();
+    spiel.probeAnfordern(alrik.id, "mut", 0, "Test");
+    spiel.spielerEntfernen(anna.id);
+    expect(spiel.spielerMitToken(anna.token)).toBeUndefined();
+    expect(spiel.offeneAnforderungen).toEqual([]);
+    expect(spiel.tischSicht().gruppe.map((g) => g.name)).toEqual(["Bela"]);
+    expect(spiel.holePost().at(-1)).toMatch(/Alrik .* hat die Gruppe verlassen/);
+    expect(() => spiel.spielerSicht(anna.id)).toThrow(/Unbekannter Spieler/);
+    expect(spiel.spielerSicht(ben.id).gruppe).toHaveLength(1);
+  });
+});
+
+describe("Zustand", () => {
+  it("übersteht einen Neustart", () => {
+    const { speicher, spiel, anna, alrik } = aufbau();
+    spiel.wertAendern(alrik.id, "lebensenergie", -27, "Falle");
+    spiel.probeAnfordern(alrik.id, "klugheit", 0, "Rätsel");
+    const neu = new Spiel(ABENTEUER, speicher);
+    expect(neu.phase).toBe("spiel");
+    expect(neu.spielerSicht(anna.id).figur!.lebensenergie.aktuell).toBe(5);
+    expect(neu.spielerSicht(anna.id).gruppe[0]!.zustand).toBe("bewusstlos");
+    expect(neu.offeneAnforderungen).toHaveLength(1);
+  });
+
+  it("heilt nicht über das Maximum und lässt keine Schulden zu", () => {
+    const { spiel, alrik } = aufbau();
+    expect(spiel.wertAendern(alrik.id, "lebensenergie", 5, "Trank")).toMatch(/32 -> 32/);
+    expect(() => spiel.wertAendern(alrik.id, "silbertaler", -21, "Zeche")).toThrow(/nicht unter 0/);
+    expect(() => spiel.wertAendern(alrik.id, "astralenergie", -1, "Zauber")).toThrow(/keine Astralenergie/);
+  });
+
+  it("verteilt beim Abschluss Abenteuerpunkte und hebt die Stufe", () => {
+    const { spiel, anna } = aufbau();
+    spiel.abschliessen();
+    expect(spiel.figurVon(anna.id)).toMatchObject({ abenteuerpunkte: 100, stufe: 2 });
+    expect(spiel.phase).toBe("beendet");
+  });
+});
+
+/** Sprachmodell, das vorgegebene Antworten abspielt und die Anfragen mitschreibt. */
+class Drehbuch implements Llm {
+  anfragen: LlmAnfrage[] = [];
+  constructor(private antworten: (ReturnType<typeof antwort> | Error)[]) {}
+  async antworte(anfrage: LlmAnfrage, beiText: (delta: string) => void) {
+    this.anfragen.push(structuredClone(anfrage));
+    const a = this.antworten.shift();
+    if (!a) throw new Error("Drehbuch zu Ende");
+    if (a instanceof Error) throw a;
+    for (const b of a.content) if (b.type === "text") beiText(b.text);
+    return a;
+  }
+}
+
+describe("Spielleiter", () => {
+  it("fordert einen Wurf an, wartet auf den Spieler und erzählt dann weiter", async () => {
+    const { speicher, spiel, anna, alrik } = aufbau();
+    const llm = new Drehbuch([
+      antwort([{ type: "tool_use", id: "t1", name: "probe_anfordern", input: { held: alrik.id, wert: "mut", zuschlag: 0, grund: "Knarren" } }], "tool_use"),
+      antwort([{ type: "text", text: "Würfle!" }]),
+      antwort([{ type: "text", text: "Alrik bleibt standhaft." }]),
+    ]);
+    const meister = new Meister(ABENTEUER, spiel, speicher, llm);
+    const runde = new Runde(spiel, meister);
+
+    spiel.aktion(anna.id, "Ich lausche an der Tür.");
+    await runde.anstossen();
+    expect(llm.anfragen).toHaveLength(2);
+    expect(llm.anfragen[0]!.system).toContain("GEHEIM-HINTERGRUND");
+    expect(llm.anfragen[0]!.messages[0]!.content).toMatch(/<stand>[\s\S]*Alrik \(held_\d+\): LE 32\/32[\s\S]*Ich lausche/);
+    expect(spiel.offeneAnforderungen).toHaveLength(1);
+
+    spiel.wurfEintragen(anna.id, spiel.offeneAnforderungen[0]!.id, 4);
+    await runde.anstossen();
+    expect(llm.anfragen).toHaveLength(3);
+    const verlauf = llm.anfragen[2]!.messages;
+    expect(verlauf.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
+    expect(verlauf[2]!.content).toEqual([
+      { type: "tool_result", tool_use_id: "t1", content: expect.stringContaining("angefordert"), is_error: false },
+    ]);
+    expect(verlauf[4]!.content).toContain("[Wurf] Alrik: Probe auf Mut 11, Wurf 4: gelungen.");
+    const erzaehlt = spiel.ereignisseFuer().flatMap((e) => (e.art === "erzaehlung" ? [e.text] : []));
+    expect(erzaehlt).toEqual(["Würfle!", "Alrik bleibt standhaft."]);
+    // Der Verlauf liegt in der Datenbank und wird nach einem Neustart fortgesetzt.
+    expect(speicher.verlauf()).toHaveLength(6);
+  });
+
+  it("gibt Fehler in Werkzeugaufrufen an das Modell zurück", () => {
+    const { spiel, alrik } = aufbau();
+    expect(fuehreWerkzeugAus(spiel, "probe_anfordern", { held: alrik.id, wert: "glueck", zuschlag: 0, grund: "x" })).toMatchObject({ fehler: true, text: expect.stringContaining("erlaubt sind") });
+    expect(fuehreWerkzeugAus(spiel, "szene_wechseln", { nach: "mond", helden: "alle" })).toMatchObject({ fehler: true, text: expect.stringContaining("Möglich: keller") });
+    expect(fuehreWerkzeugAus(spiel, "wert_aendern", { ziel: alrik.id, feld: "silbertaler", aenderung: "5", grund: "x" }).fehler).toBe(true);
+    expect(fuehreWerkzeugAus(spiel, "attacke_anfordern", { held: alrik.id, npc: "ratte_1" }).fehler).toBe(true); // Ratte ist nicht hier
+    expect(spiel.offeneAnforderungen).toEqual([]);
+  });
+
+  it("führt abgeschnittene Werkzeugaufrufe nicht aus", async () => {
+    const { speicher, spiel, anna, alrik } = aufbau();
+    const llm = new Drehbuch([
+      antwort([{ type: "tool_use", id: "t1", name: "wert_aendern", input: { ziel: alrik.id, feld: "silbertaler", aenderung: 5, grund: "x" } }], "max_tokens"),
+    ]);
+    const runde = new Runde(spiel, new Meister(ABENTEUER, spiel, speicher, llm));
+    spiel.aktion(anna.id, "Ich suche Geld.");
+    await runde.anstossen();
+    expect(spiel.figurVon(anna.id)!.silbertaler).toBe(20);
+    expect(speicher.verlauf<{ role: string }>().at(-1)!.role).toBe("assistant");
+  });
+
+  it("meldet einen Ausfall am Tisch und setzt danach denselben Zug fort", async () => {
+    const { speicher, spiel, anna } = aufbau();
+    const llm = new Drehbuch([new Error("kaputt"), new Error("kaputt"), new Error("kaputt"), antwort([{ type: "text", text: "Weiter geht es." }])]);
+    const runde = new Runde(spiel, new Meister(ABENTEUER, spiel, speicher, llm));
+    spiel.aktion(anna.id, "Hallo?");
+    await runde.anstossen();
+    expect(spiel.ereignisseFuer().at(-1)).toMatchObject({ art: "system", text: expect.stringContaining("antwortet nicht") });
+    await runde.anstossen();
+    expect(spiel.ereignisseFuer().at(-1)).toMatchObject({ art: "erzaehlung", text: "Weiter geht es." });
+    expect(llm.anfragen[3]!.messages).toHaveLength(1);
+  });
+});
+
+describe("Spielleiter über Claude Code", () => {
+  const erzaehlt = (spiel: Spiel) => spiel.ereignisseFuer().flatMap((e) => (e.art === "erzaehlung" ? [e.text] : []));
+  const text = (t: string) => ({ type: "assistant", session_id: "s1", parent_tool_use_id: null, message: { content: [{ type: "text", text: t }] } });
+  const ende = { type: "result", subtype: "success", is_error: false, session_id: "s1" };
+
+  it("gibt nur die Spielwerkzeuge frei und setzt die Sitzung beim nächsten Zug fort", async () => {
+    const { speicher, spiel, anna } = aufbau();
+    const aufrufe: Parameters<Abfrage>[0][] = [];
+    const abfrage: Abfrage = async function* (p) {
+      aufrufe.push(p);
+      yield { type: "system", subtype: "init", session_id: "s1" };
+      yield text(`Antwort ${aufrufe.length}`);
+      yield ende;
+    };
+    const runde = new Runde(spiel, new ClaudeCodeMeister(ABENTEUER, spiel, speicher, abfrage));
+    spiel.aktion(anna.id, "Ich sehe mich um.");
+    await runde.anstossen();
+    spiel.aktion(anna.id, "Und weiter?");
+    await runde.anstossen();
+
+    expect(erzaehlt(spiel)).toEqual(["Antwort 1", "Antwort 2"]);
+    const o = aufrufe[0]!.options;
+    expect(o).toMatchObject({ tools: [], permissionMode: "dontAsk", settingSources: [], strictMcpConfig: true });
+    expect(o.allowedTools).toContain("mcp__dsa__probe_anfordern");
+    expect(o.allowedTools!.every((t) => t.startsWith("mcp__dsa__"))).toBe(true);
+    expect(o.systemPrompt).toContain("GEHEIM-HINTERGRUND");
+    expect(o.resume).toBeUndefined();
+    expect(aufrufe[1]!.options.resume).toBe("s1");
+    expect(aufrufe[1]!.prompt).toContain("Und weiter?");
+  });
+
+  it("wiederholt nach einem Abbruch mitten im Zug nicht die Eingabe, sondern setzt fort", async () => {
+    const { speicher, spiel, anna } = aufbau();
+    const prompts: string[] = [];
+    const abfrage: Abfrage = async function* (p) {
+      prompts.push(p.prompt);
+      if (prompts.length === 1) throw new Error("nicht angemeldet");
+      yield text("Halb");
+      if (prompts.length === 2) throw new Error("Verbindung weg");
+      yield ende;
+    };
+    const runde = new Runde(spiel, new ClaudeCodeMeister(ABENTEUER, spiel, speicher, abfrage));
+    spiel.aktion(anna.id, "Ich klopfe.");
+    await runde.anstossen(); // scheitert vor jeder Antwort
+    await runde.anstossen(); // scheitert nach der ersten Antwort
+    // Neustart des Servers: der offene Zug steht in der Datenbank.
+    const neu = new Runde(spiel, new ClaudeCodeMeister(ABENTEUER, spiel, speicher, abfrage));
+    await neu.anstossen();
+    expect(prompts[1]).toBe(prompts[0]);
+    expect(prompts[0]).toContain("Ich klopfe.");
+    expect(prompts[2]).toMatch(/unterbrochen/);
+    expect(spiel.ereignisseFuer().filter((e) => e.art === "system" && e.text.includes("antwortet nicht"))).toHaveLength(2);
+    await neu.anstossen();
+    expect(prompts).toHaveLength(3);
+  });
+});

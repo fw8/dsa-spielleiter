@@ -1,0 +1,1193 @@
+import { randomBytes } from "node:crypto";
+import { spielersicht } from "../abenteuer/laden.js";
+import {
+  EIGENSCHAFTEN,
+  type Abenteuer,
+  type Eigenschaft,
+  type Ereignis,
+  type EreignisInhalt,
+  type Figur,
+  type NpcVorlage,
+  type Waffe,
+} from "../modell.js";
+import { stufeAusAp, zustand, type Zustand } from "../regeln/helden.js";
+import { regelwerk } from "../regeln/regelwerk.js";
+import { schadenspunkte, werteAngriff } from "../regeln/kampf.js";
+import { werteProbe } from "../regeln/probe.js";
+import { istMoeglichesErgebnis, parseWurf, wurfBereich } from "../regeln/wuerfel.js";
+import { erschaffeHeld, type HeldEingabe } from "./heldenerschaffung.js";
+import type { Speicher } from "./speicher.js";
+
+import { bereiche, feldName, felderVon, freiesFeld, gleich, kartenSicht, parseFeld, uebergang, type Feld, type KartenSicht, type Spielstein } from "./karte.js";
+
+export interface Spieler {
+  id: string;
+  name: string;
+  /** Geheimer Teil des persönlichen Links. */
+  token: string;
+}
+
+/** Ein NPC im laufenden Spiel; die Kampfwerte stehen in der Vorlage. */
+export interface NpcInstanz {
+  id: string;
+  vorlageId: string;
+  name: string;
+  szeneId: string;
+  lebensenergie?: { aktuell: number; max: number };
+  /** Unter welcher Bedingung dieser NPC überhaupt auftritt. */
+  bedingung?: string;
+}
+
+/** Ein Wurf, den ein Spieler mit echten Würfeln machen und eingeben soll. */
+export type Anforderung = {
+  id: number;
+  figurId: string;
+  spielerId: string;
+  /** Würfelnotation des erwarteten Wurfs. */
+  wuerfel: string;
+  text: string;
+} & (
+  | { art: "probe"; wertName: string; wert: number; zuschlag: number }
+  | { art: "wurf"; grund: string }
+  | { art: "attacke"; npcId: string; waffe: Waffe; ohneParade: boolean; attackeWurf?: number; paradeWurf?: number }
+  | { art: "parade"; npcId: string }
+  /** Alle Würfe eines Helden für eine gebündelte Kampfrunde, auf einmal einzutragen. */
+  | { art: "kampf"; attacke?: { npcId: string; waffe: Waffe }; parade: boolean }
+);
+
+/** Die Würfel eines Helden für eine Kampfrunde: nur die Augen, ohne Zuschlag der Waffe. */
+export interface Kampfwurf {
+  attacke?: number;
+  parade?: number;
+  trefferpunkte?: number;
+}
+
+/** Eine laufende gebündelte Kampfrunde, bis alle Spieler gewürfelt haben. */
+interface Kampfrunde {
+  helden: { figurId: string; npcId: string; waffe: Waffe }[];
+  /** Die Attacken der Gegner würfelt der Server gleich zu Beginn. */
+  gegner: { npcId: string; figurId: string; attackeWurf: number }[];
+  wuerfe: Record<string, Kampfwurf>;
+}
+
+type OhneZuordnung<T> = T extends unknown ? Omit<T, "id" | "figurId" | "spielerId"> : never;
+
+export const PROBENWERTE = [...EIGENSCHAFTEN, "attacke", "parade"] as const;
+export type Probenwert = (typeof PROBENWERTE)[number];
+
+const WERT_NAMEN: Record<Probenwert, string> = {
+  mut: "Mut",
+  klugheit: "Klugheit",
+  charisma: "Charisma",
+  geschicklichkeit: "Geschicklichkeit",
+  koerperkraft: "Körperkraft",
+  attacke: "Attacke",
+  parade: "Parade",
+};
+
+export const AENDERBARE_FELDER = [
+  "lebensenergie",
+  "astralenergie",
+  "silbertaler",
+  "abenteuerpunkte",
+  "attacke",
+  "parade",
+  "ruestungsschutz",
+  ...EIGENSCHAFTEN,
+] as const;
+export type AenderbaresFeld = (typeof AENDERBARE_FELDER)[number];
+
+/** Wie ausführlich der Spielleiter Kampfrunden erzählt; die Runde stellt das am Tisch ein. */
+export const KAMPFSTILE = ["knapp", "normal", "episch"] as const;
+export type Kampfstil = (typeof KAMPFSTILE)[number];
+
+type Phase = "vorbereitung" | "spiel" | "beendet";
+
+interface Stand {
+  phase: Phase;
+  spieler: Spieler[];
+  figuren: Figur[];
+  npcs: NpcInstanz[];
+  aktuelleSzeneId: string;
+  chronik: string[];
+  besucht: string[];
+  /** Gefundene verborgene Ausgänge im Format "von>nach". */
+  entdeckt: string[];
+  anforderungen: Anforderung[];
+  /** Was der Spielleiter beim nächsten Zug erfährt. */
+  posteingang: string[];
+  zaehler: number;
+  kampf?: Kampfrunde;
+  kampfstil?: Kampfstil;
+  /** Aufstellung in der aktuellen Szene: Helden- und NPC-IDs auf Feldern des Plans. Nur Anschauung. */
+  positionen?: Record<string, Feld>;
+}
+
+export interface OffeneAnforderung {
+  id: number;
+  figurId: string;
+  figurName: string;
+  wuerfel: string;
+  text: string;
+  /** Gesetzt bei einer Kampfrunde: welche Würfel auf einmal einzutragen sind. */
+  kampf?: { attacke: boolean; parade: boolean; trefferpunkte?: string; waffe?: string };
+}
+
+export interface GruppenEintrag {
+  figurId: string;
+  name: string;
+  heldentyp: string;
+  spieler: string;
+  zustand: Zustand;
+  /** Sieht die ganze Runde: die Treffer stehen ohnehin für alle im Protokoll. */
+  lebensenergie: { aktuell: number; max: number };
+}
+
+interface SichtBasis {
+  phase: Phase;
+  kampfstil: Kampfstil;
+  abenteuer: string;
+  gruppe: GruppenEintrag[];
+  szene?: ReturnType<typeof spielersicht>;
+  /** Fehlt, solange die Helden keinen Raum mit Grundriss betreten haben. */
+  karte?: KartenSicht;
+  anforderungen: OffeneAnforderung[];
+}
+export interface SpielerSicht extends SichtBasis {
+  rolle: "spieler";
+  spieler: { id: string; name: string };
+  figur?: Figur;
+}
+export interface TischSicht extends SichtBasis {
+  rolle: "tisch";
+}
+export interface LeitungSicht extends SichtBasis {
+  rolle: "leitung";
+  spieler: { id: string; name: string; token: string; held?: string }[];
+}
+export type Sicht = SpielerSicht | TischSicht | LeitungSicht;
+
+/**
+ * Der Spielzustand und alle erlaubten Änderungen daran. Der Spielleiter (LLM)
+ * kommt nur über diese Methoden an den Zustand; die Regeln rechnet `src/regeln`.
+ */
+export class Spiel {
+  private stand: Stand;
+  beiEreignis?: (e: Ereignis) => void;
+  beiAenderung?: () => void;
+
+  constructor(
+    readonly abenteuer: Abenteuer,
+    private speicher: Speicher,
+    /** Würfel des Spielleiters (für NPCs); die Spieler würfeln selbst. */
+    private zufall: (seiten: number) => number = (seiten) => 1 + Math.floor(Math.random() * seiten),
+  ) {
+    this.stand = speicher.lies<Stand>("stand") ?? {
+      phase: "vorbereitung",
+      spieler: [],
+      figuren: [],
+      npcs: [],
+      aktuelleSzeneId: abenteuer.startSzeneId,
+      chronik: [],
+      besucht: [],
+      entdeckt: [],
+      anforderungen: [],
+      posteingang: [],
+      zaehler: 0,
+    };
+    // Spielstände aus der Zeit vor der Karte: die Helden einmal aufstellen.
+    if (this.stand.phase === "spiel" && !this.stand.figuren.some((f) => this.stand.positionen?.[f.id])) this.stelleHeldenAuf();
+  }
+
+  // ---------------------------------------------------------------- Abfragen
+
+  get phase(): Phase {
+    return this.stand.phase;
+  }
+  get offeneAnforderungen(): readonly Anforderung[] {
+    return this.stand.anforderungen;
+  }
+  get hatPost(): boolean {
+    return this.stand.posteingang.length > 0;
+  }
+  spielerMitToken(token: string): Spieler | undefined {
+    return this.stand.spieler.find((s) => s.token === token);
+  }
+  figurVon(spielerId: string): Figur | undefined {
+    return this.stand.figuren.find((f) => f.spielerId === spielerId);
+  }
+  ereignisseFuer(spielerId?: string): Ereignis[] {
+    return this.speicher.ereignisse().filter((e) => sichtbar(e, spielerId));
+  }
+
+  // ------------------------------------------------------------ Vorbereitung
+
+  spielerAnlegen(name: string): Spieler {
+    name = name.trim();
+    if (!name) throw new Error("Der Spieler braucht einen Namen.");
+    const spieler = { id: `spieler_${++this.stand.zaehler}`, name, token: randomBytes(6).toString("hex") };
+    this.stand.spieler.push(spieler);
+    this.speichere();
+    return spieler;
+  }
+
+  /** Nimmt einen Spieler samt Held und offenen Würfen aus dem Spiel; sein Link gilt danach nicht mehr. */
+  spielerEntfernen(spielerId: string): void {
+    const spieler = this.spieler(spielerId);
+    const figur = this.figurVon(spielerId);
+    this.stand.spieler = this.stand.spieler.filter((s) => s.id !== spielerId);
+    this.stand.figuren = this.stand.figuren.filter((f) => f.spielerId !== spielerId);
+    if (this.stand.kampf) this.kampfrundeStreichen("Ein Spieler hat die Runde verlassen.");
+    this.stand.anforderungen = this.stand.anforderungen.filter((a) => a.spielerId !== spielerId);
+    if (figur) {
+      this.ereignis("alle", { art: "system", text: `${spieler.name} und ${figur.name} haben die Runde verlassen.` });
+      if (this.stand.phase === "spiel") {
+        this.stand.posteingang.push(
+          `[Gruppe] ${figur.name} (${figur.id}) hat die Gruppe verlassen und nimmt nicht mehr teil; offene Würfe dieser Figur entfallen.`,
+        );
+      }
+    }
+    this.speichere();
+  }
+
+  heldErschaffen(spielerId: string, eingabe: HeldEingabe): { figur: Figur; offen: string[] } {
+    const spieler = this.spieler(spielerId);
+    const vorhanden = this.figurVon(spielerId);
+    if (vorhanden && this.stand.phase !== "vorbereitung") {
+      throw new Error("Im laufenden Spiel kann der Held nicht neu erschaffen werden.");
+    }
+    const ergebnis = erschaffeHeld(vorhanden?.id ?? `held_${++this.stand.zaehler}`, spielerId, eingabe);
+    this.stand.figuren = this.stand.figuren.filter((f) => f.spielerId !== spielerId).concat(ergebnis.figur);
+    this.ereignis("alle", {
+      art: "system",
+      text: `${spieler.name} spielt ${ergebnis.figur.name} (${ergebnis.figur.heldentyp}).`,
+    });
+    if (this.stand.phase === "spiel") {
+      this.stand.posteingang.push(`[Neu in der Gruppe] ${ergebnis.figur.name} (${ergebnis.figur.id}) stößt dazu.`);
+    }
+    this.speichere();
+    return ergebnis;
+  }
+
+  /** Beginnt das Abenteuer; der Auftakt landet im Posteingang des Spielleiters. */
+  starten(): void {
+    if (this.stand.phase !== "vorbereitung") throw new Error("Das Spiel läuft bereits.");
+    if (!this.stand.figuren.length) throw new Error("Noch kein Held erschaffen.");
+    this.stand.phase = "spiel";
+    this.betrete(this.abenteuer.startSzeneId);
+    this.stand.posteingang.push(
+      `[Spielbeginn] Eröffne das Abenteuer für die Gruppe. Meistersicht der Startszene:\n${JSON.stringify(this.meisterSicht())}`,
+    );
+    this.ereignis("alle", { art: "system", text: `Das Abenteuer "${this.abenteuer.titel}" beginnt.` });
+    this.speichere();
+  }
+
+  // ------------------------------------------------------- Eingaben der Spieler
+
+  aktion(spielerId: string, text: string): void {
+    text = text.trim();
+    if (!text) return;
+    if (this.stand.phase !== "spiel") throw new Error("Das Spiel läuft gerade nicht.");
+    const spieler = this.spieler(spielerId);
+    const figur = this.figurVon(spielerId);
+    if (!figur) throw new Error("Erst einen Helden erschaffen.");
+    this.ereignis("alle", { art: "aktion", spielerId, name: figur.name, text });
+    this.stand.posteingang.push(`[${figur.name} (${figur.id}), gespielt von ${spieler.name}]: ${text}`);
+    this.speichere();
+  }
+
+  /** Ein Spieler gibt das Ergebnis eines angeforderten Wurfs ein. */
+  /**
+   * `augen` ist, was die Würfel zeigen. Einen Zuschlag oder Abzug der Notation
+   * (das "+1" in 1W6+1) rechnet der Server dazu, nicht der Spieler.
+   */
+  wurfEintragen(spielerId: string, anforderungId: number, augen: number): void {
+    const a = this.stand.anforderungen.find((x) => x.id === anforderungId);
+    if (!a) throw new Error("Dieser Wurf ist nicht mehr offen.");
+    if (a.spielerId !== spielerId) throw new Error("Dieser Wurf gehört einem anderen Spieler.");
+    if (a.art === "kampf") throw new Error("Für die Kampfrunde bitte alle Würfel zusammen eintragen.");
+    const wurf = parseWurf(a.wuerfel);
+    const blank = { ...wurf, bonus: 0 };
+    if (!istMoeglichesErgebnis(blank, augen)) {
+      const { min, max } = wurfBereich(blank);
+      throw new Error(`${wurf.anzahl}W${wurf.seiten} zeigt nur ${min} bis ${max} Augen.`);
+    }
+    const ergebnis = augen + wurf.bonus;
+    const figur = this.figur(a.figurId);
+    const fertig = (oeffentlich: string, fuerMeister = oeffentlich) => {
+      this.stand.anforderungen = this.stand.anforderungen.filter((x) => x.id !== a.id);
+      this.ereignis("alle", { art: "wurf", figurId: figur.id, text: oeffentlich });
+      this.stand.posteingang.push(`[Wurf] ${fuerMeister}`);
+    };
+
+    switch (a.art) {
+      case "probe": {
+        const p = werteProbe(a.wert, ergebnis, a.zuschlag);
+        const zuschlag = a.zuschlag ? ` ${a.zuschlag > 0 ? "+" : "-"}${Math.abs(a.zuschlag)}` : "";
+        fertig(
+          `${figur.name}: Probe auf ${a.wertName} ${a.wert}${zuschlag}, Wurf ${ergebnis}: ${p.gelungen ? "gelungen" : "misslungen"}.`,
+        );
+        break;
+      }
+      case "wurf":
+        fertig(`${figur.name} würfelt ${a.wuerfel} (${a.grund}): ${wurf.bonus ? `${augen} gewürfelt, macht ${ergebnis}` : ergebnis}.`);
+        break;
+      case "attacke": {
+        const npc = this.npc(a.npcId);
+        const werte = this.werte(npc);
+        const ersterWurf = a.attackeWurf === undefined;
+        if (ersterWurf) {
+          a.attackeWurf = ergebnis;
+          if (!a.ohneParade) a.paradeWurf = this.zufall(20);
+        }
+        const r = werteAngriff({
+          attacke: figur.attacke,
+          attackeWurf: a.attackeWurf as number,
+          parade: a.ohneParade ? undefined : werte.parade,
+          paradeWurf: a.paradeWurf,
+          trefferpunkte: a.waffe.trefferpunkte,
+          trefferpunkteWurf: ersterWurf ? undefined : ergebnis,
+          ruestungsschutz: werte.ruestungsschutz,
+        });
+        if (r.ausgang === "verfehlt") {
+          fertig(`${figur.name} greift ${npc.name} an (Attacke ${figur.attacke}, Wurf ${ergebnis}) und verfehlt.`);
+        } else if (r.ausgang === "pariert") {
+          fertig(`${figur.name} greift ${npc.name} an (Wurf ${a.attackeWurf}): ${npc.name} pariert.`);
+        } else if (r.ausgang === "trefferpunkte_fehlen") {
+          a.wuerfel = a.waffe.trefferpunkte;
+          a.text = `Treffer! Würfle die Trefferpunkte für ${a.waffe.name} (${a.waffe.trefferpunkte}).`;
+          this.ereignis("alle", {
+            art: "wurf",
+            figurId: figur.id,
+            text: `${figur.name} trifft ${npc.name} (Wurf ${a.attackeWurf}). Trefferpunkte folgen.`,
+          });
+        } else if (r.ausgang === "treffer" && npc.lebensenergie) {
+          npc.lebensenergie.aktuell -= r.schadenspunkte;
+          const le = npc.lebensenergie.aktuell;
+          fertig(
+            `${figur.name} trifft ${npc.name} mit ${a.waffe.name}: ${r.trefferpunkte} Trefferpunkte.`,
+            `${figur.name} trifft ${npc.name} (${npc.id}) mit ${a.waffe.name}: ${r.trefferpunkte} Trefferpunkte, ${r.schadenspunkte} Schadenspunkte. ${npc.name} hat noch ${le} Lebenspunkte${le <= 0 ? " und ist besiegt" : ""}.`,
+          );
+        }
+        break;
+      }
+      case "parade": {
+        const npc = this.npc(a.npcId);
+        const p = werteProbe(figur.parade, ergebnis);
+        if (p.gelungen) {
+          fertig(`${figur.name} pariert den Angriff von ${npc.name} (Parade ${figur.parade}, Wurf ${ergebnis}).`);
+        } else {
+          const treffer = this.npcTrifft(npc, figur);
+          fertig(`${figur.name} kann nicht parieren (Wurf ${ergebnis}). ${treffer}`);
+        }
+        break;
+      }
+    }
+    this.speichere();
+  }
+
+  /** Der Spieler lässt den Server für sich würfeln; das Ergebnis zählt sofort. */
+  wuerfleFuer(spielerId: string, anforderungId: number): void {
+    const a = this.stand.anforderungen.find((x) => x.id === anforderungId);
+    if (!a) throw new Error("Dieser Wurf ist nicht mehr offen.");
+    if (a.spielerId !== spielerId) throw new Error("Dieser Wurf gehört einem anderen Spieler.");
+    const augen = (notation: string) => this.wuerfle(notation) - parseWurf(notation).bonus;
+    if (a.art === "kampf") {
+      this.kampfwurfEintragen(spielerId, a.id, {
+        attacke: a.attacke && augen("1W20"),
+        parade: a.parade ? augen("1W20") : undefined,
+        trefferpunkte: a.attacke && augen(a.attacke.waffe.trefferpunkte),
+      });
+    } else this.wurfEintragen(spielerId, a.id, augen(a.wuerfel));
+  }
+
+  anforderungAbbrechen(anforderungId: number): void {
+    const a = this.stand.anforderungen.find((x) => x.id === anforderungId);
+    if (!a) return;
+    if (a.art === "kampf") return this.kampfrundeStreichen("Die Leitung hat einen Wurf gestrichen.");
+    this.stand.anforderungen = this.stand.anforderungen.filter((x) => x.id !== anforderungId);
+    this.stand.posteingang.push(`[Wurf] Die Runde hat diesen Wurf gestrichen: ${a.text}`);
+    this.ereignis("alle", { art: "system", text: `Wurf gestrichen: ${a.text}` });
+    this.speichere();
+  }
+
+  /** Übergibt dem Spielleiter alles, was seit seinem letzten Zug geschehen ist. */
+  holePost(): string[] {
+    const post = this.stand.posteingang;
+    this.stand.posteingang = [];
+    this.speichere();
+    return post;
+  }
+
+  // ------------------------------------------------ Werkzeuge des Spielleiters
+
+  erzaehle(text: string): void {
+    this.ereignis("alle", { art: "erzaehlung", text });
+  }
+
+  systemmeldung(text: string): void {
+    this.ereignis("alle", { art: "system", text });
+  }
+
+  probeAnfordern(figurId: string, wert: Probenwert, zuschlag: number, grund: string): string {
+    const figur = this.figur(figurId);
+    const zahl = wert === "attacke" || wert === "parade" ? figur[wert] : figur.eigenschaften[wert];
+    const name = WERT_NAMEN[wert];
+    const erschwernis = zuschlag ? ` ${zuschlag > 0 ? "+" : "-"}${Math.abs(zuschlag)}` : "";
+    this.fordereAn(figur, {
+      art: "probe",
+      wertName: name,
+      wert: zahl,
+      zuschlag,
+      wuerfel: "1W20",
+      text: `${grund}: Probe auf ${name}${erschwernis} mit 1W20`,
+    });
+    return `Probe auf ${name} (${zahl}) von ${figur.name} angefordert. Das Ergebnis kommt als Nachricht.`;
+  }
+
+  wurfAnfordern(figurId: string, wuerfel: string, grund: string): string {
+    const figur = this.figur(figurId);
+    parseWurf(wuerfel);
+    this.fordereAn(figur, { art: "wurf", grund, wuerfel, text: `${grund}: würfle ${wuerfel}` });
+    return `Wurf ${wuerfel} von ${figur.name} angefordert. Das Ergebnis kommt als Nachricht.`;
+  }
+
+  /** Ein Held greift einen NPC an: der Spieler würfelt Attacke und Trefferpunkte. */
+  attackeAnfordern(figurId: string, npcId: string, waffenName?: string, ohneParade = false): string {
+    const figur = this.figur(figurId);
+    const npc = this.npc(npcId);
+    this.werte(npc);
+    if (zustand(figur.lebensenergie.aktuell) !== "handlungsfaehig") {
+      throw new Error(`${figur.name} ist nicht handlungsfähig.`);
+    }
+    const waffe = waffenName ? figur.waffen.find((w) => w.name === waffenName) : figur.waffen[0];
+    if (!waffe) throw new Error(`${figur.name} führt keine solche Waffe. Vorhanden: ${figur.waffen.map((w) => w.name).join(", ") || "keine"}`);
+    this.fordereAn(figur, {
+      art: "attacke",
+      npcId,
+      waffe,
+      ohneParade,
+      wuerfel: "1W20",
+      text: `Angriff auf ${npc.name} mit ${waffe.name}: Attacke mit 1W20`,
+    });
+    return `Attacke von ${figur.name} auf ${npc.name} angefordert. Das Ergebnis kommt als Nachricht.`;
+  }
+
+  /** Ein NPC greift einen Helden an: der Server würfelt für den NPC, der Spieler pariert selbst. */
+  npcAngriff(npcId: string, figurId: string, ohneParade = false): string {
+    const npc = this.npc(npcId);
+    const figur = this.figur(figurId);
+    const werte = this.werte(npc);
+    if ((npc.lebensenergie?.aktuell ?? 1) <= 0) throw new Error(`${npc.name} ist besiegt.`);
+    const attacke = werteProbe(werte.attacke, this.zufall(20));
+    if (!attacke.gelungen) {
+      const text = `${npc.name} greift ${figur.name} an und verfehlt.`;
+      this.ereignis("alle", { art: "wurf", figurId, text });
+      return text;
+    }
+    if (ohneParade || zustand(figur.lebensenergie.aktuell) !== "handlungsfaehig") {
+      const text = `${npc.name} greift ${figur.name} an. ${this.npcTrifft(npc, figur)}`;
+      this.ereignis("alle", { art: "wurf", figurId, text });
+      this.speichere();
+      return text;
+    }
+    this.fordereAn(figur, {
+      art: "parade",
+      npcId,
+      wuerfel: "1W20",
+      text: `${npc.name} greift dich an: Parade mit 1W20`,
+    });
+    return `Die Attacke von ${npc.name} gelingt. Parade von ${figur.name} angefordert; das Ergebnis kommt als Nachricht.`;
+  }
+
+  /**
+   * Eine ganze Kampfrunde in einem Schritt. Der Server würfelt zuerst die
+   * Attacken der Gegner; danach weiß er, welcher Held überhaupt parieren muss.
+   * Jeder beteiligte Spieler bekommt eine einzige Würfelkarte (Attacke, Parade,
+   * Trefferpunkte), alle würfeln gleichzeitig, und ausgewertet wird am Stück.
+   */
+  kampfrunde(helden: { figurId: string; npcId: string; waffe?: string }[], gegner: { npcId: string; figurId: string }[]): string {
+    if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
+    if (this.stand.kampf) throw new Error("Es läuft schon eine Kampfrunde; ihr Ergebnis kommt als Nachricht.");
+    if (!helden.length && !gegner.length) throw new Error("Eine Kampfrunde braucht mindestens einen Angriff.");
+    const doppelt = (ids: string[]) => ids.find((id, i) => ids.indexOf(id) !== i);
+    const zweimal = doppelt(helden.map((h) => h.figurId)) ?? doppelt(gegner.map((g) => g.npcId));
+    if (zweimal) throw new Error(`${zweimal} hat je Kampfrunde nur eine Attacke.`);
+
+    const runde: Kampfrunde = { helden: [], gegner: [], wuerfe: {} };
+    for (const h of helden) {
+      const figur = this.figur(h.figurId);
+      const npc = this.npc(h.npcId);
+      this.werte(npc);
+      if (zustand(figur.lebensenergie.aktuell) !== "handlungsfaehig") throw new Error(`${figur.name} ist nicht handlungsfähig.`);
+      if ((npc.lebensenergie?.aktuell ?? 1) <= 0) throw new Error(`${npc.name} ist besiegt.`);
+      const waffe = h.waffe ? figur.waffen.find((w) => w.name === h.waffe) : figur.waffen[0];
+      if (!waffe) throw new Error(`${figur.name} führt keine solche Waffe. Vorhanden: ${figur.waffen.map((w) => w.name).join(", ") || "keine"}`);
+      runde.helden.push({ figurId: figur.id, npcId: npc.id, waffe });
+    }
+    for (const g of gegner) {
+      const npc = this.npc(g.npcId);
+      this.figur(g.figurId);
+      this.werte(npc);
+      if ((npc.lebensenergie?.aktuell ?? 1) <= 0) throw new Error(`${npc.name} ist besiegt.`);
+    }
+    // Erst nach allen Prüfungen würfeln: ein abgelehnter Aufruf verbraucht keine Würfe.
+    for (const g of gegner) runde.gegner.push({ ...g, attackeWurf: this.zufall(20) });
+    this.stand.kampf = runde;
+    for (const paar of [...runde.helden, ...runde.gegner]) this.stelleNpcZu(paar.npcId, paar.figurId);
+
+    const wartend: string[] = [];
+    for (const figur of this.stand.figuren) {
+      const angriff = runde.helden.find((h) => h.figurId === figur.id);
+      const bedroht =
+        zustand(figur.lebensenergie.aktuell) === "handlungsfaehig" &&
+        runde.gegner.some((g) => g.figurId === figur.id && werteProbe(this.werte(this.npc(g.npcId)).attacke, g.attackeWurf).gelungen);
+      if (!angriff && !bedroht) continue;
+      const teile = [
+        angriff && `Attacke auf ${this.npc(angriff.npcId).name} (1W20)`,
+        bedroht && "Parade (1W20)",
+        angriff && `Trefferpunkte ${angriff.waffe.name} (${angriff.waffe.trefferpunkte})`,
+      ].filter(Boolean);
+      this.fordereAn(figur, {
+        art: "kampf",
+        attacke: angriff && { npcId: angriff.npcId, waffe: angriff.waffe },
+        parade: bedroht,
+        wuerfel: "1W20",
+        text: `Kampfrunde: ${teile.join(", ")}`,
+      });
+      wartend.push(figur.name);
+    }
+    if (!wartend.length) return this.werteKampfrundeAus();
+    this.speichere();
+    return `Kampfrunde läuft, es würfeln: ${wartend.join(", ")}. Das Ergebnis der ganzen Runde kommt als eine Nachricht "[Kampfrunde]". Beende deinen Zug jetzt ohne Text.`;
+  }
+
+  /** Ein Spieler trägt alle seine Würfel für die Kampfrunde ein. Sind alle da, wird die Runde ausgewertet. */
+  kampfwurfEintragen(spielerId: string, anforderungId: number, wurf: Kampfwurf): void {
+    const a = this.stand.anforderungen.find((x) => x.id === anforderungId);
+    if (!a || a.art !== "kampf" || !this.stand.kampf) throw new Error("Dieser Wurf ist nicht mehr offen.");
+    if (a.spielerId !== spielerId) throw new Error("Dieser Wurf gehört einem anderen Spieler.");
+    const augen = (name: string, wert: number | undefined, notation: string): number => {
+      const w = { ...parseWurf(notation), bonus: 0 };
+      if (wert === undefined || !istMoeglichesErgebnis(w, wert)) {
+        const { min, max } = wurfBereich(w);
+        throw new Error(`${name}: ${w.anzahl}W${w.seiten} zeigt ${min} bis ${max} Augen.`);
+      }
+      return wert;
+    };
+    this.stand.kampf.wuerfe[a.figurId] = {
+      attacke: a.attacke && augen("Attacke", wurf.attacke, "1W20"),
+      parade: a.parade ? augen("Parade", wurf.parade, "1W20") : undefined,
+      trefferpunkte: a.attacke && augen("Trefferpunkte", wurf.trefferpunkte, a.attacke.waffe.trefferpunkte),
+    };
+    this.stand.anforderungen = this.stand.anforderungen.filter((x) => x.id !== a.id);
+    if (this.stand.anforderungen.some((x) => x.art === "kampf")) {
+      this.ereignis("alle", { art: "wurf", figurId: a.figurId, text: `${this.figur(a.figurId).name} hat gewürfelt.` });
+      this.speichere();
+    } else this.werteKampfrundeAus();
+  }
+
+  private kampfrundeStreichen(grund: string): void {
+    this.stand.anforderungen = this.stand.anforderungen.filter((x) => x.art !== "kampf");
+    delete this.stand.kampf;
+    this.stand.posteingang.push(`[Kampfrunde] Gestrichen, nichts davon ist geschehen. ${grund}`);
+    this.ereignis("alle", { art: "system", text: "Die Kampfrunde wurde gestrichen." });
+    this.speichere();
+  }
+
+  /**
+   * Wertet die Kampfrunde aus. Reihenfolge: höherer Mut schlägt zuerst (Regelbuch);
+   * bei gleichem Mut die Helden zuerst (eigene Festlegung, das Regelbuch ist hier nicht geprüft).
+   * Wer vorher fällt, schlägt nicht mehr. Jeder Kämpfer pariert höchstens einmal.
+   */
+  private werteKampfrundeAus(): string {
+    const runde = this.stand.kampf;
+    if (!runde) throw new Error("Es läuft keine Kampfrunde.");
+    delete this.stand.kampf;
+    const meister: string[] = [];
+    const melde = (oeffentlich: string, fuerMeister = oeffentlich, figurId?: string) => {
+      this.ereignis("alle", { art: "wurf", figurId, text: oeffentlich });
+      meister.push(`- ${fuerMeister}`);
+    };
+    const hatPariert = new Set<string>();
+    const kampffaehig = (f: Figur) => zustand(f.lebensenergie.aktuell) === "handlungsfaehig";
+    const steht = (n: NpcInstanz) => (n.lebensenergie?.aktuell ?? 1) > 0;
+
+    const zuege = [
+      ...runde.helden.map((h) => ({ mut: this.figur(h.figurId).eigenschaften.mut, held: true, h, g: undefined })),
+      ...runde.gegner.map((g) => ({ mut: this.werte(this.npc(g.npcId)).mut, held: false, h: undefined, g })),
+    ].sort((x, y) => y.mut - x.mut || Number(y.held) - Number(x.held));
+
+    for (const zug of zuege) {
+      if (zug.h) {
+        const figur = this.figur(zug.h.figurId);
+        const npc = this.npc(zug.h.npcId);
+        const werte = this.werte(npc);
+        const wurf = runde.wuerfe[figur.id] ?? {};
+        const kopf = `${figur.name} -> ${npc.name}`;
+        if (!kampffaehig(figur)) melde(`${kopf}: kommt nicht mehr zum Schlag.`, undefined, figur.id);
+        else if (!steht(npc)) melde(`${kopf}: ${npc.name} liegt schon am Boden.`, undefined, figur.id);
+        else if (!werteProbe(figur.attacke, wurf.attacke ?? 20).gelungen) melde(`${kopf}: verfehlt (Wurf ${wurf.attacke}).`, undefined, figur.id);
+        else if (!hatPariert.has(npc.id) && hatPariert.add(npc.id) && werteProbe(werte.parade, this.zufall(20)).gelungen) {
+          melde(`${kopf}: pariert.`, undefined, figur.id);
+        } else {
+          const tp = (wurf.trefferpunkte ?? 0) + parseWurf(zug.h.waffe.trefferpunkte).bonus;
+          const sp = schadenspunkte(tp, werte.ruestungsschutz);
+          let rest = "";
+          if (npc.lebensenergie) {
+            npc.lebensenergie.aktuell -= sp;
+            const le = npc.lebensenergie.aktuell;
+            rest = `, ${npc.name} (${npc.id}) hat noch ${le} Lebenspunkte${le <= 0 ? " und ist BESIEGT" : ""}`;
+          }
+          melde(
+            `${kopf}: Treffer mit ${zug.h.waffe.name}, ${tp} Trefferpunkte.`,
+            `${kopf}: Treffer mit ${zug.h.waffe.name}, ${tp} Trefferpunkte, ${sp} Schadenspunkte${rest}.`,
+            figur.id,
+          );
+        }
+      } else if (zug.g) {
+        const npc = this.npc(zug.g.npcId);
+        const figur = this.figur(zug.g.figurId);
+        const kopf = `${npc.name} -> ${figur.name}`;
+        if (!steht(npc)) melde(`${kopf}: kommt nicht mehr zum Schlag.`, undefined, figur.id);
+        else if (zustand(figur.lebensenergie.aktuell) === "tot") melde(`${kopf}: ${figur.name} ist schon tot.`, undefined, figur.id);
+        else if (!werteProbe(this.werte(npc).attacke, zug.g.attackeWurf).gelungen) melde(`${kopf}: verfehlt.`, undefined, figur.id);
+        else {
+          const parade = runde.wuerfe[figur.id]?.parade;
+          if (kampffaehig(figur) && parade !== undefined && !hatPariert.has(figur.id) && hatPariert.add(figur.id) && werteProbe(figur.parade, parade).gelungen) {
+            melde(`${kopf}: pariert (Wurf ${parade}).`, undefined, figur.id);
+          } else {
+            const vorher = figur.lebensenergie.aktuell;
+            const treffer = this.npcTrifft(npc, figur);
+            const halb = figur.lebensenergie.max / 2;
+            const zusatz = vorher >= halb && figur.lebensenergie.aktuell < halb && kampffaehig(figur) ? ` ${figur.name} ist unter die halbe Lebensenergie gefallen.` : "";
+            melde(treffer, treffer + zusatz, figur.id);
+          }
+        }
+      }
+    }
+    this.speichere();
+    const text = `[Kampfrunde] Fertig ausgewertet, in der Reihenfolge des Geschehens:\n${meister.join("\n")}`;
+    // Wurde ohne Spielerwürfe sofort ausgewertet, geht das Ergebnis als Werkzeugantwort zurück.
+    if (Object.keys(runde.wuerfe).length) this.stand.posteingang.push(text);
+    this.speichere();
+    return text;
+  }
+
+  /** Verdeckter Wurf des Spielleiters, etwa für Zufallsereignisse. */
+  meisterwurf(wuerfel: string): string {
+    return `${wuerfel}: ${this.wuerfle(wuerfel)}`;
+  }
+
+  /** Ändert einen Zahlenwert um `aenderung` (negativ = Abzug). */
+  wertAendern(zielId: string, feld: AenderbaresFeld, aenderung: number, grund: string): string {
+    if (!Number.isInteger(aenderung)) throw new Error("Die Änderung muss eine ganze Zahl sein.");
+    const npc = this.stand.npcs.find((n) => n.id === zielId);
+    if (npc) {
+      if (feld !== "lebensenergie" || !npc.lebensenergie) throw new Error("Bei NPCs lässt sich nur die Lebensenergie ändern.");
+      const alt = npc.lebensenergie.aktuell;
+      npc.lebensenergie.aktuell = Math.min(npc.lebensenergie.max, alt + aenderung);
+      this.ereignis([], { art: "wert_geaendert", zielId, feld, alt, neu: npc.lebensenergie.aktuell, grund });
+      this.speichere();
+      return `${npc.name}: Lebensenergie ${alt} -> ${npc.lebensenergie.aktuell}`;
+    }
+    const figur = this.figur(zielId);
+    let alt: number;
+    let neu: number;
+    let zusatz = "";
+    if (feld === "lebensenergie" || feld === "astralenergie") {
+      const topf = figur[feld];
+      if (!topf) throw new Error(`${figur.name} hat keine Astralenergie.`);
+      alt = topf.aktuell;
+      neu = Math.min(topf.max, alt + aenderung);
+      if (feld === "astralenergie" && neu < 0) throw new Error(`${figur.name} hat nur ${alt} Astralpunkte.`);
+      topf.aktuell = neu;
+      if (feld === "lebensenergie") zusatz = ` (${zustand(neu)})`;
+    } else if ((EIGENSCHAFTEN as readonly string[]).includes(feld)) {
+      const e = feld as Eigenschaft;
+      alt = figur.eigenschaften[e];
+      neu = figur.eigenschaften[e] = alt + aenderung;
+    } else {
+      const f = feld as "silbertaler" | "abenteuerpunkte" | "attacke" | "parade" | "ruestungsschutz";
+      alt = figur[f];
+      neu = alt + aenderung;
+      if (neu < 0) throw new Error(`${figur.name}: ${feld} kann nicht unter 0 fallen (aktuell ${alt}).`);
+      figur[f] = neu;
+      if (f === "abenteuerpunkte") {
+        const stufe = stufeAusAp(neu);
+        if (stufe > figur.stufe) zusatz = ` Stufe ${figur.stufe} -> ${stufe}; die Steigerungen trägt die Runde von Hand ein.`;
+        figur.stufe = stufe;
+      }
+    }
+    this.ereignis([figur.spielerId], { art: "wert_geaendert", zielId, feld, alt, neu, grund });
+    this.speichere();
+    return `${figur.name}: ${feld} ${alt} -> ${neu}${zusatz}`;
+  }
+
+  inventarAendern(figurId: string, gegenstand: string, anzahl: number, notiz?: string): string {
+    const figur = this.figur(figurId);
+    const eintrag = figur.inventar.find((g) => g.name === gegenstand);
+    const neu = (eintrag?.anzahl ?? 0) + anzahl;
+    if (neu < 0) throw new Error(`${figur.name} hat nur ${eintrag?.anzahl ?? 0}x ${gegenstand}.`);
+    if (eintrag) {
+      eintrag.anzahl = neu;
+      if (notiz) eintrag.notiz = notiz;
+    } else figur.inventar.push({ name: gegenstand, anzahl: neu, ...(notiz ? { notiz } : {}) });
+    figur.inventar = figur.inventar.filter((g) => g.anzahl > 0);
+    this.ereignis([figur.spielerId], {
+      art: "wert_geaendert",
+      zielId: figurId,
+      feld: `Inventar: ${gegenstand}`,
+      alt: eintrag ? neu - anzahl : 0,
+      neu,
+    });
+    this.speichere();
+    return `${figur.name}: ${gegenstand} x${neu}`;
+  }
+
+  /** Ein Held gibt einem anderen eine seiner Waffen. */
+  waffeUebergeben(vonId: string, anId: string, waffenName: string): string {
+    const von = this.figur(vonId);
+    const an = this.figur(anId);
+    const waffe = von.waffen.find((w) => w.name === waffenName);
+    if (!waffe) {
+      throw new Error(`${von.name} führt keine Waffe "${waffenName}". Vorhanden: ${von.waffen.map((w) => w.name).join(", ") || "keine"}`);
+    }
+    this.pruefeWaffe(an, waffe);
+    von.waffen.splice(von.waffen.indexOf(waffe), 1);
+    an.waffen.push(waffe);
+    this.ereignis([von.spielerId], { art: "wert_geaendert", zielId: von.id, feld: `Waffe: ${waffe.name}`, alt: "getragen", neu: `an ${an.name} gegeben` });
+    this.ereignis([an.spielerId], { art: "wert_geaendert", zielId: an.id, feld: `Waffe: ${waffe.name}`, alt: "-", neu: `von ${von.name} erhalten` });
+    this.speichere();
+    return `${waffe.name} (${waffe.trefferpunkte}) ist jetzt bei ${an.name}. ${von.name} führt noch: ${von.waffen.map((w) => w.name).join(", ") || "keine Waffe"}.`;
+  }
+
+  /** Ein Held bekommt eine Waffe aus der Waffenliste des Regelbuchs (Fund, Kauf, Beute) oder verliert eine. */
+  waffeAendern(figurId: string, waffenName: string, aktion: "geben" | "nehmen"): string {
+    const figur = this.figur(figurId);
+    if (aktion === "nehmen") {
+      const i = figur.waffen.findIndex((w) => w.name === waffenName);
+      if (i < 0) throw new Error(`${figur.name} führt keine Waffe "${waffenName}".`);
+      figur.waffen.splice(i, 1);
+    } else {
+      const WAFFEN = regelwerk().waffen;
+      const daten = WAFFEN.find((w) => w.name === waffenName);
+      if (!daten) throw new Error(`"${waffenName}" steht nicht in der Waffenliste. Bekannt: ${WAFFEN.map((w) => w.name).join(", ")}`);
+      const waffe = { name: daten.name, trefferpunkte: daten.trefferpunkte };
+      this.pruefeWaffe(figur, waffe);
+      figur.waffen.push(waffe);
+    }
+    this.ereignis([figur.spielerId], {
+      art: "wert_geaendert",
+      zielId: figur.id,
+      feld: `Waffe: ${waffenName}`,
+      alt: aktion === "geben" ? "-" : "getragen",
+      neu: aktion === "geben" ? "erhalten" : "abgegeben",
+    });
+    this.speichere();
+    return `${figur.name} führt jetzt: ${figur.waffen.map((w) => `${w.name} (${w.trefferpunkte})`).join(", ") || "keine Waffe"}.`;
+  }
+
+  /** Nachricht der Runde an den Spielleiter, etwa nach einer Korrektur von Hand. */
+  meisterHinweis(text: string): void {
+    this.stand.posteingang.push(`[Leitung] ${text}`);
+    this.speichere();
+  }
+
+  privateNachricht(figurId: string, text: string): string {
+    const figur = this.figur(figurId);
+    this.ereignis([figur.spielerId], { art: "private_nachricht", spielerId: figur.spielerId, text });
+    return `Nur ${figur.name} hat die Nachricht erhalten.`;
+  }
+
+  /** Die Gruppe geht durch einen Ausgang der aktuellen Szene. Liefert die Meistersicht der neuen Szene. */
+  /**
+   * `mit` nennt die Helden, die wirklich hindurchgehen (ohne Angabe: alle). Wer zurückbleibt
+   * oder nur hineinschaut, behält seinen Platz auf der Karte.
+   */
+  szeneWechseln(nach: string, mit?: string[]): string {
+    mit?.forEach((id) => this.figur(id));
+    const von = this.szene(this.stand.aktuelleSzeneId);
+    const ausgang = von.ausgaenge.find((g) => g.nach === nach);
+    if (!ausgang) {
+      throw new Error(`Von ${von.id} führt kein Ausgang nach ${nach}. Möglich: ${von.ausgaenge.map((g) => g.nach).join(", ")}`);
+    }
+    if (ausgang.verborgen) this.merkeEntdeckt(von.id, nach);
+    this.betrete(nach, mit);
+    this.ereignis("alle", { art: "szenenwechsel", vonSzeneId: von.id, nachSzeneId: nach, titel: this.szene(nach).titel });
+    this.speichere();
+    return JSON.stringify(this.meisterSicht());
+  }
+
+  /** Die Helden haben einen verborgenen Ausgang der aktuellen Szene gefunden. */
+  ausgangEntdecken(nach: string): string {
+    const szene = this.szene(this.stand.aktuelleSzeneId);
+    if (!szene.ausgaenge.some((g) => g.nach === nach)) throw new Error(`Kein Ausgang von ${szene.id} nach ${nach}.`);
+    this.merkeEntdeckt(szene.id, nach);
+    this.speichere();
+    return `Der Ausgang nach ${nach} ist jetzt für die Spieler sichtbar.`;
+  }
+
+  chronikNotiz(text: string): string {
+    this.stand.chronik.push(text);
+    this.speichere();
+    return "Notiert.";
+  }
+
+  abschliessen(): string {
+    if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
+    const { abenteuerpunkteJeHeld, belohnung } = this.abenteuer.abschluss;
+    const zeilen = this.stand.figuren.map((f) =>
+      this.wertAendern(f.id, "abenteuerpunkte", abenteuerpunkteJeHeld, "Abenteuer bestanden"),
+    );
+    this.stand.phase = "beendet";
+    this.ereignis("alle", {
+      art: "system",
+      text: `Abenteuer bestanden: ${abenteuerpunkteJeHeld} Abenteuerpunkte für jeden Helden.`,
+    });
+    this.speichere();
+    return `${zeilen.join("; ")}. Belohnung laut Abenteuer: ${belohnung}`;
+  }
+
+  /** Alles, was der Spielleiter über die aktuelle Lage wissen darf: auch die Geheimnisse. */
+  meisterSicht() {
+    const szene = this.szene(this.stand.aktuelleSzeneId);
+    const npcs = this.stand.npcs.filter((n) => n.szeneId === szene.id);
+    const vorlagen = [...new Set(npcs.map((n) => n.vorlageId))].map((id) => this.vorlage(id));
+    return {
+      szene,
+      entdeckteAusgaenge: this.stand.entdeckt.filter((e) => e.startsWith(`${szene.id}>`)).map((e) => e.split(">")[1]),
+      npcs,
+      npcVorlagen: vorlagen,
+      helden: this.stand.figuren.map((f) => ({ ...f, zustand: zustand(f.lebensenergie.aktuell) })),
+      offeneWuerfe: this.stand.anforderungen.map((a) => a.text),
+      chronik: this.stand.chronik,
+    };
+  }
+
+  /** Kurzfassung für den Kopf jeder Nachricht an den Spielleiter. */
+  get kampfstil(): Kampfstil {
+    const vorgabe = process.env.DSA_KAMPFSTIL as Kampfstil;
+    return this.stand.kampfstil ?? (KAMPFSTILE.includes(vorgabe) ? vorgabe : "normal");
+  }
+
+  /** Die Runde stellt die Erzählstufe um; der Spielleiter liest sie mit dem nächsten Stand. */
+  kampfstilSetzen(stil: Kampfstil): void {
+    if (!KAMPFSTILE.includes(stil)) throw new Error(`Erzählstufe: erlaubt sind ${KAMPFSTILE.join(", ")}.`);
+    this.stand.kampfstil = stil;
+    this.speichere();
+  }
+
+  kurzstand(): string {
+    const helden = this.stand.figuren.map((f) => {
+      const asp = f.astralenergie ? `, ASP ${f.astralenergie.aktuell}/${f.astralenergie.max}` : "";
+      const waffen = f.waffen.map((w) => w.name).join(", ") || "unbewaffnet";
+      return `${f.name} (${f.id}): LE ${f.lebensenergie.aktuell}/${f.lebensenergie.max}${asp}, ${zustand(f.lebensenergie.aktuell)}, Waffen: ${waffen}`;
+    });
+    const npcs = this.stand.npcs
+      .filter((n) => n.szeneId === this.stand.aktuelleSzeneId)
+      .map((n) => `${n.name} (${n.id})${n.lebensenergie ? `: LE ${n.lebensenergie.aktuell}` : ""}`);
+    return [
+      `Szene: ${this.stand.aktuelleSzeneId}`,
+      `Helden: ${helden.join("; ")}`,
+      `NPCs hier: ${npcs.join("; ") || "keine"}`,
+      ...this.aufstellungsZeilen(),
+      `Erzählstufe: ${this.kampfstil}`,
+    ].join("\n");
+  }
+
+  // ------------------------------------------------------------------- Karte
+
+  /**
+   * Der Spielleiter stellt Helden oder NPCs der aktuellen Szene auf Felder des Plans.
+   * Nur Anschauung für die Runde: Bewegung und Reichweite haben keine Regelfolgen.
+   */
+  aufstellen(zuordnungen: { id: string; feld: string }[]): string {
+    const szene = this.szene(this.stand.aktuelleSzeneId);
+    if (!szene.plan?.length) throw new Error(`Für ${szene.id} gibt es keinen Grundriss; hier wird nichts aufgestellt.`);
+    const neu = { ...this.stand.positionen };
+    for (const z of zuordnungen) {
+      const feld = parseFeld(z.feld);
+      this.pruefeStein(z.id);
+      // Helden dürfen auch in schon betretenen Nachbarräumen stehen: so lässt sich eine getrennte Gruppe zeigen.
+      const istHeld = this.stand.figuren.some((f) => f.id === z.id);
+      const erlaubt = istHeld ? this.abenteuer.szenen.filter((s) => this.stand.besucht.includes(s.id)) : [szene];
+      if (!erlaubt.some((s) => felderVon(s).some((f) => gleich(f, feld)))) {
+        throw new Error(
+          istHeld
+            ? `${feldName(feld)} liegt in keinem Raum, den die Helden schon betreten haben. Felder dieser Szene: ${bereiche(szene)}`
+            : `${feldName(feld)} gehört nicht zu ${szene.id}. Felder dieser Szene: ${bereiche(szene)}`,
+        );
+      }
+      const dort = Object.entries(neu).find(([id, f]) => id !== z.id && gleich(f, feld) && this.stehtHier(id));
+      if (dort) throw new Error(`Auf ${feldName(feld)} steht schon ${dort[0]}.`);
+      neu[z.id] = feld;
+    }
+    this.stand.positionen = neu;
+    this.speichere();
+    return this.aufstellungsZeilen().join("\n");
+  }
+
+  /** Jemand am Tisch schiebt einen Spielstein: Spieler nur den eigenen Helden, die Leitung jeden. */
+  bewegen(id: string, feld: Feld, spielerId?: string): void {
+    if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
+    if (spielerId !== undefined && this.figurVon(spielerId)?.id !== id) throw new Error("Du kannst nur deinen eigenen Helden bewegen.");
+    this.aufstellen([{ id, feld: feldName(feld) }]);
+  }
+
+  private pruefeStein(id: string): void {
+    if (this.stand.figuren.some((f) => f.id === id)) return;
+    const npc = this.npc(id);
+    if (npc.szeneId !== this.stand.aktuelleSzeneId) throw new Error(`${npc.name} ist nicht in dieser Szene.`);
+  }
+
+  private stehtHier(id: string): boolean {
+    return this.stand.figuren.some((f) => f.id === id) || this.stand.npcs.some((n) => n.id === id && n.szeneId === this.stand.aktuelleSzeneId);
+  }
+
+  private belegteFelder(): Feld[] {
+    return Object.entries(this.stand.positionen ?? {}).filter(([id]) => this.stehtHier(id)).map(([, f]) => f);
+  }
+
+  /** Stellt die Helden an den Eingang, durch den sie kommen; ohne Grundriss stehen sie nirgends. */
+  private stelleHeldenAuf(vonSzeneId?: string, nur?: string[]): void {
+    const szene = this.szene(this.stand.aktuelleSzeneId);
+    const positionen = { ...this.stand.positionen };
+    // Ohne Grundriss am Ziel steht niemand mehr auf der Karte, auch die Zurückgebliebenen nicht: sie erscheint dort gar nicht.
+    // Ohne Angabe gehen alle, die nicht schon im Zielraum stehen: wer dort gewartet hat, bleibt an seinem Platz.
+    const stehtImZiel = (id: string) => {
+      const feld = positionen[id];
+      return !!feld && felderVon(szene).some((f) => gleich(f, feld));
+    };
+    const gehen = this.stand.figuren.filter((f) => !szene.plan?.length || (nur ? nur.includes(f.id) : !stehtImZiel(f.id)));
+    for (const f of gehen) delete positionen[f.id];
+    this.stand.positionen = positionen;
+    if (!szene.plan?.length) return;
+    const eingang = vonSzeneId ? uebergang(szene, this.szene(vonSzeneId))?.innen : undefined;
+    for (const f of gehen) {
+      const feld = freiesFeld(szene, this.belegteFelder(), eingang);
+      if (feld) positionen[f.id] = feld;
+    }
+  }
+
+  /** Ein NPC ohne Platz tritt neben seinen Gegner, sobald er in eine Kampfrunde gerät. */
+  private stelleNpcZu(npcId: string, figurId: string): void {
+    const szene = this.szene(this.stand.aktuelleSzeneId);
+    const npc = this.npc(npcId);
+    if (!szene.plan?.length || npc.szeneId !== szene.id || this.stand.positionen?.[npcId]) return;
+    const feld = freiesFeld(szene, this.belegteFelder(), this.stand.positionen?.[figurId]);
+    if (feld) this.stand.positionen = { ...this.stand.positionen, [npcId]: feld };
+  }
+
+  private steine(): Spielstein[] {
+    const pos = this.stand.positionen ?? {};
+    const steine: Spielstein[] = [];
+    for (const f of this.stand.figuren) {
+      const feld = pos[f.id];
+      if (feld) steine.push({ id: f.id, name: f.name, art: "held", x: feld.x, y: feld.y, besiegt: zustand(f.lebensenergie.aktuell) !== "handlungsfaehig" });
+    }
+    for (const n of this.stand.npcs) {
+      const feld = pos[n.id];
+      if (feld && n.szeneId === this.stand.aktuelleSzeneId) {
+        steine.push({ id: n.id, name: n.name, art: "npc", x: feld.x, y: feld.y, besiegt: (n.lebensenergie?.aktuell ?? 1) <= 0 });
+      }
+    }
+    return steine;
+  }
+
+  private aufstellungsZeilen(): string[] {
+    const szene = this.szene(this.stand.aktuelleSzeneId);
+    if (!szene.plan?.length) return [];
+    const steine = this.steine().map((s) => `${s.id} ${feldName(s)}`);
+    const ausgaenge = szene.ausgaenge.flatMap((g) => {
+      const u = uebergang(szene, this.szene(g.nach));
+      return u ? [`nach ${g.nach} bei ${feldName(u.innen)}`] : [];
+    });
+    return [
+      `Karte: Felder dieser Szene ${bereiche(szene)}. Ausgänge: ${ausgaenge.join(", ") || "keine auf der Karte"}. Aufstellung: ${steine.join(", ") || "niemand"}`,
+    ];
+  }
+
+  // ------------------------------------------------------------------ Sichten
+
+  spielerSicht(spielerId: string): SpielerSicht {
+    const s = this.spieler(spielerId);
+    return {
+      ...this.sichtBasis((a) => a.spielerId === spielerId),
+      rolle: "spieler",
+      spieler: { id: s.id, name: s.name },
+      figur: this.figurVon(spielerId),
+    };
+  }
+
+  tischSicht(): TischSicht {
+    return { ...this.sichtBasis(() => true), rolle: "tisch" };
+  }
+
+  leitungSicht(): LeitungSicht {
+    return {
+      ...this.sichtBasis(() => true),
+      rolle: "leitung",
+      spieler: this.stand.spieler.map((s) => ({ ...s, held: this.figurVon(s.id)?.name })),
+    };
+  }
+
+  // ------------------------------------------------------------------ Intern
+
+  private sichtBasis(zeige: (a: Anforderung) => boolean): SichtBasis {
+    const laeuft = this.stand.phase !== "vorbereitung";
+    return {
+      phase: this.stand.phase,
+      abenteuer: this.abenteuer.titel,
+      kampfstil: this.kampfstil,
+      gruppe: this.stand.figuren.map((f) => ({
+        figurId: f.id,
+        name: f.name,
+        heldentyp: f.heldentyp,
+        spieler: this.spieler(f.spielerId).name,
+        zustand: zustand(f.lebensenergie.aktuell),
+        lebensenergie: { ...f.lebensenergie },
+      })),
+      szene: laeuft
+        ? spielersicht(this.abenteuer, this.stand.aktuelleSzeneId, new Set(this.stand.entdeckt))
+        : undefined,
+      karte: laeuft
+        ? kartenSicht(this.abenteuer, this.stand.besucht, this.stand.entdeckt, this.stand.aktuelleSzeneId, this.steine())
+        : undefined,
+      anforderungen: this.stand.anforderungen.filter(zeige).map((a) => ({
+        id: a.id,
+        figurId: a.figurId,
+        figurName: this.figur(a.figurId).name,
+        wuerfel: a.wuerfel,
+        text: a.text,
+        kampf:
+          a.art === "kampf"
+            ? { attacke: !!a.attacke, parade: a.parade, trefferpunkte: a.attacke?.waffe.trefferpunkte, waffe: a.attacke?.waffe.name }
+            : undefined,
+      })),
+    };
+  }
+
+  private fordereAn(figur: Figur, a: OhneZuordnung<Anforderung>): void {
+    if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
+    const anforderung = { ...a, id: ++this.stand.zaehler, figurId: figur.id, spielerId: figur.spielerId } as Anforderung;
+    this.stand.anforderungen.push(anforderung);
+    this.ereignis("alle", {
+      art: "anforderung",
+      anforderungId: anforderung.id,
+      figurId: figur.id,
+      text: `${figur.name}: ${a.text}`,
+    });
+    this.speichere();
+  }
+
+  /** Der Treffer eines NPC sitzt: Trefferpunkte würfeln, Rüstung abziehen, Lebensenergie senken. */
+  private npcTrifft(npc: NpcInstanz, figur: Figur): string {
+    const tp = this.wuerfle(this.werte(npc).trefferpunkte);
+    const sp = schadenspunkte(tp, figur.ruestungsschutz);
+    figur.lebensenergie.aktuell -= sp;
+    const le = figur.lebensenergie.aktuell;
+    const folge = { handlungsfaehig: "", bewusstlos: ` ${figur.name} wird bewusstlos.`, tot: ` ${figur.name} stirbt.` }[zustand(le)];
+    return `${npc.name} trifft ${figur.name}: ${tp} Trefferpunkte, ${sp} Schadenspunkte, noch ${le} Lebenspunkte.${folge}`;
+  }
+
+  private pruefeWaffe(figur: Figur, waffe: Waffe): void {
+    const max = regelwerk().heldentypen[figur.heldentyp].maxWaffenbonus;
+    if (max !== undefined && parseWurf(waffe.trefferpunkte).bonus > max) {
+      throw new Error(`${waffe.name} ist für ${figur.name} (${figur.heldentyp}) zu schwer: höchstens W+${max}.`);
+    }
+  }
+
+  private wuerfle(notation: string): number {
+    const w = parseWurf(notation);
+    let summe = w.bonus;
+    for (let i = 0; i < w.anzahl; i++) summe += this.zufall(w.seiten);
+    return summe;
+  }
+
+  private betrete(szeneId: string, mit?: string[]): void {
+    const szene = this.szene(szeneId);
+    const von = this.stand.aktuelleSzeneId;
+    this.stand.aktuelleSzeneId = szeneId;
+    this.stelleHeldenAuf(von === szeneId ? undefined : von, mit);
+    if (this.stand.besucht.includes(szeneId)) return;
+    this.stand.besucht.push(szeneId);
+    for (const eintrag of szene.npcs) {
+      const vorlage = this.vorlage(eintrag.vorlageId);
+      for (let i = 1; i <= eintrag.anzahl; i++) {
+        const nummer = this.stand.npcs.filter((n) => n.vorlageId === vorlage.id).length + 1;
+        this.stand.npcs.push({
+          id: `${vorlage.id}_${nummer}`,
+          vorlageId: vorlage.id,
+          name: eintrag.anzahl > 1 ? `${vorlage.name} ${i}` : vorlage.name,
+          szeneId,
+          ...(vorlage.werte
+            ? { lebensenergie: { aktuell: vorlage.werte.lebensenergie, max: vorlage.werte.lebensenergie } }
+            : {}),
+          ...(eintrag.bedingung ? { bedingung: eintrag.bedingung } : {}),
+        });
+      }
+    }
+  }
+
+  private merkeEntdeckt(von: string, nach: string): void {
+    const schluessel = `${von}>${nach}`;
+    if (!this.stand.entdeckt.includes(schluessel)) this.stand.entdeckt.push(schluessel);
+  }
+
+  private werte(npc: NpcInstanz) {
+    const werte = this.vorlage(npc.vorlageId).werte;
+    if (!werte) throw new Error(`${npc.name} hat im Abenteuer keine Kampfwerte.`);
+    return werte;
+  }
+
+  private spieler(id: string): Spieler {
+    const s = this.stand.spieler.find((x) => x.id === id);
+    if (!s) throw new Error(`Unbekannter Spieler: ${id}`);
+    return s;
+  }
+
+  private figur(id: string): Figur {
+    const f = this.stand.figuren.find((x) => x.id === id);
+    if (!f) {
+      throw new Error(`Unbekannter Held: ${id}. Vorhanden: ${this.stand.figuren.map((x) => x.id).join(", ")}`);
+    }
+    return f;
+  }
+
+  private npc(id: string): NpcInstanz {
+    const n = this.stand.npcs.find((x) => x.id === id);
+    if (!n) {
+      const hier = this.stand.npcs.filter((x) => x.szeneId === this.stand.aktuelleSzeneId).map((x) => x.id);
+      throw new Error(`Unbekannter NPC: ${id}. In dieser Szene: ${hier.join(", ") || "keine"}`);
+    }
+    return n;
+  }
+
+  private vorlage(id: string): NpcVorlage {
+    const v = this.abenteuer.npcs.find((x) => x.id === id);
+    if (!v) throw new Error(`Unbekannte NPC-Vorlage: ${id}`);
+    return v;
+  }
+
+  private szene(id: string) {
+    const s = this.abenteuer.szenen.find((x) => x.id === id);
+    if (!s) throw new Error(`Unbekannte Szene: ${id}`);
+    return s;
+  }
+
+  private ereignis(sichtbarFuer: Ereignis["sichtbarFuer"], inhalt: EreignisInhalt): void {
+    // Erst speichern: bei `?.()` ohne Zuhörer würde das Argument gar nicht ausgewertet.
+    const e = this.speicher.haengeEreignisAn(sichtbarFuer, inhalt);
+    this.beiEreignis?.(e);
+  }
+
+  private speichere(): void {
+    this.speicher.schreibe("stand", this.stand);
+    this.beiAenderung?.();
+  }
+}
+
+export function sichtbar(e: Ereignis, spielerId?: string): boolean {
+  return e.sichtbarFuer === "alle" || (spielerId !== undefined && e.sichtbarFuer.includes(spielerId));
+}

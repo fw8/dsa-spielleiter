@@ -1,0 +1,6 @@
+material/
+.env
+node_modules/
+*.sqlite
+web/dist/
+*.sqlite-*

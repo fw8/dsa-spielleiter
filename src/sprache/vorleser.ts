@@ -1,0 +1,135 @@
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+
+/** Schreibweise -> Sprechweise für Namen, die die Stimme falsch liest. */
+export type Aussprache = [name: string, gesprochen: string][];
+
+/**
+ * Liest die Aussprachetabelle (Name<TAB>Sprechweise, # für Kommentare).
+ * Fehlt die Datei, bleibt die Tabelle leer.
+ */
+export function ladeAussprache(pfad: string): Aussprache {
+  if (!existsSync(pfad)) return [];
+  return readFileSync(pfad, "utf8")
+    .split("\n")
+    .filter((z) => z.trim() && !z.startsWith("#"))
+    .map((z) => z.split("\t").map((s) => s.trim()))
+    .filter((z): z is [string, string] => z.length >= 2 && !!z[0] && !!z[1])
+    .sort((a, b) => b[0].length - a[0].length);
+}
+
+/** Was die Stimme zu lesen bekommt: ohne Auszeichnung, Namen in Sprechweise. Der angezeigte Text bleibt unberührt. */
+export function fuerDieStimme(text: string, aussprache: Aussprache = []): string {
+  let laut = text.replace(/[*_#`]/g, "").replace(/\s+/g, " ").trim();
+  for (const [name, gesprochen] of aussprache) laut = laut.split(name).join(gesprochen);
+  // Zur Betonung großgeschriebene Wörter ("ICH") buchstabiert die Stimme sonst als Abkürzung.
+  return laut.replace(/(?<![\p{L}\p{N}])\p{Lu}{2,}(?![\p{L}\p{N}])/gu, (wort) => wort[0] + wort.slice(1).toLowerCase());
+}
+
+/**
+ * Teilt eine Erzählung in Häppchen an Satzgrenzen. So beginnt der Ton nach dem
+ * ersten Satz, und der Rest entsteht, während schon vorgelesen wird.
+ */
+export function teileInSaetze(text: string, mindestens = 60): string[] {
+  const saetze = text
+    .split(/(?<=[.!?…][“”"«»']?)\s+|\n+/)
+    .map((s) => s.trim())
+    .filter((s) => /[\p{L}\p{N}]/u.test(s));
+  const teile: string[] = [];
+  for (const satz of saetze) {
+    const letzter = teile.at(-1);
+    // Ein kurzes Stück zieht den nächsten Satz an sich ("Hilfe! So helft doch!", ruft es ...).
+    if (letzter !== undefined && letzter.length < mindestens) teile[teile.length - 1] = `${letzter} ${satz}`;
+    else teile.push(satz);
+  }
+  // Ein kurzer Schluss ("Was tut ihr?") hängt am Satz davor, sonst klingt er wie neu angesetzt.
+  if (teile.length > 1 && teile.at(-1)!.length < mindestens) {
+    const schluss = teile.pop()!;
+    teile[teile.length - 1] += ` ${schluss}`;
+  }
+  return teile;
+}
+
+export interface VorleserEinstellung {
+  /** Adresse des Sprachservers, z. B. http://127.0.0.1:8791 */
+  url: string;
+  stimme: string;
+  aussprache?: Aussprache;
+  /** Wie viele Erzählungen als Ton vorgehalten werden. */
+  merke?: number;
+}
+
+/**
+ * Macht aus Erzählungen des Spielleiters Ton. Die Häppchen werden nacheinander
+ * erzeugt (das Modell rechnet ohnehin nur eines zugleich) und im Speicher
+ * gehalten, bis die Tischansicht sie abholt.
+ */
+export class Vorleser {
+  private ton = new Map<number, Promise<Buffer>[]>();
+  private schlange: Promise<unknown> = Promise.resolve();
+
+  constructor(private e: VorleserEinstellung) {}
+
+  /** Stößt die Erzeugung an und sagt, in wie vielen Teilen der Ton kommt. */
+  bereite(ereignisId: number, text: string): number {
+    const teile = teileInSaetze(fuerDieStimme(text, this.e.aussprache));
+    this.ton.set(
+      ereignisId,
+      teile.map((teil) => {
+        const fertig = this.schlange.then(() => this.sprich(teil));
+        this.schlange = fertig.catch(() => undefined);
+        // Den Fehler meldet, wer den Ton abholt; danach gilt die Erzählung als nicht vorhanden,
+        // damit ein Wiederholen sie neu sprechen lässt.
+        fertig.catch(() => this.ton.delete(ereignisId));
+        return fertig;
+      }),
+    );
+    for (const alt of [...this.ton.keys()].slice(0, -(this.e.merke ?? 30))) this.ton.delete(alt);
+    return teile.length;
+  }
+
+  /** Anzahl der Teile, falls der Ton dieser Erzählung noch vorliegt. */
+  teileVon(ereignisId: number): number | undefined {
+    return this.ton.get(ereignisId)?.length;
+  }
+
+  hole(ereignisId: number, teil: number): Promise<Buffer> | undefined {
+    return this.ton.get(ereignisId)?.[teil];
+  }
+
+  private async sprich(text: string): Promise<Buffer> {
+    const antwort = await fetch(`${this.e.url}/v1/audio/speech`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ input: text, voice: this.e.stimme, response_format: "wav" }),
+    });
+    if (!antwort.ok) throw new Error(`Sprachserver: ${antwort.status} ${await antwort.text()}`);
+    return Buffer.from(await antwort.arrayBuffer());
+  }
+}
+
+/**
+ * Startet den lokalen Sprachserver (sprache/sprachserver.py) als Kindprozess
+ * und beendet ihn mit dem Spielserver. Das Modell lädt einige Sekunden; bis
+ * dahin warten die ersten Anfragen einfach nicht, sondern scheitern still.
+ */
+export function starteSprachserver(python: string, skript: string, port: number): { url: string; bereit: Promise<boolean> } {
+  const kind = spawn(python, [skript, "--port", String(port)], { stdio: ["ignore", "pipe", "pipe"] });
+  const bereit = new Promise<boolean>((ok) => {
+    kind.stdout.on("data", (d) => String(d).includes("bereit") && ok(true));
+    kind.on("exit", () => ok(false));
+    kind.on("error", () => ok(false));
+  });
+  let fehler = "";
+  kind.stderr.on("data", (d) => (fehler = (fehler + String(d)).slice(-2000)));
+  kind.on("exit", (code) => code && console.error(`Sprachserver beendet (Code ${code}):\n${fehler}`));
+  const beenden = () => void kind.kill();
+  process.on("exit", beenden);
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => {
+      beenden();
+      process.exit(0);
+    });
+  }
+  return { url: `http://127.0.0.1:${port}`, bereit };
+}

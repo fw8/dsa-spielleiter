@@ -1,0 +1,782 @@
+import qrcode from "qrcode-generator";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Plan } from "./Plan.js";
+import { EIGENSCHAFTEN, type Ereignis, type Figur, type Heldentyp } from "../../src/modell.js";
+import type { GruppenEintrag, LeitungSicht, OffeneAnforderung, Sicht, SpielerSicht, TischSicht } from "../../src/spiel/spiel.js";
+import { parseWurf, wurfBereich } from "../../src/regeln/wuerfel.js";
+import { Erschaffung } from "./Erschaffung.js";
+import { EIGENSCHAFT_NAMEN, TYP_NAMEN, ZUSTAND_NAMEN } from "./namen.js";
+import { gibTonFrei, wuerfelklang } from "./klang.js";
+import { useVerbindung, type Verbindung } from "./verbindung.js";
+
+export function App() {
+  const v = useVerbindung();
+  if (v.abgewiesen) return <Hinweisseite text="Dieser Link ist nicht gültig. Bitte die Leitung um deinen persönlichen Link." />;
+  if (!v.sicht) return <Hinweisseite text="Verbinde mit dem Spielserver …" />;
+  return (
+    <>
+      {v.sicht.rolle === "spieler" && <SpielerAnsicht v={v} sicht={v.sicht} />}
+      {v.sicht.rolle === "tisch" && <TischAnsicht v={v} sicht={v.sicht} />}
+      {v.sicht.rolle === "leitung" && <LeitungAnsicht v={v} sicht={v.sicht} />}
+      {!v.verbunden && <div className="band">Verbindung unterbrochen, verbinde neu …</div>}
+      {v.meldung && (
+        <div className={`meldung ${v.meldung.art}`} role="alert">
+          <span>{v.meldung.text}</span>
+          <button onClick={v.schliesseMeldung}>Ok</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+const Hinweisseite = ({ text }: { text: string }) => <main className="hinweisseite">{text}</main>;
+
+// ------------------------------------------------------------------ Spieler
+
+function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
+  const [reiter, setReiter] = useState<"geschehen" | "held" | "karte">("geschehen");
+  const [ganzeKarte, setGanzeKarte] = useState(false);
+  const [text, setText] = useState("");
+  const figur = sicht.figur;
+
+  if (!figur) {
+    return (
+      <main className="spieler">
+        <Erschaffung spielerName={sicht.spieler.name} anlegen={(eingabe) => v.sende({ typ: "held_erschaffen", eingabe })} />
+      </main>
+    );
+  }
+  const abschicken = () => {
+    if (!text.trim()) return;
+    v.sende({ typ: "aktion", text });
+    setText("");
+  };
+
+  return (
+    <main className="spieler">
+      <header className="kopf">
+        <div>
+          <b>{figur.name}</b>
+          <span className="leise"> · {sicht.szene?.titel ?? sicht.abenteuer}</span>
+        </div>
+        <nav className="reiter">
+          <button className={reiter === "geschehen" ? "aktiv" : ""} onClick={() => setReiter("geschehen")}>
+            Geschehen
+          </button>
+          <button className={reiter === "held" ? "aktiv" : ""} onClick={() => setReiter("held")}>
+            Held
+          </button>
+          {sicht.karte && (
+            <button className={reiter === "karte" ? "aktiv" : ""} onClick={() => setReiter("karte")}>
+              Karte
+            </button>
+          )}
+        </nav>
+        {/* Die Werte, die man im Spiel ständig braucht, bleiben immer im Blick. */}
+        <div className="leiste" aria-label="Wichtigste Werte">
+          <Kurzwert name="LE" wert={`${figur.lebensenergie.aktuell}/${figur.lebensenergie.max}`} farbe={lebensfarbe(figur.lebensenergie)} />
+          {figur.astralenergie && <Kurzwert name="AE" wert={`${figur.astralenergie.aktuell}/${figur.astralenergie.max}`} />}
+          <Kurzwert name="AT" wert={figur.attacke} />
+          <Kurzwert name="PA" wert={figur.parade} />
+          <Kurzwert name="RS" wert={figur.ruestungsschutz} />
+          <span className="kurzwaffe">
+            {figur.waffen.length ? figur.waffen.map((w) => `${w.name} ${w.trefferpunkte}`).join(", ") : "unbewaffnet"}
+          </span>
+        </div>
+      </header>
+
+      {reiter === "held" ? (
+        <Heldenbogen figur={figur} />
+      ) : reiter === "karte" && sicht.karte ? (
+        <div className="karte">
+          <Plan
+            karte={sicht.karte}
+            ausschnitt={ganzeKarte ? "alles" : "szene"}
+            eigener={figur.id}
+            beweglich={sicht.karte.steine.some((s) => s.id === figur.id) ? [figur.id] : []}
+            beiZug={(_, x, y) => v.sende({ typ: "bewegen", x, y })}
+          />
+          <div className="zeile">
+            <span className="leise">Tippe auf ein Feld, um {figur.name} dorthin zu stellen.</span>
+            <button onClick={() => setGanzeKarte(!ganzeKarte)}>{ganzeKarte ? "Nur dieser Raum" : "Ganze Karte"}</button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {sicht.phase === "vorbereitung" && (
+            <p className="karte leise">Dein Held steht bereit. Das Abenteuer beginnt, sobald die Leitung es startet.</p>
+          )}
+          <Protokoll v={v} ich={sicht.spieler.id} />
+        </>
+      )}
+
+      {/* Unten angeheftet, direkt über der Eingabe: so ist der Wurf ohne Scrollen erreichbar. */}
+      <div className="fuss">
+        {sicht.anforderungen.map((a) =>
+          a.kampf ? (
+            <Kampfkarte key={a.id} a={a} wuerfeln={() => v.sende({ typ: "wuerfle_fuer_mich", anforderungId: a.id })} eintragen={(w) => v.sende({ typ: "kampfwurf", anforderungId: a.id, ...w })} />
+          ) : (
+            <Wurfkarte key={`${a.id}-${a.wuerfel}`} a={a} wuerfeln={() => v.sende({ typ: "wuerfle_fuer_mich", anforderungId: a.id })} eintragen={(ergebnis) => v.sende({ typ: "wurf", anforderungId: a.id, ergebnis })} />
+          ),
+        )}
+        {reiter === "geschehen" && sicht.phase === "spiel" && (
+          <form
+            className="eingabe"
+            onSubmit={(e) => {
+              e.preventDefault();
+              abschicken();
+            }}
+          >
+            <textarea
+              rows={2}
+              value={text}
+              placeholder={`Was tut ${figur.name}?`}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  abschicken();
+                }
+              }}
+            />
+            <button className="haupt" disabled={!text.trim()}>
+              Senden
+            </button>
+          </form>
+        )}
+      </div>
+    </main>
+  );
+}
+
+/** Lässt den Server würfeln. Das Ergebnis zählt sofort, ein zweiter Versuch ist nicht möglich. */
+function Wuerfelknopf({ wuerfeln }: { wuerfeln: () => void }) {
+  return (
+    <button type="button" className="wuerfelknopf" title="Für mich würfeln, das Ergebnis zählt sofort" aria-label="Für mich würfeln, das Ergebnis zählt sofort"
+      onClick={() => {
+        gibTonFrei();
+        wuerfelklang();
+        wuerfeln();
+      }}
+    >
+      🎲
+    </button>
+  );
+}
+
+/** Würfelkarte für eine ganze Kampfrunde: alle Würfel auf einmal, nur die Augen. */
+function Kampfkarte({ a, eintragen, wuerfeln }: { a: OffeneAnforderung; wuerfeln: () => void; eintragen: (w: { attacke?: number; parade?: number; trefferpunkte?: number }) => void }) {
+  const k = a.kampf!;
+  const tp = k.trefferpunkte ? parseWurf(k.trefferpunkte) : undefined;
+  const felder = [
+    k.attacke && { name: "attacke" as const, titel: "Attacke", hinweis: "W20", max: 20, min: 1 },
+    k.parade && { name: "parade" as const, titel: "Parade", hinweis: "W20", max: 20, min: 1 },
+    tp && {
+      name: "trefferpunkte" as const,
+      titel: "Schaden",
+      hinweis: `${tp.anzahl > 1 ? tp.anzahl : ""}W${tp.seiten}`,
+      min: tp.anzahl,
+      max: tp.anzahl * tp.seiten,
+    },
+  ].filter((f) => !!f);
+  const [werte, setWerte] = useState<Record<string, string>>({});
+  const zahl = (n: string) => Number(werte[n]);
+  const gueltig = felder.every((f) => werte[f.name] && zahl(f.name) >= f.min && zahl(f.name) <= f.max);
+  return (
+    <form
+      className="karte wurf"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (gueltig) eintragen(Object.fromEntries(felder.map((f) => [f.name, zahl(f.name)])));
+      }}
+    >
+      <p>
+        <b>Kampfrunde.</b> Würfle alles auf einmal{k.waffe ? ` (${k.waffe})` : ""}.
+      </p>
+      <div className="zeile kampfwuerfe">
+        {felder.map((f, i) => (
+          <label key={f.name}>
+            {f.titel} <small>{f.hinweis}</small>
+            <input
+              className="wuerfel gross"
+              inputMode="numeric"
+              autoFocus={i === 0}
+              placeholder={`${f.min}–${f.max}`}
+              value={werte[f.name] ?? ""}
+              onChange={(e) => setWerte({ ...werte, [f.name]: e.target.value.replace(/\D/g, "").slice(0, 2) })}
+            />
+          </label>
+        ))}
+        <Wuerfelknopf wuerfeln={wuerfeln} />
+        <button className="haupt" disabled={!gueltig}>
+          Eintragen
+        </button>
+      </div>
+      {tp && tp.bonus !== 0 && <p className="leise">Beim Schaden nur die Augen eintragen, den Zuschlag der Waffe rechne ich dazu.</p>}
+    </form>
+  );
+}
+
+function Wurfkarte({ a, eintragen, wuerfeln }: { a: OffeneAnforderung; wuerfeln: () => void; eintragen: (ergebnis: number) => void }) {
+  const [wert, setWert] = useState("");
+  // Eingetragen wird nur, was die Würfel zeigen; Zuschlag oder Abzug rechnet der Server.
+  const wurf = parseWurf(a.wuerfel);
+  const { min, max } = wurfBereich({ ...wurf, bonus: 0 });
+  const zahl = Number(wert);
+  const gueltig = wert !== "" && Number.isInteger(zahl) && zahl >= min && zahl <= max;
+  return (
+    <form
+      className="karte wurf"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (gueltig) eintragen(zahl);
+      }}
+    >
+      <p>
+        <b>Du bist dran.</b> {a.text}
+      </p>
+      <div className="zeile">
+        <input
+          className="wuerfel gross"
+          inputMode="numeric"
+          autoFocus
+          placeholder={`${min}–${max}`}
+          value={wert}
+          onChange={(e) => setWert(e.target.value.replace(/\D/g, "").slice(0, 3))}
+        />
+        <Wuerfelknopf wuerfeln={wuerfeln} />
+        {wurf.bonus !== 0 && (
+          <span className="leise">
+            {wurf.bonus > 0 ? "+" : "−"} {Math.abs(wurf.bonus)}
+            {gueltig && <b className="summe"> = {zahl + wurf.bonus}</b>}
+          </span>
+        )}
+        <button className="haupt" disabled={!gueltig}>
+          Eintragen
+        </button>
+      </div>
+      {wurf.bonus !== 0 && <p className="leise">Nur die Augen der Würfel eintragen, den Rest rechne ich dazu.</p>}
+    </form>
+  );
+}
+
+/**
+ * Farbe für die Lebensenergie: grün bei voller Kraft, über Gelb und Orange nach Rot.
+ * Ab 5 Lebenspunkten (bewusstlos) ist sie ganz rot.
+ */
+function lebensfarbe(topf: { aktuell: number; max: number }): string {
+  const anteil = Math.max(0, Math.min(1, (topf.aktuell - 5) / Math.max(1, topf.max - 5)));
+  return `hsl(${Math.round(anteil * 120)} 62% 52%)`;
+}
+
+function Balken({ name, topf, leben }: { name: string; topf: { aktuell: number; max: number }; leben?: boolean }) {
+  const anteil = Math.max(0, Math.min(1, topf.aktuell / topf.max));
+  return (
+    <div className="balken">
+      <div className="zeile">
+        <span>{name}</span>
+        <b>
+          {topf.aktuell} / {topf.max}
+        </b>
+      </div>
+      <div className="spur">
+        <div
+          className={!leben && anteil <= 0.25 ? "fuellung knapp" : "fuellung"}
+          style={{ width: `${anteil * 100}%`, background: leben ? lebensfarbe(topf) : undefined }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function Kurzwert({ name, wert, farbe }: { name: string; wert: string | number; farbe?: string }) {
+  return (
+    <span className="kurzwert" style={farbe ? { color: farbe, fontWeight: 600 } : undefined}>
+      <small>{name}</small> {wert}
+    </span>
+  );
+}
+
+function Heldenbogen({ figur }: { figur: Figur }) {
+  return (
+    <section className="bogen">
+      <div className="karte">
+        <h2>{figur.name}</h2>
+        <p className="leise">
+          {TYP_NAMEN[figur.heldentyp]} · Stufe {figur.stufe} · {figur.abenteuerpunkte} Abenteuerpunkte
+        </p>
+        <Balken name="Lebensenergie" topf={figur.lebensenergie} leben />
+        {figur.astralenergie && <Balken name="Astralenergie" topf={figur.astralenergie} />}
+      </div>
+      <div className="karte raster">
+        {EIGENSCHAFTEN.map((e) => (
+          <Wert key={e} name={EIGENSCHAFT_NAMEN[e]} wert={figur.eigenschaften[e]} />
+        ))}
+        <Wert name="Attacke" wert={figur.attacke} />
+        <Wert name="Parade" wert={figur.parade} />
+        <Wert name="Rüstungsschutz" wert={figur.ruestungsschutz} />
+        <Wert name="Silbertaler" wert={figur.silbertaler} />
+      </div>
+      <div className="karte">
+        <h3>Waffen</h3>
+        {figur.waffen.length ? (
+          <ul>
+            {figur.waffen.map((w) => (
+              <li key={w.name}>
+                {w.name} <span className="leise">{w.trefferpunkte}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="leise">unbewaffnet</p>
+        )}
+        <h3>Gepäck</h3>
+        {figur.inventar.length ? (
+          <ul>
+            {figur.inventar.map((g) => (
+              <li key={g.name}>
+                {g.anzahl > 1 ? `${g.anzahl}× ` : ""}
+                {g.name} {g.notiz && <span className="leise">{g.notiz}</span>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="leise">leer</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+const Wert = ({ name, wert }: { name: string; wert: number }) => (
+  <div className="wertfeld">
+    <b>{wert}</b>
+    <span>{name}</span>
+  </div>
+);
+
+// ---------------------------------------------------------------- Protokoll
+
+function Protokoll({
+  v,
+  ich,
+  gross,
+  ruhig,
+  vorlesen,
+}: {
+  v: Verbindung;
+  ich?: string;
+  gross?: boolean;
+  ruhig?: boolean;
+  /** Ist es gesetzt, bekommt jede Erzählung einen Knopf zum (erneuten) Vorlesen. */
+  vorlesen?: (ereignisId: number) => void;
+}) {
+  const ende = useRef<HTMLDivElement>(null);
+  // Dem Geschehen folgen; in der Leitung bleibt die Seite stehen.
+  useEffect(() => {
+    if (!ruhig) ende.current?.scrollIntoView({ block: "end" });
+  }, [v.ereignisse.length, v.teil, ruhig]);
+
+  return (
+    <section className={gross ? "protokoll gross" : "protokoll"} aria-live="polite">
+      {v.ereignisse.map((e) => (
+        <Eintrag key={e.id} e={e} ich={ich} vorlesen={vorlesen} />
+      ))}
+      {v.teil && <p className="erzaehlung entsteht">{v.teil}</p>}
+      {v.beschaeftigt && !v.teil && <p className="leise denkt">Der Meister überlegt …</p>}
+      <div ref={ende} className="ende" />
+    </section>
+  );
+}
+
+function Eintrag({ e, ich, vorlesen }: { e: Ereignis; ich?: string; vorlesen?: (ereignisId: number) => void }) {
+  switch (e.art) {
+    case "erzaehlung":
+      return (
+        <p className="erzaehlung">
+          {e.text}
+          {vorlesen && (
+            <button className="nochmal" title="Diesen Text vorlesen" aria-label="Diesen Text vorlesen" onClick={() => vorlesen(e.id)}>
+              ▶ vorlesen
+            </button>
+          )}
+        </p>
+      );
+    case "aktion":
+      return (
+        <p className={e.spielerId === ich ? "aktion eigene" : "aktion"}>
+          <b>{e.name}</b> {e.text}
+        </p>
+      );
+    case "private_nachricht":
+      return (
+        <p className="privat">
+          <b>Nur für dich</b> {e.text}
+        </p>
+      );
+    case "anforderung":
+    case "wurf":
+      return <p className="wurfzeile">{e.text}</p>;
+    case "wert_geaendert":
+      return (
+        <p className="wurfzeile">
+          {FELD_NAMEN[e.feld] ?? e.feld}: {String(e.alt)} → {String(e.neu)}
+          {e.grund ? ` (${e.grund})` : ""}
+        </p>
+      );
+    case "szenenwechsel":
+      return <h3 className="ort">{e.titel}</h3>;
+    case "system":
+      return <p className="system">{e.text}</p>;
+  }
+}
+
+const FELD_NAMEN: Record<string, string> = {
+  ...EIGENSCHAFT_NAMEN,
+  lebensenergie: "Lebensenergie",
+  astralenergie: "Astralenergie",
+  silbertaler: "Silbertaler",
+  abenteuerpunkte: "Abenteuerpunkte",
+  attacke: "Attacke",
+  parade: "Parade",
+  ruestungsschutz: "Rüstungsschutz",
+};
+
+// -------------------------------------------------------------------- Tisch
+
+function Gruppe({ gruppe }: { gruppe: GruppenEintrag[] }) {
+  if (!gruppe.length) return <p className="leise">Noch keine Helden.</p>;
+  return (
+    <ul className="gruppe">
+      {gruppe.map((g) => (
+        <li key={g.figurId} className={g.zustand}>
+          <b>{g.name}</b>
+          <span className="leise">
+            {TYP_NAMEN[g.heldentyp as Heldentyp]} · {g.spieler}
+          </span>
+          {g.zustand !== "handlungsfaehig" && <em>{ZUSTAND_NAMEN[g.zustand]}</em>}
+          {/* Fehlt bei einer Sicht von einem älteren Server; dann bleibt die Zeile ohne Balken. */}
+          {g.lebensenergie && (
+            <div className="leben" title={`Lebensenergie ${g.lebensenergie.aktuell} von ${g.lebensenergie.max}`}>
+              <div className="spur">
+                <div
+                  className="fuellung"
+                  style={{
+                    width: `${Math.max(0, Math.min(1, g.lebensenergie.aktuell / g.lebensenergie.max)) * 100}%`,
+                    background: lebensfarbe(g.lebensenergie),
+                  }}
+                />
+              </div>
+              <b style={{ color: lebensfarbe(g.lebensenergie) }}>
+                <small>LE</small> {g.lebensenergie.aktuell}/{g.lebensenergie.max}
+              </b>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Seitenleiste({ sicht, titel, plan, children }: { sicht: Sicht; titel?: string; plan?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <aside className="seite">
+      {titel && <h1>{titel}</h1>}
+      {sicht.szene && (
+        <div className="karte">
+          <h2>{sicht.szene.titel}</h2>
+          <p>{sicht.szene.allgemein}</p>
+          {sicht.szene.ausgaenge.length > 0 && (
+            <ul className="leise">
+              {sicht.szene.ausgaenge.map((a) => (
+                <li key={a.nach}>{a.beschreibung}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {plan}
+      <div className="karte">
+        <h3>Die Gruppe</h3>
+        <Gruppe gruppe={sicht.gruppe} />
+      </div>
+      {children}
+    </aside>
+  );
+}
+
+/**
+ * Spielt die Tonstücke einer Erzählung nacheinander ab. Browser erlauben Ton
+ * erst nach einem Klick, deshalb schaltet ein Knopf das Vorlesen ein.
+ */
+function useVorlesen(v: Verbindung) {
+  const [an, setAn] = useState(false);
+  const [spricht, setSpricht] = useState(false);
+  const spieler = useRef<HTMLAudioElement | null>(null);
+  const schlange = useRef<string[]>([]);
+  // Eigener Merker: `audio.paused` sagt nach dem Ende eines Stücks nicht in jedem Browser dasselbe.
+  const laeuft = useRef(false);
+
+  const weiter = () => {
+    const a = spieler.current;
+    const naechstes = schlange.current.shift();
+    if (!a || !naechstes) {
+      laeuft.current = false;
+      return setSpricht(false);
+    }
+    laeuft.current = true;
+    setSpricht(true);
+    a.src = naechstes;
+    // Scheitert das Laden, meldet sich onerror; hier nur den Fall "Abspielen nicht erlaubt" abfangen.
+    a.play().catch((err: unknown) => {
+      if (err instanceof DOMException && err.name === "NotAllowedError") {
+        schlange.current = [];
+        laeuft.current = false;
+        setSpricht(false);
+        setAn(false);
+      }
+    });
+  };
+  const reihe = (ereignisId: number, teile: number) => {
+    for (let n = 0; n < teile; n++) schlange.current.push(`/sprache/${ereignisId}/${n}?${Date.now()}`);
+    if (!laeuft.current) weiter();
+  };
+
+  useEffect(() => {
+    v.beiSprache.current = an ? reihe : undefined;
+    return () => {
+      v.beiSprache.current = undefined;
+    };
+  });
+
+  const stumm = () => {
+    schlange.current = [];
+    laeuft.current = false;
+    spieler.current?.pause();
+    setSpricht(false);
+  };
+  const schalte = () => {
+    if (an) stumm();
+    else if (!spieler.current) {
+      const a = new Audio();
+      a.onended = weiter;
+      a.onerror = weiter;
+      spieler.current = a;
+      // Im Klick einmal (stumm) abspielen: Safari gibt Ton sonst später nicht frei.
+      a.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+      void a.play().catch(() => undefined);
+    }
+    setAn(!an);
+  };
+  /** Liest eine Erzählung (noch einmal) vor; was gerade läuft, bricht ab. */
+  const wiederhole = async (ereignisId: number) => {
+    stumm();
+    const antwort = await fetch(`/sprache/${ereignisId}`);
+    if (antwort.ok) reihe(ereignisId, ((await antwort.json()) as { teile: number }).teile);
+  };
+  return { an, spricht, schalte, wiederhole };
+}
+
+/** QR-Code als SVG; die Größe bestimmt das Stylesheet. */
+function QrBild({ text }: { text: string }) {
+  const svg = useMemo(() => {
+    const qr = qrcode(0, "M");
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+  }, [text]);
+  return <div className="qrbild" dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
+function TischAnsicht({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
+  const vorlesen = useVorlesen(v);
+  const [planGross, setPlanGross] = useState(false);
+  const plan = sicht.karte && (
+    <div className={planGross ? "karte plankarte gross" : "karte plankarte"}>
+      <Plan karte={sicht.karte} ausschnitt={planGross ? "szene" : "alles"} />
+      <button onClick={() => setPlanGross(!planGross)}>{planGross ? "Karte verkleinern" : "Karte vergrößern"}</button>
+    </div>
+  );
+  return (
+    <main className="tisch">
+      {/* Links läuft nur die Geschichte; alles zum Bedienen steht fest in der rechten Spalte. */}
+      <div className="buehne">
+        {planGross && plan}
+        {sicht.phase === "vorbereitung" && <p className="leise">Die Helden werden erschaffen. Jeder Spieler öffnet seinen Link am Handy.</p>}
+        <Protokoll v={v} gross vorlesen={vorlesen.an ? (id) => void vorlesen.wiederhole(id) : undefined} />
+      </div>
+      <Seitenleiste sicht={sicht} titel={sicht.abenteuer} plan={!planGross && plan}>
+        {sicht.anforderungen.length > 0 && (
+          <div className="karte wurf">
+            <h3>Würfeln</h3>
+            <ul>
+              {sicht.anforderungen.map((a) => (
+                <li key={a.id}>
+                  <b>{a.figurName}</b> {a.text}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {v.qr.map((c) => (
+          <figure key={c.spielerId} className="karte qrkarte">
+            <QrBild text={c.link.startsWith("/") ? location.origin + c.link : c.link} />
+            <figcaption>
+              <b>{c.name}</b>
+              <span className="leise">mit der Handykamera scannen</span>
+            </figcaption>
+          </figure>
+        ))}
+        <div className="karte bedienung">
+          <span className="leise">Kampf erzählen</span>
+          <div className="stufen" role="group" aria-label="Erzählstufe im Kampf" title="Wie ausführlich der Meister Kampfrunden erzählt">
+            {(["knapp", "normal", "episch"] as const).map((stil) => (
+              <button
+                key={stil}
+                className={sicht.kampfstil === stil ? "aktiv" : ""}
+                aria-pressed={sicht.kampfstil === stil}
+                onClick={() => v.sende({ typ: "kampfstil", stil })}
+              >
+                {stil}
+              </button>
+            ))}
+          </div>
+          <button className={vorlesen.an ? "aktiv" : ""} onClick={vorlesen.schalte} aria-pressed={vorlesen.an}>
+            {vorlesen.an ? (vorlesen.spricht ? "Liest vor …" : "Vorlesen an") : "Vorlesen einschalten"}
+          </button>
+        </div>
+      </Seitenleiste>
+    </main>
+  );
+}
+
+// ------------------------------------------------------------------ Leitung
+
+function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
+  const [name, setName] = useState("");
+  const [kopiert, setKopiert] = useState("");
+  const link = (token: string) => `${location.origin}/?t=${token}`;
+  const bereit = sicht.spieler.some((s) => s.held);
+
+  return (
+    <main className="tisch">
+      <div className="buehne">
+        <h1>Leitung · {sicht.abenteuer}</h1>
+        <div className="karte">
+          <h3>Spieler</h3>
+          {sicht.spieler.length === 0 && <p className="leise">Lege für jeden Mitspieler einen Eintrag an und gib ihm seinen Link.</p>}
+          <ul className="spielerliste">
+            {sicht.spieler.map((s) => (
+              <li key={s.id}>
+                <div>
+                  <b>{s.name}</b> <span className="leise">{s.held ? `spielt ${s.held}` : "noch ohne Held"}</span>
+                  <a className="link" href={link(s.token)} target="_blank" rel="noreferrer">
+                    {link(s.token)}
+                  </a>
+                </div>
+                <button
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(link(s.token));
+                    setKopiert(s.id);
+                  }}
+                >
+                  {kopiert === s.id ? "Kopiert" : "Link kopieren"}
+                </button>
+                {(() => {
+                  const gezeigt = v.qr.some((c) => c.spielerId === s.id);
+                  return (
+                    <button
+                      className={gezeigt ? "aktiv" : ""}
+                      aria-pressed={gezeigt}
+                      title="Zeigt den Link dieses Spielers als QR-Code auf der Tischansicht, bis er ihn geöffnet hat"
+                      onClick={() => v.sende({ typ: "qr_zeigen", spielerId: s.id, an: !gezeigt })}
+                    >
+                      {gezeigt ? "QR am Tisch ausblenden" : "QR am Tisch zeigen"}
+                    </button>
+                  );
+                })()}
+                <button
+                  onClick={() => {
+                    const frage = s.held
+                      ? `${s.name} mit dem Helden ${s.held} wirklich entfernen? Der Held geht verloren.`
+                      : `${s.name} entfernen?`;
+                    if (confirm(frage)) v.sende({ typ: "spieler_entfernen", spielerId: s.id });
+                  }}
+                >
+                  Entfernen
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form
+            className="zeile"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!name.trim()) return;
+              v.sende({ typ: "spieler_anlegen", name });
+              setName("");
+            }}
+          >
+            <input value={name} placeholder="Name des Spielers" maxLength={40} onChange={(e) => setName(e.target.value)} />
+            <button disabled={!name.trim()}>Spieler anlegen</button>
+          </form>
+        </div>
+
+        <div className="karte zeile">
+          {sicht.phase === "vorbereitung" ? (
+            <>
+              <span className="leise">{bereit
+                  ? `${sicht.spieler.filter((x) => x.held).length} von ${sicht.spieler.length} Helden sind bereit. Wer noch keinen hat, kann später dazustoßen.`
+                  : "Starten geht, sobald ein Held erschaffen ist: Jeder Spieler öffnet seinen Link und erschafft dort seinen Helden."}</span>
+              <button className="haupt" disabled={!bereit} onClick={() => v.sende({ typ: "starten" })}>
+                Abenteuer starten
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="leise">
+                {sicht.phase === "beendet" ? "Das Abenteuer ist beendet." : v.beschaeftigt ? "Der Meister ist am Zug." : "Das Spiel läuft."}
+              </span>
+              <button disabled={v.beschaeftigt || sicht.phase !== "spiel"} onClick={() => v.sende({ typ: "erneut" })}>
+                Meister erneut anstoßen
+              </button>
+            </>
+          )}
+        </div>
+        <Protokoll v={v} ruhig />
+      </div>
+      <Seitenleiste
+        sicht={sicht}
+        plan={
+          sicht.karte && (
+            <div className="karte plankarte">
+              <Plan
+                karte={sicht.karte}
+                ausschnitt="szene"
+                beweglich={sicht.karte.steine.map((s) => s.id)}
+                beiZug={(id, x, y) => v.sende({ typ: "bewegen", id, x, y })}
+              />
+              {sicht.karte.steine.length > 0 && <span className="leise">Stein antippen, dann das Zielfeld.</span>}
+            </div>
+          )
+        }
+      >
+        {sicht.anforderungen.length > 0 && (
+          <div className="karte wurf">
+            <h3>Offene Würfe</h3>
+            <ul className="spielerliste">
+              {sicht.anforderungen.map((a) => (
+                <li key={a.id}>
+                  <span>
+                    <b>{a.figurName}</b> {a.text}
+                  </span>
+                  <button onClick={() => v.sende({ typ: "anforderung_abbrechen", anforderungId: a.id })}>Streichen</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Seitenleiste>
+    </main>
+  );
+}

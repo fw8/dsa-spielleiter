@@ -1,0 +1,87 @@
+import { readFileSync } from "node:fs";
+import type { Abenteuer } from "../modell.js";
+import { parseWurf } from "../regeln/wuerfel.js";
+
+/**
+ * Lädt ein aufbereitetes Abenteuer. Die Dateien liegen wegen des Urheberrechts
+ * in `material/aufbereitet/` und sind nicht Teil des Repos.
+ */
+export function ladeAbenteuer(pfad: string): Abenteuer {
+  const abenteuer = JSON.parse(readFileSync(pfad, "utf8")) as Abenteuer;
+  const fehler = pruefeAbenteuer(abenteuer);
+  if (fehler.length) throw new Error(`Abenteuer fehlerhaft:\n- ${fehler.join("\n- ")}`);
+  return abenteuer;
+}
+
+/** Prüft Verweise und Würfelnotationen; liefert eine Liste der Fehler. */
+export function pruefeAbenteuer(a: Abenteuer): string[] {
+  const fehler: string[] = [];
+  const szenen = new Set<string>();
+  for (const s of a.szenen) {
+    if (szenen.has(s.id)) fehler.push(`Szene doppelt: ${s.id}`);
+    szenen.add(s.id);
+  }
+  const npcs = new Set<string>();
+  for (const n of a.npcs) {
+    if (npcs.has(n.id)) fehler.push(`NPC doppelt: ${n.id}`);
+    npcs.add(n.id);
+    if (n.werte) {
+      try {
+        parseWurf(n.werte.trefferpunkte);
+      } catch {
+        fehler.push(`NPC ${n.id}: ungültige Trefferpunkte "${n.werte.trefferpunkte}"`);
+      }
+    }
+  }
+  if (!szenen.has(a.startSzeneId)) fehler.push(`Startszene fehlt: ${a.startSzeneId}`);
+  for (const s of a.szenen) {
+    for (const g of s.ausgaenge) {
+      if (!szenen.has(g.nach)) fehler.push(`Szene ${s.id}: Ausgang nach unbekannter Szene ${g.nach}`);
+    }
+    for (const n of s.npcs) {
+      if (!npcs.has(n.vorlageId)) fehler.push(`Szene ${s.id}: unbekannter NPC ${n.vorlageId}`);
+    }
+  }
+  // Jeder Ausgang braucht einen Rückweg, sonst sitzen die Helden fest.
+  for (const s of a.szenen) {
+    for (const g of s.ausgaenge) {
+      const ziel = a.szenen.find((x) => x.id === g.nach);
+      if (ziel && !ziel.ausgaenge.some((r) => r.nach === s.id)) {
+        fehler.push(`Kein Rückweg von ${g.nach} nach ${s.id}`);
+      }
+    }
+  }
+  const erreichbar = new Set<string>([a.startSzeneId]);
+  const offen = [a.startSzeneId];
+  while (offen.length) {
+    const id = offen.pop();
+    const s = a.szenen.find((x) => x.id === id);
+    for (const g of s?.ausgaenge ?? []) {
+      if (!erreichbar.has(g.nach)) {
+        erreichbar.add(g.nach);
+        offen.push(g.nach);
+      }
+    }
+  }
+  for (const id of szenen) if (!erreichbar.has(id)) fehler.push(`Szene nicht erreichbar: ${id}`);
+  return fehler;
+}
+
+/**
+ * Was der Spielleiter den Spielern über eine Szene sagen darf: nie die
+ * Meisterinformationen, keine verborgenen Ausgänge, keine Schätze.
+ */
+export function spielersicht(a: Abenteuer, szeneId: string, entdeckt: ReadonlySet<string> = new Set()) {
+  const s = a.szenen.find((x) => x.id === szeneId);
+  if (!s) throw new Error(`Unbekannte Szene: ${szeneId}`);
+  return {
+    id: s.id,
+    titel: s.titel,
+    vorlesetext: s.vorlesetext,
+    allgemein: s.allgemein,
+    speziell: s.speziell,
+    ausgaenge: s.ausgaenge
+      .filter((g) => !g.verborgen || entdeckt.has(`${s.id}>${g.nach}`))
+      .map(({ nach, beschreibung, art }) => ({ nach, beschreibung, art })),
+  };
+}

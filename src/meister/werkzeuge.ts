@@ -1,0 +1,262 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import { AENDERBARE_FELDER, PROBENWERTE, type Spiel } from "../spiel/spiel.js";
+
+type Schema = { type: "string" | "integer" | "boolean"; description: string; enum?: readonly string[] };
+
+export interface Werkzeug {
+  name: string;
+  beschreibung: string;
+  felder: Record<string, Schema>;
+  pflicht: string[];
+  /** Die Eingabe ist bereits gegen `felder` und `pflicht` geprüft. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  aufruf: (spiel: Spiel, e: Record<string, any>) => string;
+}
+
+const text = (description: string): Schema => ({ type: "string", description });
+const zahl = (description: string): Schema => ({ type: "integer", description });
+const schalter = (description: string): Schema => ({ type: "boolean", description });
+const HELD = text("ID des Helden, z. B. held_3");
+const NPC = text("ID des NPC aus der Meistersicht, z. B. goblin_1");
+
+/** Der einzige Weg, auf dem der Spielleiter den Spielzustand ändert. */
+export const WERKZEUGE: Werkzeug[] = [
+  {
+    name: "probe_anfordern",
+    beschreibung:
+      "Lässt einen Spieler mit dem echten W20 eine Probe würfeln. Der Server wertet aus; das Ergebnis kommt mit der nächsten Nachricht.",
+    felder: {
+      held: HELD,
+      wert: { type: "string", description: "Worauf gewürfelt wird", enum: PROBENWERTE },
+      zuschlag: zahl("Erschwernis (positiv) oder Erleichterung (negativ), 0 für eine normale Probe"),
+      grund: text("Kurz, wofür die Probe ist; der Spieler liest das"),
+    },
+    pflicht: ["held", "wert", "zuschlag", "grund"],
+    aufruf: (s, e) => s.probeAnfordern(e.held, e.wert, e.zuschlag, e.grund),
+  },
+  {
+    name: "wurf_anfordern",
+    beschreibung:
+      "Lässt einen Spieler einen freien Wurf machen, der keine Probe ist (z. B. 3W6 für einen Zauber). Das Ergebnis kommt mit der nächsten Nachricht.",
+    felder: { held: HELD, wuerfel: text('Würfelnotation wie "1W6" oder "3W6"'), grund: text("Wofür der Wurf ist") },
+    pflicht: ["held", "wuerfel", "grund"],
+    aufruf: (s, e) => s.wurfAnfordern(e.held, e.wuerfel, e.grund),
+  },
+  {
+    name: "kampfrunde",
+    beschreibung:
+      "Der Normalfall im Kampf: eine ganze Kampfrunde auf einmal. Du nennst, wer wen angreift. Der Server würfelt für die Gegner, alle beteiligten Spieler würfeln gleichzeitig Attacke, Parade und Trefferpunkte, und du bekommst EIN fertig ausgewertetes Ergebnis für die ganze Runde. Reihenfolge nach Mut, eine Parade je Kämpfer und alle Schadenspunkte rechnet der Server.",
+    felder: {
+      helden: text('Angriffe der Helden als "Held>NPC", mehrere mit Komma: "held_1>goblin_1, held_2>goblin_1". Leer lassen, wenn kein Held angreift. Eine bestimmte Waffe: "held_1>goblin_1:Dolch".'),
+      gegner: text('Angriffe der Gegner als "NPC>Held", mehrere mit Komma: "goblin_1>held_2". Leer lassen, wenn kein Gegner angreift.'),
+    },
+    pflicht: [],
+    aufruf: (s, e) => {
+      const paare = (liste: string | undefined, feld: string) =>
+        (liste ?? "")
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean)
+          .map((x) => {
+            const m = /^([^>:\s]+)\s*>\s*([^>:\s]+)(?:\s*:\s*(.+))?$/.exec(x);
+            if (!m) throw new Error(`Feld ${feld}: "${x}" verstehe ich nicht, erwartet wird "Angreifer>Ziel".`);
+            return { von: m[1]!, an: m[2]!, waffe: m[3]?.trim() };
+          });
+      return s.kampfrunde(
+        paare(e.helden, "helden").map((x) => ({ figurId: x.von, npcId: x.an, waffe: x.waffe })),
+        paare(e.gegner, "gegner").map((x) => ({ npcId: x.von, figurId: x.an })),
+      );
+    },
+  },
+  {
+    name: "aufstellen",
+    beschreibung:
+      "Stellt Helden oder NPCs der aktuellen Szene auf Felder der Karte, die die Runde am Tisch sieht. Nimm es, wenn Gegner sichtbar auftreten oder sich jemand deutlich bewegt. Nur Anschauung, ohne Regelfolgen. Die Felder der Szene und die jetzige Aufstellung stehen im Stand unter \"Karte\". Helden stellen sich beim Betreten selbst an den Eingang, Spieler verschieben ihren Helden auch selbst.",
+    felder: {
+      wer: text('Zuordnungen als "ID:Feld", mehrere mit Komma: "goblin_1:K8, held_2:L9". Feld = Zeilenbuchstabe und Spalte.'),
+    },
+    pflicht: ["wer"],
+    aufruf: (s, e) =>
+      s.aufstellen(
+        String(e.wer)
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean)
+          .map((x) => {
+            const m = /^([^:\s]+)\s*:\s*(\S+)$/.exec(x);
+            if (!m) throw new Error(`"${x}" verstehe ich nicht, erwartet wird "ID:Feld", z. B. "goblin_1:K8".`);
+            return { id: m[1]!, feld: m[2]! };
+          }),
+      ),
+  },
+  {
+    name: "attacke_anfordern",
+    beschreibung:
+      "Einzelner Angriff außerhalb einer Kampfrunde (Überfall, ein Hieb auf einen Wehrlosen). Im laufenden Kampf nimm kampfrunde. Der Spieler würfelt Attacke und Trefferpunkte, der Server würfelt die Parade des NPC und zieht die Schadenspunkte ab.",
+    felder: {
+      held: HELD,
+      npc: NPC,
+      waffe: text("Name der Waffe; ohne Angabe die erste Waffe des Helden"),
+      ohne_parade: schalter("true, wenn der NPC nicht parieren kann (überrascht, hat in dieser Kampfrunde schon pariert)"),
+    },
+    pflicht: ["held", "npc"],
+    aufruf: (s, e) => s.attackeAnfordern(e.held, e.npc, e.waffe, e.ohne_parade),
+  },
+  {
+    name: "npc_angriff",
+    beschreibung:
+      "Einzelner Angriff eines NPC außerhalb einer Kampfrunde (Hinterhalt, Falle mit Kampfwerten). Im laufenden Kampf nimm kampfrunde. Der Server würfelt Attacke und Trefferpunkte des NPC; gelingt die Attacke, würfelt der Spieler seine Parade.",
+    felder: {
+      npc: NPC,
+      held: HELD,
+      ohne_parade: schalter("true, wenn der Held nicht parieren kann (hat in dieser Kampfrunde schon pariert)"),
+    },
+    pflicht: ["npc", "held"],
+    aufruf: (s, e) => s.npcAngriff(e.npc, e.held, e.ohne_parade),
+  },
+  {
+    name: "meisterwurf",
+    beschreibung: "Verdeckter Wurf des Spielleiters für Zufallsereignisse und NPCs. Die Spieler sehen ihn nicht.",
+    felder: { wuerfel: text('Würfelnotation wie "1W6" oder "1W20"') },
+    pflicht: ["wuerfel"],
+    aufruf: (s, e) => s.meisterwurf(e.wuerfel),
+  },
+  {
+    name: "wert_aendern",
+    beschreibung:
+      "Ändert einen Zahlenwert eines Helden (oder die Lebensenergie eines NPC) um einen Betrag: Heilung, Schaden außerhalb des Kampfes, Astralpunkte für Zauber, Geld, Abenteuerpunkte.",
+    felder: {
+      ziel: text("ID des Helden oder NPC"),
+      feld: { type: "string", description: "Welcher Wert", enum: AENDERBARE_FELDER },
+      aenderung: zahl("Betrag, negativ für Abzug"),
+      grund: text("Warum; der Spieler liest das"),
+    },
+    pflicht: ["ziel", "feld", "aenderung", "grund"],
+    aufruf: (s, e) => s.wertAendern(e.ziel, e.feld, e.aenderung, e.grund),
+  },
+  {
+    name: "inventar_aendern",
+    beschreibung:
+      "Gibt einem Helden Gegenstände oder nimmt sie ihm. Nicht für Waffen: Die stehen eigens auf dem Heldenbogen (waffe_uebergeben, waffe_aendern), nur damit kann ein Held angreifen.",
+    felder: {
+      held: HELD,
+      gegenstand: text("Name des Gegenstands"),
+      anzahl: zahl("Wie viele dazukommen (negativ: wegnehmen)"),
+      notiz: text("Wirkung oder Wert, falls bekannt"),
+    },
+    pflicht: ["held", "gegenstand", "anzahl"],
+    aufruf: (s, e) => s.inventarAendern(e.held, e.gegenstand, e.anzahl, e.notiz),
+  },
+  {
+    name: "waffe_uebergeben",
+    beschreibung: "Ein Held gibt einem anderen Helden eine seiner Waffen. Sie wechselt auf dem Heldenbogen den Besitzer.",
+    felder: { von: text("ID des Helden, der die Waffe abgibt"), an: text("ID des Helden, der sie bekommt"), waffe: text("Name der Waffe, wie sie beim Geber steht") },
+    pflicht: ["von", "an", "waffe"],
+    aufruf: (s, e) => s.waffeUebergeben(e.von, e.an, e.waffe),
+  },
+  {
+    name: "waffe_aendern",
+    beschreibung:
+      "Ein Held bekommt eine Waffe (Fund, Kauf, Beute) oder verliert eine (zerbrochen, verloren, verkauft). Bekommen kann er nur Waffen der Liste: Messer, Dolch, Knüppel, Stab, Kurzschwert, Beil, Säbel, Schwert.",
+    felder: {
+      held: HELD,
+      waffe: text("Name der Waffe"),
+      aktion: { type: "string", description: "geben oder nehmen", enum: ["geben", "nehmen"] },
+    },
+    pflicht: ["held", "waffe", "aktion"],
+    aufruf: (s, e) => s.waffeAendern(e.held, e.waffe, e.aktion),
+  },
+  {
+    name: "private_nachricht",
+    beschreibung:
+      "Schickt nur dem Spieler eines Helden eine Nachricht aufs Handy: was nur diese Figur wahrnimmt oder weiß.",
+    felder: { held: HELD, text: text("Die Nachricht") },
+    pflicht: ["held", "text"],
+    aufruf: (s, e) => s.privateNachricht(e.held, e.text),
+  },
+  {
+    name: "szene_wechseln",
+    beschreibung:
+      "Die Gruppe geht durch einen Ausgang der aktuellen Szene, oder jemand schaut hinein und du brauchst die Beschreibung. Liefert die Meistersicht der neuen Szene mit allen Geheimnissen und NPCs. Auf der Karte ziehen nur die Helden um, die du in helden nennst.",
+    felder: {
+      nach: text("ID der Zielszene laut Ausgang"),
+      helden: text('Wer wirklich hindurchgeht. IDs mit Komma: "held_1, held_3". Meist ist das nur der Held, dessen Spieler gerade gehandelt hat; die anderen bleiben, wo sie sind, solange ihre Spieler nichts anderes sagen. "alle" nur, wenn ausdrücklich die ganze Gruppe geht. "keiner", wenn jemand nur hineinschaut, hineinleuchtet oder eine Tür öffnet, ohne einzutreten.'),
+    },
+    pflicht: ["nach", "helden"],
+    aufruf: (s, e) => {
+      const wer = typeof e.helden === "string" ? e.helden.trim() : "";
+      const mit = !wer || /^alle$/i.test(wer) ? undefined : /^keiner?$/i.test(wer) ? [] : wer.split(",").map((x: string) => x.trim()).filter(Boolean);
+      return s.szeneWechseln(e.nach, mit);
+    },
+  },
+  {
+    name: "ausgang_entdecken",
+    beschreibung: "Die Helden haben einen verborgenen Ausgang der aktuellen Szene gefunden; er erscheint in der Spieleransicht.",
+    felder: { nach: text("ID der Szene, zu der der Ausgang führt") },
+    pflicht: ["nach"],
+    aufruf: (s, e) => s.ausgangEntdecken(e.nach),
+  },
+  {
+    name: "chronik_notiz",
+    beschreibung:
+      "Hält dauerhaft fest, was später wichtig wird: was die Helden erfahren haben, Abmachungen, Zustand von NPCs, offene Fäden.",
+    felder: { text: text("Die Notiz") },
+    pflicht: ["text"],
+    aufruf: (s, e) => s.chronikNotiz(e.text),
+  },
+  {
+    name: "zustand_lesen",
+    beschreibung: "Liefert die vollständige Meistersicht: aktuelle Szene, NPCs mit Werten, Heldenbögen, offene Würfe, Chronik.",
+    felder: {},
+    pflicht: [],
+    aufruf: (s) => JSON.stringify(s.meisterSicht()),
+  },
+  {
+    name: "abenteuer_abschliessen",
+    beschreibung: "Beendet das Abenteuer, sobald die Abschlussbedingung erfüllt ist, und verteilt die Abenteuerpunkte.",
+    felder: {},
+    pflicht: [],
+    aufruf: (s) => s.abschliessen(),
+  },
+];
+
+export const WERKZEUG_DEFINITIONEN: Anthropic.Beta.BetaTool[] = WERKZEUGE.map((w) => ({
+  name: w.name,
+  description: w.beschreibung,
+  eager_input_streaming: true,
+  input_schema: { type: "object", properties: w.felder, required: w.pflicht, additionalProperties: false },
+}));
+
+/**
+ * Führt einen Werkzeugaufruf des Modells aus. Die Eingabe wird hier geprüft,
+ * weil der Server sie bei gestreamten Werkzeugeingaben nicht mehr prüft.
+ * Fehler gehen als Text ans Modell zurück, damit es sich korrigieren kann.
+ */
+export function fuehreWerkzeugAus(spiel: Spiel, name: string, eingabe: unknown): { text: string; fehler: boolean } {
+  try {
+    const w = WERKZEUGE.find((x) => x.name === name);
+    if (!w) throw new Error(`Unbekanntes Werkzeug: ${name}`);
+    if (typeof eingabe !== "object" || eingabe === null || Array.isArray(eingabe)) {
+      throw new Error("Die Eingabe muss ein Objekt sein.");
+    }
+    const e = eingabe as Record<string, unknown>;
+    for (const p of w.pflicht) if (e[p] === undefined || e[p] === null) throw new Error(`Feld fehlt: ${p}`);
+    for (const [k, v] of Object.entries(e)) {
+      const schema = w.felder[k];
+      if (!schema) throw new Error(`Unbekanntes Feld: ${k}`);
+      if (v === undefined || v === null) {
+        delete e[k];
+        continue;
+      }
+      const passt =
+        schema.type === "integer" ? Number.isInteger(v) : schema.type === "boolean" ? typeof v === "boolean" : typeof v === "string";
+      if (!passt) throw new Error(`Feld ${k}: erwartet ${schema.type}`);
+      if (schema.enum && !schema.enum.includes(v as string)) {
+        throw new Error(`Feld ${k}: erlaubt sind ${schema.enum.join(", ")}`);
+      }
+    }
+    return { text: w.aufruf(spiel, e), fehler: false };
+  } catch (err) {
+    return { text: err instanceof Error ? err.message : String(err), fehler: true };
+  }
+}
