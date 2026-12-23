@@ -42,6 +42,9 @@ Würfeln und geben die Ergebnisse ein.
   Code in `material/regeln-lokal/`. Im Repo stehen nur Mechanik, Format und frei erfundene Beispiele
   (`beispiele/`, `src/regeln/testregelwerk.ts`). Tests laufen mit den erfundenen Werten.
 
+- **Aufbereiten von Material:** Verfahren in `docs/eigenes-material.md`, als Befehle in
+  `.claude/commands/` (`/abenteuer-aufbereiten`, `/regelwerk-aufbereiten`), Prüfung mit `pnpm pruefe <datei>`.
+
 ## Leitprinzip
 
 Das LLM erzählt, der Spielzustand lebt in Code und Datenbank. Das Modell ändert

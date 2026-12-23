@@ -9,7 +9,8 @@
     "dev:web": "vite",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "beispiel": "DSA_REGELWERK=beispiele/regelwerk.beispiel.json DSA_ABENTEUER=beispiele/abenteuer.beispiel.json DSA_DB=beispiel.sqlite DSA_MEISTER=${DSA_MEISTER:-attrappe} pnpm start"
+    "beispiel": "DSA_REGELWERK=beispiele/regelwerk.beispiel.json DSA_ABENTEUER=beispiele/abenteuer.beispiel.json DSA_DB=beispiel.sqlite DSA_MEISTER=${DSA_MEISTER:-attrappe} pnpm start",
+    "pruefe": "tsx src/werkzeug/pruefe.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

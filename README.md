@@ -90,7 +90,12 @@ Der Ordner steht in `.gitignore` und bleibt auf dem eigenen Rechner:
 | `material/aufbereitet/regelwerk.json` | Waffen, Rüstungen, Startwerte der Heldentypen, Zauber | `beispiele/regelwerk.beispiel.json` |
 | `material/aufbereitet/<abenteuer>.json` | Szenen, Figuren, Meisterwissen, Grundriss | `beispiele/abenteuer.beispiel.json` |
 
-Die Formate stehen in `src/regeln/regelwerk.ts` und `src/modell.ts` (`Abenteuer`).
+Wie diese Dateien aus einem Regelbuch und einem Abenteuerheft entstehen, auch aus
+Handy-Scans, beschreibt **[docs/eigenes-material.md](docs/eigenes-material.md)**. Für
+[Claude Code](https://claude.com/claude-code) liegen zwei Befehle bei, die durch das Übertragen
+führen: `/regelwerk-aufbereiten` und `/abenteuer-aufbereiten`. `pnpm pruefe <datei>` prüft das
+Ergebnis.
+
 `DSA_REGELWERK` und `DSA_ABENTEUER` wählen die Dateien, danach genügt `pnpm start`.
 
 Bitte keine geschützten Inhalte in Issues, Pull Requests oder Forks dieses Repos stellen.
@@ -125,6 +130,7 @@ src/sprache/    Vorlesen: Text in Sätze teilen, sprechen lassen, an den Tisch r
 sprache/        kleiner lokaler Sprachserver (Python)
 web/            Oberfläche (React, Vite)
 beispiele/      erfundene Regeldaten und ein erfundenes Abenteuer
+docs/           Anleitung zum Aufbereiten eigenen Materials
 ```
 
 ```sh
