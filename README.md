@@ -109,6 +109,7 @@ Umgebungsvariablen, auch aus einer Datei `.env` neben `package.json`:
 | `DSA_MEISTER` | `api`, `claude-code` oder `attrappe` | `api` |
 | `DSA_REGELWERK` | Regeldaten | `material/aufbereitet/regelwerk.json` |
 | `DSA_ABENTEUER` | Abenteuer | lokale Datei unter `material/aufbereitet/` |
+| `DSA_BILDER` | Ordner mit Bildern (`szene-<id>.png`, `npc-<id>.png`), optional | `material/bilder/<abenteuer-id>/` |
 | `DSA_DB` | Spielstand | `spiel.sqlite` |
 | `DSA_PORT` | Port des Servers | `3000` |
 | `DSA_KAMPFSTIL` | Erzählstufe zu Beginn | `normal` |

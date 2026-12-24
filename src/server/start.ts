@@ -9,7 +9,7 @@ import { AnthropicLlm, Meister } from "../meister/meister.js";
 import { Runde } from "../spiel/runde.js";
 import { Speicher } from "../spiel/speicher.js";
 import { Spiel } from "../spiel/spiel.js";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { ladeAussprache, starteSprachserver, Vorleser } from "../sprache/vorleser.js";
 import { erstelleServer } from "./server.js";
 
@@ -60,13 +60,21 @@ const adressen = Object.values(networkInterfaces())
   .map((n) => n!.address);
 const basis = `http://${adressen[0] ?? "localhost"}:${port}`;
 
-const { server, leitungToken } = erstelleServer({ spiel, runde, meister, speicher, vorleser, basisUrl: basis, webVerzeichnis: join(wurzel, "web", "dist") });
+// Bilder zum Abenteuer liegen wie das übrige Material nur lokal: szene-<szeneId>.png und npc-<vorlageId>.png.
+const bilderVerzeichnis = process.env.DSA_BILDER ?? join(wurzel, "material", "bilder", abenteuer.id);
+const bilder = existsSync(bilderVerzeichnis)
+  ? readdirSync(bilderVerzeichnis).filter((d) => /^(szene|npc)-[\w-]+\.png$/.test(d)).map((d) => d.slice(0, -4))
+  : [];
+spiel.setzeBilder(bilder);
+
+const { server, leitungToken } = erstelleServer({ spiel, runde, meister, speicher, vorleser, basisUrl: basis, webVerzeichnis: join(wurzel, "web", "dist"), bilderVerzeichnis });
 
 server.listen(port, "0.0.0.0", () => {
   console.log(`Abenteuer: ${abenteuer.titel}`);
   console.log(`Spielleiter: ${{ api: "Claude-API", "claude-code": "lokales Claude Code", attrappe: "Attrappe, kein Sprachmodell" }[weg]}`);
   console.log(`Leitung (Spieler anlegen, starten): ${basis}/?t=${leitungToken}`);
   console.log(`Tischansicht:                       ${basis}/`);
+  console.log(bilder.length > 0 ? `Bilder: ${bilder.length} aus ${bilderVerzeichnis}` : "Bilder: keine");
   if (!vorleser) console.log("Sprachausgabe: aus");
   else if (!spracheBereit) console.log(`Sprachausgabe: ${sprachUrl}`);
   else {

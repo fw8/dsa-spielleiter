@@ -151,7 +151,17 @@ interface SichtBasis {
   szene?: ReturnType<typeof spielersicht>;
   /** Fehlt, solange die Helden keinen Raum mit Grundriss betreten haben. */
   karte?: KartenSicht;
+  /** Fehlt, wenn zum Abenteuer keine Bilder vorliegen. */
+  bilder?: BilderSicht;
   anforderungen: OffeneAnforderung[];
+}
+
+/** Bilder, die schon gezeigt werden dürfen: betretene Szenen und Figuren, die hier zu sehen sind. */
+export interface BilderSicht {
+  /** Adresse des Bildes je betretener Szene. */
+  szenen: Record<string, string>;
+  /** Figuren in der aktuellen Szene, je Vorlage ein Bild. */
+  figuren: { name: string; bild: string; anzahl: number; besiegt: boolean }[];
 }
 export interface SpielerSicht extends SichtBasis {
   rolle: "spieler";
@@ -1008,6 +1018,45 @@ export class Spiel {
     ];
   }
 
+  // ------------------------------------------------------------------ Bilder
+
+  private bilder = new Set<string>();
+
+  /** Nennt die vorhandenen Bilder (Dateinamen ohne Endung): `szene-<szeneId>` und `npc-<vorlageId>`. */
+  setzeBilder(namen: Iterable<string>): void {
+    this.bilder = new Set(namen);
+  }
+
+  /** Ein Bild geht erst hinaus, wenn die Helden die Szene betreten haben oder die Figur dort aufgetreten ist. */
+  bildErlaubt(name: string): boolean {
+    if (!this.bilder.has(name)) return false;
+    if (name.startsWith("szene-")) return this.stand.besucht.includes(name.slice(6));
+    if (name.startsWith("npc-")) return this.stand.npcs.some((n) => n.vorlageId === name.slice(4));
+    return false;
+  }
+
+  private bilderSicht(): BilderSicht | undefined {
+    if (this.bilder.size === 0) return undefined;
+    const szenen: Record<string, string> = {};
+    for (const id of this.stand.besucht) if (this.bilder.has(`szene-${id}`)) szenen[id] = `/bilder/szene-${id}.png`;
+    // Zu sehen ist, wer ohne Bedingung in der Szene ist oder vom Spielleiter auf die Karte gestellt wurde.
+    const hier = this.stand.npcs.filter(
+      (n) => n.szeneId === this.stand.aktuelleSzeneId && (!n.bedingung || this.stand.positionen?.[n.id] !== undefined),
+    );
+    const figuren: BilderSicht["figuren"] = [];
+    for (const vorlageId of new Set(hier.map((n) => n.vorlageId))) {
+      if (!this.bilder.has(`npc-${vorlageId}`)) continue;
+      const gleiche = hier.filter((n) => n.vorlageId === vorlageId);
+      figuren.push({
+        name: this.vorlage(vorlageId).name,
+        bild: `/bilder/npc-${vorlageId}.png`,
+        anzahl: gleiche.length,
+        besiegt: gleiche.every((n) => n.lebensenergie !== undefined && n.lebensenergie.aktuell <= 0),
+      });
+    }
+    return { szenen, figuren };
+  }
+
   // ------------------------------------------------------------------ Sichten
 
   spielerSicht(spielerId: string): SpielerSicht {
@@ -1054,6 +1103,7 @@ export class Spiel {
       karte: laeuft
         ? kartenSicht(this.abenteuer, this.stand.besucht, this.stand.entdeckt, this.stand.aktuelleSzeneId, this.steine())
         : undefined,
+      bilder: laeuft ? this.bilderSicht() : undefined,
       anforderungen: this.stand.anforderungen.filter(zeige).map((a) => ({
         id: a.id,
         figurId: a.figurId,

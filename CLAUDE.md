@@ -110,6 +110,13 @@ ausgewertet (`src/regeln/`).
   jedem betretenen Raum stehen (getrennte Gruppe), der Spielstand kennt aber weiter nur eine gemeinsame Szene.
   Die Aufstellung ist nur Anschauung: Regeln für Bewegung und Reichweite sind nicht gegen das Regelbuch
   geprüft und nicht umgesetzt.
+- Bilder (seit 24.12.2026): liegen lokal in `material/bilder/<abenteuer-id>/` (`DSA_BILDER`), je Szene `szene-<szeneId>.png`,
+  je NPC-Vorlage `npc-<vorlageId>.png`; fehlt der Ordner, läuft alles ohne Bilder. Der Server liefert ein Bild erst aus,
+  wenn die Szene betreten ist bzw. die Figur aufgetreten ist (`bildErlaubt` in `spiel.ts`). Tischansicht: Szenenbild fest
+  oben in der Seitenleiste, darunter die Figuren der Szene; im Text steht das Bild einmal dort, wo die Gruppe den Ort zum
+  ersten Mal betritt (auch am Handy). Tipp auf ein Bild zeigt es groß. Erzeugt sind die Bilder vorab mit `mflux`
+  (FLUX.2 klein 4B, etwa 20 s je Bild auf dem M4 Pro) aus `prompts.json` im Bilderordner; Skripte `material/bilder/erzeuge.py`
+  und `blatt.py`. Jedes Bild ist gegen die Szenenbeschreibung durchgesehen; Verborgenes kommt in keinem Prompt vor.
 - Würfe: Spieler würfeln alles für ihre Helden und tippen es ein; für NPCs würfelt
   der Server. Das Modell erfindet keine Würfelergebnisse.
 - Offen: Zauber nur über allgemeine Werkzeuge (kein eigenes Zauber-Werkzeug), Einzelangriffe
@@ -128,6 +135,6 @@ ausgewertet (`src/regeln/`).
 - Sprache: `DSA_SPRACHE=aus` schaltet sie ab, `DSA_STIMME` (Standard `de_male`, auch
   `de_female`), `DSA_SPRACHE_PYTHON`, `DSA_SPRACHE_PORT` (8791), `DSA_SPRACHE_URL` für
   einen schon laufenden Sprachserver.
-- `DSA_DB` (Standard `spiel.sqlite`) und `DSA_ABENTEUER` wählen Spielstand und Abenteuer.
+- `DSA_DB` (Standard `spiel.sqlite`) und `DSA_ABENTEUER` wählen Spielstand und Abenteuer, `DSA_BILDER` den Bilderordner.
 - `pnpm test`
 - `pnpm typecheck`

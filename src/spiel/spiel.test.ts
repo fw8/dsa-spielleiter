@@ -465,3 +465,26 @@ describe("Spielleiter über Claude Code", () => {
     expect(prompts).toHaveLength(3);
   });
 });
+
+describe("Bilder", () => {
+  it("zeigt Szenen erst nach dem Betreten und Figuren erst dort, wo sie sind", () => {
+    const { spiel } = aufbau();
+    spiel.setzeBilder(["szene-stube", "szene-keller", "npc-ratte"]);
+    expect(spiel.tischSicht().bilder).toEqual({ szenen: { stube: "/bilder/szene-stube.png" }, figuren: [] });
+    expect(spiel.bildErlaubt("szene-stube")).toBe(true);
+    expect(spiel.bildErlaubt("szene-keller")).toBe(false);
+    expect(spiel.bildErlaubt("npc-ratte")).toBe(false);
+
+    spiel.szeneWechseln("keller");
+    const bilder = spiel.tischSicht().bilder!;
+    expect(Object.keys(bilder.szenen)).toEqual(["stube", "keller"]);
+    expect(bilder.figuren).toEqual([{ name: "Riesenratte", bild: "/bilder/npc-ratte.png", anzahl: 2, besiegt: false }]);
+    expect(spiel.bildErlaubt("szene-keller")).toBe(true);
+    expect(spiel.bildErlaubt("npc-ratte")).toBe(true);
+    expect(spiel.bildErlaubt("npc-drache")).toBe(false);
+  });
+
+  it("bleibt weg, wenn es zum Abenteuer keine Bilder gibt", () => {
+    expect(aufbau().spiel.tischSicht().bilder).toBeUndefined();
+  });
+});

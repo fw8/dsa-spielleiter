@@ -37,6 +37,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
   const [reiter, setReiter] = useState<"geschehen" | "held" | "karte">("geschehen");
   const [ganzeKarte, setGanzeKarte] = useState(false);
   const [text, setText] = useState("");
+  const bildschau = useBildschau();
   const figur = sicht.figur;
 
   if (!figur) {
@@ -106,7 +107,8 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
           {sicht.phase === "vorbereitung" && (
             <p className="karte leise">Dein Held steht bereit. Das Abenteuer beginnt, sobald die Leitung es startet.</p>
           )}
-          <Protokoll v={v} ich={sicht.spieler.id} />
+          <Protokoll v={v} ich={sicht.spieler.id} bilder={sicht.bilder?.szenen} beiBild={bildschau.zeige} />
+          {bildschau.schau}
         </>
       )}
 
@@ -363,6 +365,8 @@ function Protokoll({
   gross,
   ruhig,
   vorlesen,
+  bilder,
+  beiBild,
 }: {
   v: Verbindung;
   ich?: string;
@@ -370,6 +374,9 @@ function Protokoll({
   ruhig?: boolean;
   /** Ist es gesetzt, bekommt jede Erzählung einen Knopf zum (erneuten) Vorlesen. */
   vorlesen?: (ereignisId: number) => void;
+  /** Bilder der betretenen Szenen; sie erscheinen im Text an der Stelle, an der die Gruppe den Ort betritt. */
+  bilder?: Record<string, string>;
+  beiBild?: (adresse: string) => void;
 }) {
   const ende = useRef<HTMLDivElement>(null);
   // Dem Geschehen folgen; in der Leitung bleibt die Seite stehen.
@@ -377,10 +384,20 @@ function Protokoll({
     if (!ruhig) ende.current?.scrollIntoView({ block: "end" });
   }, [v.ereignisse.length, v.teil, ruhig]);
 
+  // Ein Szenenbild steht nur dort im Text, wo die Gruppe den Ort zum ersten Mal betritt.
+  const gesehen = new Set<string>();
+  const erstmals = new Set<number>();
+  for (const e of v.ereignisse) {
+    if (e.art === "szenenwechsel" && !gesehen.has(e.nachSzeneId)) {
+      gesehen.add(e.nachSzeneId);
+      erstmals.add(e.id);
+    }
+  }
+
   return (
     <section className={gross ? "protokoll gross" : "protokoll"} aria-live="polite">
       {v.ereignisse.map((e) => (
-        <Eintrag key={e.id} e={e} ich={ich} vorlesen={vorlesen} />
+        <Eintrag key={e.id} e={e} ich={ich} vorlesen={vorlesen} bilder={erstmals.has(e.id) ? bilder : undefined} beiBild={beiBild} />
       ))}
       {v.teil && <p className="erzaehlung entsteht">{v.teil}</p>}
       {v.beschaeftigt && !v.teil && <p className="leise denkt">Der Meister überlegt …</p>}
@@ -389,7 +406,19 @@ function Protokoll({
   );
 }
 
-function Eintrag({ e, ich, vorlesen }: { e: Ereignis; ich?: string; vorlesen?: (ereignisId: number) => void }) {
+function Eintrag({
+  e,
+  ich,
+  vorlesen,
+  bilder,
+  beiBild,
+}: {
+  e: Ereignis;
+  ich?: string;
+  vorlesen?: (ereignisId: number) => void;
+  bilder?: Record<string, string>;
+  beiBild?: (adresse: string) => void;
+}) {
   switch (e.art) {
     case "erzaehlung":
       return (
@@ -425,7 +454,12 @@ function Eintrag({ e, ich, vorlesen }: { e: Ereignis; ich?: string; vorlesen?: (
         </p>
       );
     case "szenenwechsel":
-      return <h3 className="ort">{e.titel}</h3>;
+      return (
+        <>
+          <h3 className="ort">{e.titel}</h3>
+          {bilder?.[e.nachSzeneId] && <Bild adresse={bilder[e.nachSzeneId]!} text={e.titel} klasse="imtext" beiBild={beiBild} />}
+        </>
+      );
     case "system":
       return <p className="system">{e.text}</p>;
   }
@@ -478,12 +512,70 @@ function Gruppe({ gruppe }: { gruppe: GruppenEintrag[] }) {
   );
 }
 
-function Seitenleiste({ sicht, titel, plan, children }: { sicht: Sicht; titel?: string; plan?: React.ReactNode; children?: React.ReactNode }) {
+/** Ein Bild zum Abenteuer; ein Tipp darauf zeigt es groß. */
+function Bild({ adresse, text, klasse, beiBild }: { adresse: string; text: string; klasse: string; beiBild?: (adresse: string) => void }) {
+  return (
+    <img
+      className={`bild ${klasse}`}
+      src={adresse}
+      alt={text}
+      loading="lazy"
+      onClick={beiBild && (() => beiBild(adresse))}
+      style={beiBild ? { cursor: "zoom-in" } : undefined}
+    />
+  );
+}
+
+/** Das groß gezeigte Bild liegt über allem; ein Tipp schließt es. */
+function useBildschau() {
+  const [adresse, setAdresse] = useState<string>();
+  const schau = adresse && (
+    <div className="bildschau" role="dialog" aria-label="Bild groß" onClick={() => setAdresse(undefined)}>
+      <img src={adresse} alt="" />
+    </div>
+  );
+  return { zeige: setAdresse, schau };
+}
+
+/** Wer in der Szene zu sehen ist, als kleine Bilder. */
+function Figurenbilder({ sicht, beiBild }: { sicht: Sicht; beiBild?: (adresse: string) => void }) {
+  const figuren = sicht.bilder?.figuren ?? [];
+  if (figuren.length === 0) return null;
+  return (
+    <ul className="figurenbilder">
+      {figuren.map((f) => (
+        <li key={f.bild} className={f.besiegt ? "besiegt" : ""}>
+          <Bild adresse={f.bild} text={f.name} klasse="figur" beiBild={beiBild} />
+          <span>
+            {f.name}
+            {f.anzahl > 1 ? ` ×${f.anzahl}` : ""}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Seitenleiste({
+  sicht,
+  titel,
+  plan,
+  beiBild,
+  children,
+}: {
+  sicht: Sicht;
+  titel?: string;
+  plan?: React.ReactNode;
+  beiBild?: (adresse: string) => void;
+  children?: React.ReactNode;
+}) {
+  const szenenbild = sicht.szene && sicht.bilder?.szenen[sicht.szene.id];
   return (
     <aside className="seite">
       {titel && <h1>{titel}</h1>}
       {sicht.szene && (
         <div className="karte">
+          {szenenbild && <Bild adresse={szenenbild} text={sicht.szene.titel} klasse="szenenbild" beiBild={beiBild} />}
           <h2>{sicht.szene.titel}</h2>
           <p>{sicht.szene.allgemein}</p>
           {sicht.szene.ausgaenge.length > 0 && (
@@ -493,6 +585,7 @@ function Seitenleiste({ sicht, titel, plan, children }: { sicht: Sicht; titel?: 
               ))}
             </ul>
           )}
+          <Figurenbilder sicht={sicht} beiBild={beiBild} />
         </div>
       )}
       {plan}
@@ -591,6 +684,7 @@ function QrBild({ text }: { text: string }) {
 function TischAnsicht({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
   const vorlesen = useVorlesen(v);
   const [planGross, setPlanGross] = useState(false);
+  const bildschau = useBildschau();
   const plan = sicht.karte && (
     <div className={planGross ? "karte plankarte gross" : "karte plankarte"}>
       <Plan karte={sicht.karte} ausschnitt={planGross ? "szene" : "alles"} />
@@ -603,9 +697,16 @@ function TischAnsicht({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
       <div className="buehne">
         {planGross && plan}
         {sicht.phase === "vorbereitung" && <p className="leise">Die Helden werden erschaffen. Jeder Spieler öffnet seinen Link am Handy.</p>}
-        <Protokoll v={v} gross vorlesen={vorlesen.an ? (id) => void vorlesen.wiederhole(id) : undefined} />
+        <Protokoll
+          v={v}
+          gross
+          vorlesen={vorlesen.an ? (id) => void vorlesen.wiederhole(id) : undefined}
+          bilder={sicht.bilder?.szenen}
+          beiBild={bildschau.zeige}
+        />
       </div>
-      <Seitenleiste sicht={sicht} titel={sicht.abenteuer} plan={!planGross && plan}>
+      {bildschau.schau}
+      <Seitenleiste sicht={sicht} titel={sicht.abenteuer} plan={!planGross && plan} beiBild={bildschau.zeige}>
         {sicht.anforderungen.length > 0 && (
           <div className="karte wurf">
             <h3>Würfeln</h3>
@@ -654,6 +755,7 @@ function TischAnsicht({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
 
 function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
   const [name, setName] = useState("");
+  const bildschau = useBildschau();
   const [kopiert, setKopiert] = useState("");
   const link = (token: string) => `${location.origin}/?t=${token}`;
   const bereit = sicht.spieler.some((s) => s.held);
@@ -743,10 +845,12 @@ function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
             </>
           )}
         </div>
-        <Protokoll v={v} ruhig />
+        <Protokoll v={v} ruhig bilder={sicht.bilder?.szenen} beiBild={bildschau.zeige} />
+        {bildschau.schau}
       </div>
       <Seitenleiste
         sicht={sicht}
+        beiBild={bildschau.zeige}
         plan={
           sicht.karte && (
             <div className="karte plankarte">

@@ -176,3 +176,14 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 .seite .plankarte { padding: .7rem; }
 .seite .plankarte .plan svg { max-height: 13rem; }
 .seite .plankarte button { padding: .3rem .6rem; font-size: .85rem; }
+
+/* Bilder zum Abenteuer */
+.bild { display: block; width: 100%; border-radius: 8px; background: #fff; }
+.bild.szenenbild { margin-bottom: .7rem; aspect-ratio: 2 / 1; object-fit: cover; }
+.bild.imtext { width: min(100%, 29rem); aspect-ratio: 4 / 3; margin: 0 auto 1rem; }
+.figurenbilder { list-style: none; padding: 0; margin: .7rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.figurenbilder li { width: 4.6rem; font-size: .75rem; text-align: center; color: var(--leise); line-height: 1.2; }
+.figurenbilder .bild { aspect-ratio: 1; object-fit: cover; margin-bottom: .2rem; }
+.figurenbilder .besiegt .bild { filter: grayscale(1) brightness(.45); }
+.bildschau { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 1rem; background: #000d; cursor: zoom-out; }
+.bildschau img { max-width: 100%; max-height: 100%; border-radius: 10px; background: #fff; box-shadow: 0 10px 40px #000; }

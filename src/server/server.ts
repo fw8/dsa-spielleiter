@@ -40,6 +40,8 @@ export interface ServerTeile {
   basisUrl?: string;
   /** Verzeichnis mit der gebauten Oberfläche. */
   webVerzeichnis: string;
+  /** Verzeichnis mit den Bildern zum Abenteuer (`szene-<id>.png`, `npc-<id>.png`). */
+  bilderVerzeichnis?: string;
 }
 
 /**
@@ -47,7 +49,7 @@ export interface ServerTeile {
  * sieht, entscheidet allein der Token im Link: Spieler, Leitung oder (ohne
  * Token) die Tischansicht.
  */
-export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basisUrl, webVerzeichnis }: ServerTeile): {
+export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basisUrl, webVerzeichnis, bilderVerzeichnis }: ServerTeile): {
   server: Server;
   leitungToken: string;
 } {
@@ -87,6 +89,18 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
           res.writeHead(503).end();
         },
       );
+      return;
+    }
+    // Bilder zum Abenteuer: nur, was die Runde schon gesehen hat (siehe `bildErlaubt`).
+    const bild = /^\/bilder\/([\w-]+)\.png$/.exec(pfad);
+    if (bild) {
+      const bilddatei = bilderVerzeichnis && join(bilderVerzeichnis, `${bild[1]}.png`);
+      if (!bilddatei || !spiel.bildErlaubt(bild[1]!) || !existsSync(bilddatei)) {
+        res.writeHead(404).end();
+        return;
+      }
+      res.writeHead(200, { "content-type": "image/png", "cache-control": "private, max-age=3600" });
+      createReadStream(bilddatei).pipe(res);
       return;
     }
     let datei = resolve(join(wurzel, normalize(pfad)));
