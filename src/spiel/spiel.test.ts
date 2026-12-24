@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { pruefeAbenteuer } from "../abenteuer/laden.js";
 import { antwort } from "../meister/attrappe.js";
 import { ClaudeCodeMeister, type Abfrage } from "../meister/claudecode.js";
+import { systemprompt } from "../meister/prompt.js";
+import { regelwerk } from "../regeln/regelwerk.js";
 import { Meister, type Llm, type LlmAnfrage } from "../meister/meister.js";
 import { fuehreWerkzeugAus } from "../meister/werkzeuge.js";
 import type { Abenteuer } from "../modell.js";
@@ -487,4 +489,56 @@ describe("Bilder", () => {
   it("bleibt weg, wenn es zum Abenteuer keine Bilder gibt", () => {
     expect(aufbau().spiel.tischSicht().bilder).toBeUndefined();
   });
+});
+
+describe("Verbesserungen", () => {
+  it("hält Notizen des Spielleiters fest, ohne dass die Runde etwas davon sieht", () => {
+    const { spiel, speicher } = aufbau();
+    const vorher = spiel.ereignisseFuer().length;
+    const r = fuehreWerkzeugAus(spiel, "verbesserung_notieren", { bereich: "stand", gefehlt: "Tageszeit unbekannt", vorschlag: "Uhrzeit im Stand" });
+    expect(r.fehler).toBe(false);
+    expect(speicher.verbesserungen()).toMatchObject([{ szeneId: "stube", bereich: "stand", gefehlt: "Tageszeit unbekannt", vorschlag: "Uhrzeit im Stand" }]);
+    expect(speicher.verbesserungen()[0]!.ereignisId).toBe(speicher.ereignisse().at(-1)!.id);
+    expect(spiel.ereignisseFuer()).toHaveLength(vorher);
+    expect(JSON.stringify([spiel.tischSicht(), spiel.leitungSicht()])).not.toContain("Tageszeit");
+  });
+
+  it("schreibt abgelehnte Werkzeugaufrufe von selbst mit", () => {
+    const { spiel, speicher } = aufbau();
+    expect(fuehreWerkzeugAus(spiel, "teleportieren", {}).fehler).toBe(true);
+    expect(speicher.verbesserungen()).toMatchObject([{ bereich: "werkzeugfehler", gefehlt: "teleportieren: Unbekanntes Werkzeug: teleportieren" }]);
+  });
+});
+
+describe("Handzettel", () => {
+  const mitZettel: Abenteuer = {
+    ...ABENTEUER,
+    handzettel: [{ id: "brief", titel: "Ein Brief", beschreibung: "Hüte dich vor der Ratte.", wann: "GEHEIM-WANN" }],
+  };
+
+  it("zeigt Text und Bild erst, wenn der Spielleiter ihn vorlegt, und behält ihn", () => {
+    const speicher = new Speicher();
+    const spiel = new Spiel(mitZettel, speicher);
+    spiel.setzeBilder(["zettel-brief"]);
+    expect(spiel.tischSicht().handzettel).toEqual([]);
+    expect(spiel.bildErlaubt("zettel-brief")).toBe(false);
+
+    expect(fuehreWerkzeugAus(spiel, "handzettel_zeigen", { id: "brief" }).fehler).toBe(false);
+    fuehreWerkzeugAus(spiel, "handzettel_zeigen", { id: "brief" });
+    expect(spiel.ereignisseFuer().filter((e) => e.art === "handzettel")).toHaveLength(1);
+    expect(spiel.bildErlaubt("zettel-brief")).toBe(true);
+    expect(JSON.stringify([spiel.tischSicht(), spiel.ereignisseFuer()])).not.toContain("GEHEIM");
+
+    const danach = new Spiel(mitZettel, speicher);
+    expect(danach.tischSicht().handzettel).toEqual([{ id: "brief", titel: "Ein Brief", beschreibung: "Hüte dich vor der Ratte.", bild: undefined }]);
+  });
+
+  it("verlangt eine Beschreibung, damit er ohne Bild genügt", () => {
+    const ohne = { ...mitZettel, handzettel: [{ ...mitZettel.handzettel![0]!, beschreibung: "" }] };
+    expect(pruefeAbenteuer(ohne)).toContainEqual(expect.stringContaining("Beschreibung fehlt"));
+  });
+});
+
+it("nennt dem Spielleiter die Waffen aus den geladenen Regeldaten", () => {
+  expect(systemprompt(ABENTEUER)).toContain(regelwerk().waffen.map((w) => w.name).join(", "));
 });

@@ -5,6 +5,20 @@ import type { Ereignis, EreignisInhalt } from "../modell.js";
 // den Bezeichner sonst nicht als eingebautes Modul erkennt.
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 
+/** Was dem Spielleiter im Spiel gefehlt hat; Rohstoff für die Weiterentwicklung, nicht Teil des Spiels. */
+export interface Verbesserung {
+  id: number;
+  zeit: string;
+  /** Letztes Ereignis vor der Notiz: führt zur Stelle im Spiel. */
+  ereignisId: number;
+  szeneId: string;
+  /** "werkzeugfehler" schreibt der Server selbst, alles andere der Spielleiter. */
+  bereich: string;
+  gefehlt: string;
+  vorschlag?: string;
+  notloesung?: string;
+}
+
 /**
  * Ablage in SQLite: der Spielstand als ein JSON-Dokument, dazu zwei
  * fortlaufende Protokolle (Ereignisse für die Spieler, Verlauf für das LLM).
@@ -19,6 +33,8 @@ export class Speicher {
       CREATE TABLE IF NOT EXISTS ereignis (
         id INTEGER PRIMARY KEY AUTOINCREMENT, zeit TEXT NOT NULL, sichtbar TEXT NOT NULL, json TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS verlauf (id INTEGER PRIMARY KEY AUTOINCREMENT, json TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS verbesserung (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, zeit TEXT NOT NULL, ereignis INTEGER NOT NULL, json TEXT NOT NULL);
     `);
   }
 
@@ -56,6 +72,22 @@ export class Speicher {
       sichtbarFuer: JSON.parse(z.sichtbar) as Ereignis["sichtbarFuer"],
       ...(JSON.parse(z.json) as EreignisInhalt),
     }));
+  }
+
+  haengeVerbesserungAn(v: Omit<Verbesserung, "id" | "zeit" | "ereignisId">): void {
+    this.db
+      .prepare("INSERT INTO verbesserung (zeit, ereignis, json) VALUES (?, (SELECT COALESCE(MAX(id), 0) FROM ereignis), ?)")
+      .run(new Date().toISOString(), JSON.stringify(v));
+  }
+
+  verbesserungen(): Verbesserung[] {
+    const zeilen = this.db.prepare("SELECT id, zeit, ereignis, json FROM verbesserung ORDER BY id").all() as {
+      id: number;
+      zeit: string;
+      ereignis: number;
+      json: string;
+    }[];
+    return zeilen.map((z) => ({ id: z.id, zeit: z.zeit, ereignisId: z.ereignis, ...JSON.parse(z.json) }) as Verbesserung);
   }
 
   /** Gesprächsverlauf mit dem LLM; wird nur angehängt, nie umgeschrieben. */

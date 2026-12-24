@@ -7,7 +7,7 @@ import { regelwerk } from "../regeln/regelwerk.js";
  * über Nachrichten und Werkzeugergebnisse.
  */
 export function systemprompt(a: Abenteuer): string {
-  const { heldentypen, zauber: ZAUBER } = regelwerk();
+  const { heldentypen, waffen, zauber: ZAUBER } = regelwerk();
   const typen = Object.entries(heldentypen)
     .map(([typ, d]) => `- ${typ}: LE ${d.lebensenergie}${d.astralenergie ? `, ASP ${d.astralenergie}` : ""}, AT ${d.attacke}, PA ${d.parade}`)
     .join("\n");
@@ -15,6 +15,15 @@ export function systemprompt(a: Abenteuer): string {
     (z) => `- ${z.formel} ${z.wirkung} Kosten: ${z.kosten}. Reichweite: ${z.reichweite}. Dauer: ${z.dauer}.${z.nurMagier ? " Nur Magier." : ""}`,
   ).join("\n");
   const szenen = a.szenen.map((s) => `- ${s.id}: ${s.titel}`).join("\n");
+
+  const handzettel = a.handzettel?.length
+    ? `
+
+# Handzettel
+
+Diese Vorlagen bekommen die Spieler selbst zu sehen. Zeige sie mit handzettel_zeigen, sobald der Zeitpunkt da ist, auch nachträglich, wenn die Helden den Gegenstand schon haben und der Stand ihn nicht als gezeigt nennt. Erzähle nur, was zur Beschreibung passt, und weise nicht auf Einzelheiten oder Zusammenhänge hin, das Vergleichen und Deuten ist Sache der Spieler:
+${a.handzettel.map((z) => `- ${z.id}: ${z.titel}. Wann: ${z.wann} Beschreibung: ${z.beschreibung}`).join("\n")}`
+    : "";
 
   return `Du bist der Meister (Spielleiter) einer Runde "Das Schwarze Auge", erste Edition, Basis-Spiel. Vier bis fünf Menschen sitzen gemeinsam am Tisch. Jeder hat sein Handy mit dem eigenen Heldenbogen vor sich, ein gemeinsamer Bildschirm zeigt deine Erzählung. Die Spieler würfeln mit echten Würfeln und tippen die Ergebnisse ein.
 
@@ -73,6 +82,8 @@ Beispiel ohne Treffer: "Stahl kreischt auf Stahl, doch keiner findet eine Lücke
 Heldentypen und ihre Startwerte:
 ${typen}
 
+Waffenliste (nur diese kann ein Held mit waffe_aendern bekommen): ${waffen.map((w) => w.name).join(", ")}.
+
 Zauber. Elfen und Magier zaubern; Sprüche mit "Nur Magier" beherrschen nur Magier. Der Spieler spricht die Formel, du ziehst die Astralpunkte mit wert_aendern ab und lässt nötige Würfe mit wurf_anfordern machen:
 ${zauber}
 
@@ -97,9 +108,13 @@ Szenen (Einzelheiten liefert szene_wechseln oder zustand_lesen, immer nur für d
 ${szenen}
 
 Lücken und Unklarheiten der Vorlage, bei denen du frei entscheidest:
-${a.luecken.map((l) => `- ${l}`).join("\n")}
+${a.luecken.map((l) => `- ${l}`).join("\n")}${handzettel}
 
 # Nachrichten an dich
 
-Jede Nachricht beginnt mit dem aktuellen Stand der Gruppe und enthält dann, was seit deinem letzten Zug geschah: Aussagen der Spieler in der Form "[Held (ID), gespielt von Spieler]: ...", Würfelergebnisse als "[Wurf] ...". Mehrere Spieler können gleichzeitig etwas tun; gehe auf alle ein. Halte mit chronik_notiz fest, was über die aktuelle Szene hinaus wichtig bleibt.`;
+Jede Nachricht beginnt mit dem aktuellen Stand der Gruppe und enthält dann, was seit deinem letzten Zug geschah: Aussagen der Spieler in der Form "[Held (ID), gespielt von Spieler]: ...", Würfelergebnisse als "[Wurf] ...". Mehrere Spieler können gleichzeitig etwas tun; gehe auf alle ein. Halte mit chronik_notiz fest, was über die aktuelle Szene hinaus wichtig bleibt.
+
+# Verbesserungen
+
+Diese Spielumgebung wird weiterentwickelt, und du merkst als Einziger, was dir beim Leiten fehlt. Halte es mit verbesserung_notieren fest, wenn du eine Angabe erfinden musstest, die im Spielstand oder in der Vorlage stehen sollte, wenn du ein Werkzeug vermisst oder zweckentfremdet hast, wenn eine Regel fehlte oder wenn du dir bei Früherem unsicher warst. Gewöhnliche Ausschmückung gehört nicht dazu, die ist deine Aufgabe. Höchstens eine Notiz je Zug, dasselbe nur einmal, und in den meisten Zügen keine. Das Spiel geht vor: Rufe es zusammen mit den übrigen Werkzeugen vor der Erzählung auf und erwähne es am Tisch nie.`;
 }

@@ -121,6 +121,8 @@ interface Stand {
   kampfstil?: Kampfstil;
   /** Aufstellung in der aktuellen Szene: Helden- und NPC-IDs auf Feldern des Plans. Nur Anschauung. */
   positionen?: Record<string, Feld>;
+  /** IDs der Handzettel, die die Runde schon bekommen hat. */
+  handzettel?: string[];
 }
 
 export interface OffeneAnforderung {
@@ -153,6 +155,8 @@ interface SichtBasis {
   karte?: KartenSicht;
   /** Fehlt, wenn zum Abenteuer keine Bilder vorliegen. */
   bilder?: BilderSicht;
+  /** Gezeigte Handzettel; das Bild fehlt, wenn keins vorliegt. */
+  handzettel: { id: string; titel: string; beschreibung: string; bild?: string }[];
   anforderungen: OffeneAnforderung[];
 }
 
@@ -810,6 +814,18 @@ export class Spiel {
     return `Nur ${figur.name} hat die Nachricht erhalten.`;
   }
 
+  /** Legt der Runde einen Handzettel vor. Er bleibt danach jederzeit nachsehbar. */
+  handzettelZeigen(id: string): string {
+    const alle = this.abenteuer.handzettel ?? [];
+    const z = alle.find((x) => x.id === id);
+    if (!z) throw new Error(`Unbekannter Handzettel: ${id}. Vorhanden: ${alle.map((x) => x.id).join(", ") || "keine"}`);
+    if (this.stand.handzettel?.includes(id)) return `"${z.titel}" liegt der Runde schon vor.`;
+    this.stand.handzettel = [...(this.stand.handzettel ?? []), id];
+    this.ereignis("alle", { art: "handzettel", zettelId: id, titel: z.titel, text: z.beschreibung });
+    this.speichere();
+    return `Die Runde sieht jetzt "${z.titel}" mit dieser Beschreibung: ${z.beschreibung}`;
+  }
+
   /** Die Gruppe geht durch einen Ausgang der aktuellen Szene. Liefert die Meistersicht der neuen Szene. */
   /**
    * `mit` nennt die Helden, die wirklich hindurchgehen (ohne Angabe: alle). Wer zurückbleibt
@@ -902,6 +918,7 @@ export class Spiel {
       `Helden: ${helden.join("; ")}`,
       `NPCs hier: ${npcs.join("; ") || "keine"}`,
       ...this.aufstellungsZeilen(),
+      ...(this.abenteuer.handzettel?.length ? [`Gezeigte Handzettel: ${this.stand.handzettel?.join(", ") || "keine"}`] : []),
       `Erzählstufe: ${this.kampfstil}`,
     ].join("\n");
   }
@@ -1018,11 +1035,19 @@ export class Spiel {
     ];
   }
 
+  // ------------------------------------------------------------------ Verbesserungen
+
+  /** Hält fest, was dem Spielleiter gefehlt hat. Ändert nichts am Spiel, und niemand am Tisch sieht es. */
+  verbesserungNotieren(bereich: string, gefehlt: string, vorschlag?: string, notloesung?: string): string {
+    this.speicher.haengeVerbesserungAn({ szeneId: this.stand.aktuelleSzeneId, bereich, gefehlt, vorschlag, notloesung });
+    return "Notiert. Spiel weiter, die Spieler sehen davon nichts.";
+  }
+
   // ------------------------------------------------------------------ Bilder
 
   private bilder = new Set<string>();
 
-  /** Nennt die vorhandenen Bilder (Dateinamen ohne Endung): `szene-<szeneId>` und `npc-<vorlageId>`. */
+  /** Nennt die vorhandenen Bilder (Dateinamen ohne Endung): `szene-<szeneId>`, `npc-<vorlageId>`, `zettel-<id>`. */
   setzeBilder(namen: Iterable<string>): void {
     this.bilder = new Set(namen);
   }
@@ -1032,6 +1057,7 @@ export class Spiel {
     if (!this.bilder.has(name)) return false;
     if (name.startsWith("szene-")) return this.stand.besucht.includes(name.slice(6));
     if (name.startsWith("npc-")) return this.stand.npcs.some((n) => n.vorlageId === name.slice(4));
+    if (name.startsWith("zettel-")) return !!this.stand.handzettel?.includes(name.slice(7));
     return false;
   }
 
@@ -1104,6 +1130,14 @@ export class Spiel {
         ? kartenSicht(this.abenteuer, this.stand.besucht, this.stand.entdeckt, this.stand.aktuelleSzeneId, this.steine())
         : undefined,
       bilder: laeuft ? this.bilderSicht() : undefined,
+      handzettel: (this.abenteuer.handzettel ?? [])
+        .filter((z) => this.stand.handzettel?.includes(z.id))
+        .map(({ id, titel, beschreibung }) => ({
+          id,
+          titel,
+          beschreibung,
+          bild: this.bilder.has(`zettel-${id}`) ? `/bilder/zettel-${id}.png` : undefined,
+        })),
       anforderungen: this.stand.anforderungen.filter(zeige).map((a) => ({
         id: a.id,
         figurId: a.figurId,

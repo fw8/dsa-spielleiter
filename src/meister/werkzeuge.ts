@@ -157,7 +157,7 @@ export const WERKZEUGE: Werkzeug[] = [
   {
     name: "waffe_aendern",
     beschreibung:
-      "Ein Held bekommt eine Waffe (Fund, Kauf, Beute) oder verliert eine (zerbrochen, verloren, verkauft). Bekommen kann er nur Waffen der Liste: Messer, Dolch, Knüppel, Stab, Kurzschwert, Beil, Säbel, Schwert.",
+      "Ein Held bekommt eine Waffe (Fund, Kauf, Beute) oder verliert eine (zerbrochen, verloren, verkauft). Bekommen kann er nur Waffen der Waffenliste aus deinem Auftrag.",
     felder: {
       held: HELD,
       waffe: text("Name der Waffe"),
@@ -197,12 +197,38 @@ export const WERKZEUGE: Werkzeug[] = [
     aufruf: (s, e) => s.ausgangEntdecken(e.nach),
   },
   {
+    name: "handzettel_zeigen",
+    beschreibung:
+      "Legt allen Spielern einen Handzettel des Abenteuers vor (Zeichnung, Brief, Gemälde), sobald die Helden ihn wirklich sehen. IDs und Zeitpunkt stehen in deinem Auftrag. Er bleibt danach für alle nachsehbar.",
+    felder: { id: text("ID des Handzettels") },
+    pflicht: ["id"],
+    aufruf: (s, e) => s.handzettelZeigen(e.id),
+  },
+  {
     name: "chronik_notiz",
     beschreibung:
       "Hält dauerhaft fest, was später wichtig wird: was die Helden erfahren haben, Abmachungen, Zustand von NPCs, offene Fäden.",
     felder: { text: text("Die Notiz") },
     pflicht: ["text"],
     aufruf: (s, e) => s.chronikNotiz(e.text),
+  },
+  {
+    name: "verbesserung_notieren",
+    beschreibung:
+      "Notiz an die Entwickler dieser Spielumgebung: Dir hat gerade eine Angabe, ein Werkzeug oder eine Regel gefehlt, oder etwas war widersprüchlich oder umständlich, und damit hättest du stimmiger oder besser leiten können. Ändert nichts am Spiel; die Spieler sehen es nicht.",
+    felder: {
+      bereich: {
+        type: "string",
+        description:
+          "abenteuer: Angabe fehlt in der Vorlage. stand: Angabe fehlt im Spielstand. werkzeug: Werkzeug fehlt oder passt nicht. regel: Regel fehlt oder ist unklar. kontinuitaet: Früheres war nicht mehr greifbar oder widersprach sich. darstellung: Karte, Bild oder Anzeige.",
+        enum: ["abenteuer", "stand", "werkzeug", "regel", "kontinuitaet", "darstellung", "sonstiges"],
+      },
+      gefehlt: text("Was in welcher Lage fehlte, ein bis zwei Sätze, aus sich heraus verständlich. Verrate keine Geheimnisse des Abenteuers: Wer die Notiz liest, spielt vielleicht selbst mit."),
+      vorschlag: text("Was künftig helfen würde, so konkret wie möglich"),
+      notloesung: text("Wie du dir jetzt beholfen hast, etwa was du frei erfunden hast"),
+    },
+    pflicht: ["bereich", "gefehlt", "vorschlag"],
+    aufruf: (s, e) => s.verbesserungNotieren(e.bereich, e.gefehlt, e.vorschlag, e.notloesung),
   },
   {
     name: "zustand_lesen",
@@ -257,6 +283,9 @@ export function fuehreWerkzeugAus(spiel: Spiel, name: string, eingabe: unknown):
     }
     return { text: w.aufruf(spiel, e), fehler: false };
   } catch (err) {
-    return { text: err instanceof Error ? err.message : String(err), fehler: true };
+    const meldung = err instanceof Error ? err.message : String(err);
+    // Abgelehnte Aufrufe zeigen, wo ein Werkzeug missverständlich ist, auch wenn der Spielleiter es nicht selbst notiert.
+    spiel.verbesserungNotieren("werkzeugfehler", `${name}: ${meldung}`);
+    return { text: meldung, fehler: true };
   }
 }

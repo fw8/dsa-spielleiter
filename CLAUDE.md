@@ -121,8 +121,16 @@ ausgewertet (`src/regeln/`).
   ersten Mal betritt (auch am Handy). Tipp auf ein Bild zeigt es groß. Erzeugt sind die Bilder vorab mit `mflux`
   (FLUX.2 klein 4B, etwa 20 s je Bild auf dem M4 Pro) aus `prompts.json` im Bilderordner; Skripte `material/bilder/erzeuge.py`
   und `blatt.py`. Jedes Bild ist gegen die Szenenbeschreibung durchgesehen; Verborgenes kommt in keinem Prompt vor.
+- Handzettel (seit 24.12.2026): Vorlagen, die Spieler selbst ansehen sollen (Zeichnung, Brief, Gemälde), stehen im Abenteuer unter
+  `handzettel` mit Pflichtfeld `beschreibung` (muss ohne Bild genügen). Der Spielleiter legt sie mit `handzettel_zeigen` vor; danach im
+  Text und unter "Zum Nachsehen" (Tisch: Seitenleiste, Handy: Reiter Held). Bild optional als `zettel-<id>.png` im Bilderordner; hier
+  sind es Ausschnitte aus dem Scan, also nie committen.
 - Würfe: Spieler würfeln alles für ihre Helden und tippen es ein; für NPCs würfelt
   der Server. Das Modell erfindet keine Würfelergebnisse.
+- Verbesserungslog (seit 24.12.2026): Mit `verbesserung_notieren` hält der Spielleiter fest, was ihm beim Leiten fehlte; abgelehnte
+  Werkzeugaufrufe schreibt der Server selbst als `werkzeugfehler` mit. Tabelle `verbesserung` in der Spieldatenbank, für niemanden am
+  Tisch sichtbar. Lesen mit `pnpm verbesserungen [datei.sqlite] [--alles]`. Vor Weiterentwicklungen dort nachsehen. Der Nutzer spielt
+  selbst mit: beim Berichten daraus nichts Geheimes aus dem Abenteuer verraten.
 - Offen: Zauber nur über allgemeine Werkzeuge (kein eigenes Zauber-Werkzeug), Einzelangriffe
   außerhalb von `kampfrunde` führen nicht Buch über Paraden,
   Dukaten/Heller werden nicht umgerechnet, Stufenanstieg ohne Steigerungen, kein
@@ -140,5 +148,6 @@ ausgewertet (`src/regeln/`).
   `de_female`), `DSA_SPRACHE_PYTHON`, `DSA_SPRACHE_PORT` (8791), `DSA_SPRACHE_URL` für
   einen schon laufenden Sprachserver.
 - `DSA_DB` (Standard `spiel.sqlite`) und `DSA_ABENTEUER` wählen Spielstand und Abenteuer, `DSA_BILDER` den Bilderordner.
+- `pnpm verbesserungen` zeigt, was der Spielleiter im Spiel vermisst hat.
 - `pnpm test`
 - `pnpm typecheck`

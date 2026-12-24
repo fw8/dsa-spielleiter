@@ -87,7 +87,11 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
       </header>
 
       {reiter === "held" ? (
-        <Heldenbogen figur={figur} />
+        <>
+          <Heldenbogen figur={figur} />
+          <Handzettelkarte sicht={sicht} beiBild={bildschau.zeige} />
+          {bildschau.schau}
+        </>
       ) : reiter === "karte" && sicht.karte ? (
         <div className="karte">
           <Plan
@@ -107,7 +111,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
           {sicht.phase === "vorbereitung" && (
             <p className="karte leise">Dein Held steht bereit. Das Abenteuer beginnt, sobald die Leitung es startet.</p>
           )}
-          <Protokoll v={v} ich={sicht.spieler.id} bilder={sicht.bilder?.szenen} beiBild={bildschau.zeige} />
+          <Protokoll v={v} ich={sicht.spieler.id} bilder={sicht.bilder?.szenen} zettel={sicht.handzettel} beiBild={bildschau.zeige} />
           {bildschau.schau}
         </>
       )}
@@ -366,6 +370,7 @@ function Protokoll({
   ruhig,
   vorlesen,
   bilder,
+  zettel,
   beiBild,
 }: {
   v: Verbindung;
@@ -376,6 +381,7 @@ function Protokoll({
   vorlesen?: (ereignisId: number) => void;
   /** Bilder der betretenen Szenen; sie erscheinen im Text an der Stelle, an der die Gruppe den Ort betritt. */
   bilder?: Record<string, string>;
+  zettel?: Sicht["handzettel"];
   beiBild?: (adresse: string) => void;
 }) {
   const ende = useRef<HTMLDivElement>(null);
@@ -397,7 +403,7 @@ function Protokoll({
   return (
     <section className={gross ? "protokoll gross" : "protokoll"} aria-live="polite">
       {v.ereignisse.map((e) => (
-        <Eintrag key={e.id} e={e} ich={ich} vorlesen={vorlesen} bilder={erstmals.has(e.id) ? bilder : undefined} beiBild={beiBild} />
+        <Eintrag key={e.id} e={e} ich={ich} vorlesen={vorlesen} bilder={erstmals.has(e.id) ? bilder : undefined} zettel={zettel} beiBild={beiBild} />
       ))}
       {v.teil && <p className="erzaehlung entsteht">{v.teil}</p>}
       {v.beschaeftigt && !v.teil && <p className="leise denkt">Der Meister überlegt …</p>}
@@ -411,12 +417,14 @@ function Eintrag({
   ich,
   vorlesen,
   bilder,
+  zettel,
   beiBild,
 }: {
   e: Ereignis;
   ich?: string;
   vorlesen?: (ereignisId: number) => void;
   bilder?: Record<string, string>;
+  zettel?: Sicht["handzettel"];
   beiBild?: (adresse: string) => void;
 }) {
   switch (e.art) {
@@ -460,6 +468,17 @@ function Eintrag({
           {bilder?.[e.nachSzeneId] && <Bild adresse={bilder[e.nachSzeneId]!} text={e.titel} klasse="imtext" beiBild={beiBild} />}
         </>
       );
+    case "handzettel": {
+      const bild = zettel?.find((z) => z.id === e.zettelId)?.bild;
+      return (
+        <figure className="handzettel">
+          {bild && <Bild adresse={bild} text={e.titel} klasse="zettel" beiBild={beiBild} />}
+          <figcaption>
+            <b>{e.titel}</b> {e.text}
+          </figcaption>
+        </figure>
+      );
+    }
     case "system":
       return <p className="system">{e.text}</p>;
   }
@@ -556,6 +575,23 @@ function Figurenbilder({ sicht, beiBild }: { sicht: Sicht; beiBild?: (adresse: s
   );
 }
 
+/** Was die Runde schon in der Hand hatte, zum Nachsehen und Vergleichen. */
+function Handzettelkarte({ sicht, beiBild }: { sicht: Sicht; beiBild?: (adresse: string) => void }) {
+  if (sicht.handzettel.length === 0) return null;
+  return (
+    <div className="karte">
+      <h3>Zum Nachsehen</h3>
+      {sicht.handzettel.map((z) => (
+        <details key={z.id}>
+          <summary>{z.titel}</summary>
+          {z.bild && <Bild adresse={z.bild} text={z.titel} klasse="zettel" beiBild={beiBild} />}
+          <p>{z.beschreibung}</p>
+        </details>
+      ))}
+    </div>
+  );
+}
+
 function Seitenleiste({
   sicht,
   titel,
@@ -588,6 +624,7 @@ function Seitenleiste({
           <Figurenbilder sicht={sicht} beiBild={beiBild} />
         </div>
       )}
+      <Handzettelkarte sicht={sicht} beiBild={beiBild} />
       {plan}
       <div className="karte">
         <h3>Die Gruppe</h3>
@@ -702,6 +739,7 @@ function TischAnsicht({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
           gross
           vorlesen={vorlesen.an ? (id) => void vorlesen.wiederhole(id) : undefined}
           bilder={sicht.bilder?.szenen}
+          zettel={sicht.handzettel}
           beiBild={bildschau.zeige}
         />
       </div>
@@ -845,7 +883,7 @@ function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
             </>
           )}
         </div>
-        <Protokoll v={v} ruhig bilder={sicht.bilder?.szenen} beiBild={bildschau.zeige} />
+        <Protokoll v={v} ruhig bilder={sicht.bilder?.szenen} zettel={sicht.handzettel} beiBild={bildschau.zeige} />
         {bildschau.schau}
       </div>
       <Seitenleiste

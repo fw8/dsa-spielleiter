@@ -60,10 +60,10 @@ const adressen = Object.values(networkInterfaces())
   .map((n) => n!.address);
 const basis = `http://${adressen[0] ?? "localhost"}:${port}`;
 
-// Bilder zum Abenteuer liegen wie das übrige Material nur lokal: szene-<szeneId>.png und npc-<vorlageId>.png.
+// Bilder zum Abenteuer liegen wie das übrige Material nur lokal: szene-<szeneId>.png npc-<vorlageId>.png, zettel-<id>.png.
 const bilderVerzeichnis = process.env.DSA_BILDER ?? join(wurzel, "material", "bilder", abenteuer.id);
 const bilder = existsSync(bilderVerzeichnis)
-  ? readdirSync(bilderVerzeichnis).filter((d) => /^(szene|npc)-[\w-]+\.png$/.test(d)).map((d) => d.slice(0, -4))
+  ? readdirSync(bilderVerzeichnis).filter((d) => /^(szene|npc|zettel)-[\w-]+\.png$/.test(d)).map((d) => d.slice(0, -4))
   : [];
 spiel.setzeBilder(bilder);
 

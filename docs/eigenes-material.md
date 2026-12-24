@@ -107,6 +107,10 @@ Je Figur eine Vorlage in `npcs` mit `name`, `beschreibung`, `verhalten` und `wis
 ### Rahmen
 
 `hintergrund` darf erzählt werden, `meisterwissen` ist die Wahrheit hinter dem Abenteuer.
+`handzettel` (optional) sammelt, was die Spieler selbst ansehen sollen, etwa Briefe oder Zeichnungen: `id`, `titel`,
+`beschreibung` (für die Spieler, muss ohne Bild genügen) und `wann` (nur für den Spielleiter). Ein Bild dazu liegt als
+`zettel-<id>.png` im Bilderordner.
+
 `abschluss` nennt Bedingung, Abenteuerpunkte und Belohnung. `luecken` sammelt alles Unklare.
 
 ### Prüfen

@@ -33,6 +33,13 @@ export function pruefeAbenteuer(a: Abenteuer): string[] {
       }
     }
   }
+  const zettel = new Set<string>();
+  for (const z of a.handzettel ?? []) {
+    if (!/^[\w-]+$/.test(z.id)) fehler.push(`Handzettel: ungültige ID "${z.id}"`);
+    if (zettel.has(z.id)) fehler.push(`Handzettel doppelt: ${z.id}`);
+    zettel.add(z.id);
+    if (!z.beschreibung?.trim()) fehler.push(`Handzettel ${z.id}: Beschreibung fehlt, er muss auch ohne Bild verständlich sein`);
+  }
   if (!szenen.has(a.startSzeneId)) fehler.push(`Startszene fehlt: ${a.startSzeneId}`);
   for (const s of a.szenen) {
     for (const g of s.ausgaenge) {

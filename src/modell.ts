@@ -127,6 +127,16 @@ export interface Szene {
   plan?: { x: number; y: number; breite: number; hoehe: number }[];
 }
 
+/** Etwas, das die Spieler selbst ansehen sollen: Brief, Zeichnung, Inschrift. */
+export interface Handzettel {
+  id: string;
+  titel: string;
+  /** Was darauf zu sehen oder zu lesen ist, für die Spieler. Muss ohne Bild genügen. */
+  beschreibung: string;
+  /** Wann er gezeigt wird. Nur für den Spielleiter. */
+  wann: string;
+}
+
 export interface Abenteuer {
   id: string;
   titel: string;
@@ -141,6 +151,7 @@ export interface Abenteuer {
   abschluss: { bedingung: string; abenteuerpunkteJeHeld: number; belohnung: string };
   /** Herkunft und Raster der `plan`-Angaben in den Szenen. */
   plan?: { quelle: string; raster: string; genauigkeit: string };
+  handzettel?: Handzettel[];
   /** Was in der Vorlage fehlt oder unklar ist. */
   luecken: string[];
 }
@@ -170,6 +181,7 @@ export type EreignisInhalt =
   | { art: "wurf"; figurId?: string; text: string }
   | { art: "wert_geaendert"; zielId: string; feld: string; alt: unknown; neu: unknown; grund?: string }
   | { art: "szenenwechsel"; vonSzeneId: string; nachSzeneId: string; titel: string }
+  | { art: "handzettel"; zettelId: string; titel: string; text: string }
   | { art: "system"; text: string };
 
 export type Ereignis = {
