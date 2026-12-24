@@ -110,6 +110,10 @@ ausgewertet (`src/regeln/`).
   jedem betretenen Raum stehen (getrennte Gruppe), der Spielstand kennt aber weiter nur eine gemeinsame Szene.
   Die Aufstellung ist nur Anschauung: Regeln für Bewegung und Reichweite sind nicht gegen das Regelbuch
   geprüft und nicht umgesetzt.
+- **Bilder sind Beiwerk** (Entscheidung 24.12.2026): Das Spiel ohne Bilder bleibt der wichtigste Betrieb. Keine Funktion darf ein
+  Bild voraussetzen, alles Spielwichtige steht in Text, Karte oder Bogen; stabile Bilderzeugung ist zu aufwendig, um darauf zu bauen.
+  Zurückgestellt, nicht verworfen: Bilder während des Spiels erzeugen. Noch offen: Szenenbild nur im Fließtext statt auch fest
+  in der Seitenleiste; erst die jetzige Fassung am Tisch ausprobieren.
 - Bilder (seit 24.12.2026): liegen lokal in `material/bilder/<abenteuer-id>/` (`DSA_BILDER`), je Szene `szene-<szeneId>.png`,
   je NPC-Vorlage `npc-<vorlageId>.png`; fehlt der Ordner, läuft alles ohne Bilder. Der Server liefert ein Bild erst aus,
   wenn die Szene betreten ist bzw. die Figur aufgetreten ist (`bildErlaubt` in `spiel.ts`). Tischansicht: Szenenbild fest
