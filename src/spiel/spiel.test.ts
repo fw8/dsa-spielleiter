@@ -542,3 +542,13 @@ describe("Handzettel", () => {
 it("nennt dem Spielleiter die Waffen aus den geladenen Regeldaten", () => {
   expect(systemprompt(ABENTEUER)).toContain(regelwerk().waffen.map((w) => w.name).join(", "));
 });
+
+it("lässt den Spielleiter eine Szene nachschlagen, ohne sie aufzudecken", () => {
+  const { spiel, speicher } = aufbau();
+  spiel.setzeBilder(["szene-keller", "npc-ratte"]);
+  const vorher = [spiel.tischSicht(), speicher.ereignisse().length];
+  const r = fuehreWerkzeugAus(spiel, "szene_nachschlagen", { id: "keller" });
+  expect(r).toMatchObject({ fehler: false, text: expect.stringContaining("Riesenratte") });
+  expect([spiel.tischSicht(), speicher.ereignisse().length]).toEqual(vorher);
+  expect(spiel.bildErlaubt("szene-keller")).toBe(false);
+});

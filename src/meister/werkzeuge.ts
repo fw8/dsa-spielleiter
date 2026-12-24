@@ -177,7 +177,7 @@ export const WERKZEUGE: Werkzeug[] = [
   {
     name: "szene_wechseln",
     beschreibung:
-      "Die Gruppe geht durch einen Ausgang der aktuellen Szene, oder jemand schaut hinein und du brauchst die Beschreibung. Liefert die Meistersicht der neuen Szene mit allen Geheimnissen und NPCs. Auf der Karte ziehen nur die Helden um, die du in helden nennst.",
+      "Die Gruppe geht durch einen Ausgang der aktuellen Szene, oder jemand schaut tatsächlich hinein. Deckt den Ort für alle Spieler auf, mit Karte und Bild. Nie bei verschlossener Tür, beim Lauschen oder Klopfen: Brauchst du dafür nur Angaben, nimm szene_nachschlagen. Liefert die Meistersicht der neuen Szene mit allen Geheimnissen und NPCs. Auf der Karte ziehen nur die Helden um, die du in helden nennst.",
     felder: {
       nach: text("ID der Zielszene laut Ausgang"),
       helden: text('Wer wirklich hindurchgeht. IDs mit Komma: "held_1, held_3". Meist ist das nur der Held, dessen Spieler gerade gehandelt hat; die anderen bleiben, wo sie sind, solange ihre Spieler nichts anderes sagen. "alle" nur, wenn ausdrücklich die ganze Gruppe geht. "keiner", wenn jemand nur hineinschaut, hineinleuchtet oder eine Tür öffnet, ohne einzutreten.'),
@@ -188,6 +188,14 @@ export const WERKZEUGE: Werkzeug[] = [
       const mit = !wer || /^alle$/i.test(wer) ? undefined : /^keiner?$/i.test(wer) ? [] : wer.split(",").map((x: string) => x.trim()).filter(Boolean);
       return s.szeneWechseln(e.nach, mit);
     },
+  },
+  {
+    name: "szene_nachschlagen",
+    beschreibung:
+      "Liefert dir die Meistersicht einer anderen Szene mit ihren NPCs, ohne dass sich etwas ändert: niemand geht hin, die Spieler sehen nichts. Zum Beispiel, wenn die Helden an einer Tür lauschen oder klopfen, oder wenn ein NPC von einem anderen Ort erzählt.",
+    felder: { id: text("ID der Szene") },
+    pflicht: ["id"],
+    aufruf: (s, e) => s.szeneNachschlagen(e.id),
   },
   {
     name: "ausgang_entdecken",

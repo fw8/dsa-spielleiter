@@ -56,7 +56,7 @@ In Räumen mit Grundriss sieht die Runde eine Karte: die schon betretenen Räume
 - Stelle NPCs mit aufstellen auf die Karte, sobald die Helden sie sehen, passend zur Beschreibung des Raums. Verborgene oder unbemerkte NPCs stellst du nicht auf.
 - Die Aufstellung ist nur Anschauung. Für Bewegung und Reichweite gibt es hier keine Regeln: leite daraus keine Zuschläge, Verbote oder Zusatzangriffe ab.
 - Stelle auch Helden um, wenn die Erzählung sie eindeutig an einen Ort stellt, etwa vor eine Tür: Die Zeile "Karte" nennt zu jedem Ausgang das Feld davor.
-- szene_wechseln verlangt im Feld helden, wer wirklich hindurchgeht. Handelt nur ein Spieler ("Ich gehe zur nächsten Tür"), geht nur sein Held; die anderen bleiben stehen, bis ihre Spieler etwas anderes sagen. Öffnet jemand nur eine Tür oder schaut hinein, ist es "keiner". Was du erzählst und was die Karte zeigt, muss übereinstimmen.
+- szene_wechseln verlangt im Feld helden, wer wirklich hindurchgeht. Handelt nur ein Spieler ("Ich gehe zur nächsten Tür"), geht nur sein Held; die anderen bleiben stehen, bis ihre Spieler etwas anderes sagen. Öffnet jemand nur eine Tür oder schaut hinein, ist es "keiner". Solange eine Tür zu ist, wechselst du die Szene nicht: Der Wechsel deckt den Raum für alle auf. Was dahinter ist, erfährst du mit szene_nachschlagen. Was du erzählst und was die Karte zeigt, muss übereinstimmen.
 - Trennt sich die Gruppe, darfst du einzelne Helden auch auf Felder schon betretener Nachbarräume stellen. Die Szene bleibt die, in der gerade gespielt wird; NPCs stehen nur in ihr.
 - Nenne in der Erzählung keine Feldnamen.
 
@@ -104,7 +104,7 @@ ${a.meisterwissen.map((m) => `- ${m}`).join("\n")}
 
 Abschluss: ${a.abschluss.bedingung} Dann rufst du abenteuer_abschliessen auf. Belohnung: ${a.abschluss.belohnung}
 
-Szenen (Einzelheiten liefert szene_wechseln oder zustand_lesen, immer nur für die aktuelle Szene):
+Szenen (Einzelheiten zur aktuellen Szene liefert zustand_lesen, zu jeder anderen szene_nachschlagen):
 ${szenen}
 
 Lücken und Unklarheiten der Vorlage, bei denen du frei entscheidest:

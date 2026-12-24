@@ -891,6 +891,17 @@ export class Spiel {
     };
   }
 
+  /** Meistersicht einer anderen Szene, ohne dass sich etwas ändert: niemand geht hin, nichts wird aufgedeckt. */
+  szeneNachschlagen(id: string): string {
+    const szene = this.szene(id);
+    return JSON.stringify({
+      szene,
+      betreten: this.stand.besucht.includes(id),
+      npcs: this.stand.npcs.filter((n) => n.szeneId === id),
+      npcVorlagen: [...new Set(szene.npcs.map((n) => n.vorlageId))].map((v) => this.vorlage(v)),
+    });
+  }
+
   /** Kurzfassung für den Kopf jeder Nachricht an den Spielleiter. */
   get kampfstil(): Kampfstil {
     const vorgabe = process.env.DSA_KAMPFSTIL as Kampfstil;
