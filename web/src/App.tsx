@@ -40,11 +40,14 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
   const [text, setText] = useState("");
   const bildschau = useBildschau();
   const figur = sicht.figur;
+  // Der alte Held beim Öffnen des Formulars: Es bleibt offen, bis der Server einen neuen geliefert hat.
+  const [ersetze, setErsetze] = useState<string>();
+  const wuerfeltNeu = sicht.phase === "vorbereitung" && ersetze !== undefined && ersetze === JSON.stringify(figur);
 
-  if (!figur) {
+  if (!figur || wuerfeltNeu) {
     return (
       <main className="spieler">
-        <Erschaffung spielerName={sicht.spieler.name} anlegen={(eingabe) => v.sende({ typ: "held_erschaffen", eingabe })} />
+        <Erschaffung spielerName={sicht.spieler.name} anlegen={(eingabe) => v.sende({ typ: "held_erschaffen", eingabe })} abbrechen={wuerfeltNeu ? () => setErsetze(undefined) : undefined} />
       </main>
     );
   }
@@ -110,7 +113,16 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
       ) : (
         <>
           {sicht.phase === "vorbereitung" && (
-            <p className="karte leise">Dein Held steht bereit. Das Abenteuer beginnt, sobald die Leitung es startet.</p>
+            <div className="karte">
+              <p className="leise">Dein Held steht bereit. Das Abenteuer beginnt, sobald die Leitung es startet.</p>
+              <button
+                onClick={() => {
+                  if (confirm(`${figur.name} durch einen neu gewürfelten Helden ersetzen?`)) setErsetze(JSON.stringify(figur));
+                }}
+              >
+                Held neu auswürfeln
+              </button>
+            </div>
           )}
           <Protokoll v={v} ich={sicht.spieler.id} bilder={sicht.bilder?.szenen} zettel={sicht.handzettel} beiBild={bildschau.zeige} />
           {bildschau.schau}

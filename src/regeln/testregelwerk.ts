@@ -14,6 +14,7 @@ export const TESTREGELWERK: Regelwerk = {
     { name: "Lehrlingsstock", trefferpunkte: "1W6+1" },
   ],
   ruestungen: [
+    { name: "Reisekleidung", ruestungsschutz: 1, preis: { betrag: 10, einheit: "silbertaler" }, mitgebracht: true },
     { name: "Wams", ruestungsschutz: 1, preis: { betrag: 15, einheit: "silbertaler" } },
     { name: "Prunkharnisch", ruestungsschutz: 3, preis: { betrag: 7, einheit: "dukaten" } },
     { name: "Turnierpanzer", ruestungsschutz: 7, preis: { betrag: 300, einheit: "dukaten" }, nurKrieger: true },

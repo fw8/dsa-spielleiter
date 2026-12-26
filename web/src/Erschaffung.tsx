@@ -4,14 +4,28 @@ import { erfuelltVoraussetzungen } from "../../src/regeln/helden.js";
 import { regelwerk, type Preis } from "../../src/regeln/regelwerk.js";
 import { parseWurf } from "../../src/regeln/wuerfel.js";
 import type { HeldEingabe } from "../../src/spiel/heldenerschaffung.js";
+import { gibTonFrei, wuerfelklang } from "./klang.js";
 import { EIGENSCHAFT_NAMEN, TYP_NAMEN } from "./namen.js";
 
 const preis = (p?: Preis) =>
   p ? `${p.betrag} ${{ heller: "Heller", silbertaler: "Silbertaler", dukaten: "Dukaten" }[p.einheit]}` : "gratis";
 const w6 = (v: string) => (/^[1-6]$/.test(v) ? Number(v) : undefined);
 
+/** Würfelt einen W6 für ein Feld; wie beim Eintippen bleibt der Wert bis zum Erschaffen änderbar. */
+const W6Knopf = ({ fuer, setze }: { fuer: string; setze: (augen: string) => void }) => (
+  <button type="button" className="wuerfelknopf" title={`${fuer} würfeln`} aria-label={`${fuer} würfeln`}
+    onClick={() => {
+      gibTonFrei();
+      wuerfelklang();
+      setze(String(1 + Math.floor(Math.random() * 6)));
+    }}
+  >
+    🎲
+  </button>
+);
+
 /** Der Spieler würfelt am Tisch und trägt die Augen ein; gerechnet wird wie auf dem Server. */
-export function Erschaffung({ spielerName, anlegen }: { spielerName: string; anlegen: (e: HeldEingabe) => void }) {
+export function Erschaffung({ spielerName, anlegen, abbrechen }: { spielerName: string; anlegen: (e: HeldEingabe) => void; abbrechen?: () => void }) {
   const [name, setName] = useState("");
   const [wuerfe, setWuerfe] = useState<Record<Eigenschaft, string>>({
     mut: "",
@@ -38,8 +52,10 @@ export function Erschaffung({ spielerName, anlegen }: { spielerName: string; anl
     (w) => w.preis && (daten.maxWaffenbonus === undefined || parseWurf(w.trefferpunkte).bonus <= daten.maxWaffenbonus),
   );
   const ruestungen = RUESTUNGEN.filter(
-    (r) => r.ruestungsschutz <= daten.maxRuestungsschutz && (!r.nurKrieger || typ === "krieger"),
+    (r) => !r.mitgebracht && r.ruestungsschutz <= daten.maxRuestungsschutz && (!r.nurKrieger || typ === "krieger"),
   );
+
+  const kleidung = RUESTUNGEN.find((r) => r.mitgebracht);
 
   const waehleTyp = (t: Heldentyp) => {
     setTyp(t);
@@ -65,7 +81,8 @@ export function Erschaffung({ spielerName, anlegen }: { spielerName: string; anl
       }}
     >
       <h2>Willkommen, {spielerName}</h2>
-      <p className="leise">Erschaffe deinen Helden. Würfle mit einem echten W6 und trage die Augen ein.</p>
+      <p className="leise">Erschaffe deinen Helden. Würfle mit einem echten W6 und trage die Augen ein, oder tippe auf den Würfel.</p>
+      {abbrechen && <p>Dein bisheriger Held bleibt, bis du unten den neuen erschaffst.</p>}
 
       <label>
         Name des Helden
@@ -84,6 +101,7 @@ export function Erschaffung({ spielerName, anlegen }: { spielerName: string; anl
               value={wuerfe[e]}
               onChange={(ev) => setWuerfe({ ...wuerfe, [e]: ev.target.value.replace(/[^1-6]/g, "").slice(-1) })}
             />
+            <W6Knopf fuer={EIGENSCHAFT_NAMEN[e]} setze={(augen) => setWuerfe((w) => ({ ...w, [e]: augen }))} />
             <b className="wert">{w6(wuerfe[e]) !== undefined ? werte[e] : "–"}</b>
           </label>
         ))}
@@ -119,6 +137,7 @@ export function Erschaffung({ spielerName, anlegen }: { spielerName: string; anl
             value={geld}
             onChange={(e) => setGeld(e.target.value.replace(/[^1-6]/g, "").slice(-1))}
           />
+          <W6Knopf fuer="Startkapital" setze={setGeld} />
           <b className="wert">{kapital ?? "–"}</b>
         </label>
         <label>
@@ -135,7 +154,7 @@ export function Erschaffung({ spielerName, anlegen }: { spielerName: string; anl
         <label>
           Rüstung
           <select value={ruestung} onChange={(e) => setRuestung(e.target.value)}>
-            <option value="">keine</option>
+            <option value="">{kleidung ? `${kleidung.name} · Schutz ${kleidung.ruestungsschutz} · mitgebracht` : "keine"}</option>
             {ruestungen.map((r) => (
               <option key={r.name} value={r.name}>
                 {r.name} · Schutz {r.ruestungsschutz} · {preis(r.preis)}
@@ -156,6 +175,11 @@ export function Erschaffung({ spielerName, anlegen }: { spielerName: string; anl
       <button className="haupt" disabled={!fertig}>
         Held erschaffen
       </button>
+      {abbrechen && (
+        <button type="button" onClick={abbrechen}>
+          Bisherigen Helden behalten
+        </button>
+      )}
     </form>
   );
 }

@@ -27,6 +27,8 @@ export interface RuestungsDaten {
   ruestungsschutz: number;
   preis: Preis;
   nurKrieger?: boolean;
+  /** Kleidung, die jeder Held von zu Hause mitbringt: kostenlos, und getragen, wenn er keine Rüstung kauft. */
+  mitgebracht?: boolean;
 }
 
 export interface SchildDaten {
@@ -150,6 +152,7 @@ export function pruefeRegelwerk(r: Regelwerk): string[] {
   }
   for (const w of r.waffen) wurf(w.trefferpunkte, `Waffe ${w.name}`);
   for (const x of r.ruestungen) zahl(x.ruestungsschutz, `Rüstung ${x.name}`);
+  if (r.ruestungen.filter((x) => x.mitgebracht).length > 1) fehler.push("Höchstens eine Rüstung darf mitgebracht sein.");
   zahl(r.schild.ruestungsschutzBonus, "Schild");
   for (const z of r.zauber) {
     if (!z.regel) continue;

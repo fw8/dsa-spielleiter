@@ -94,6 +94,15 @@ describe("Heldenerschaffung", () => {
     expect(alrik.lebensenergie).toEqual({ aktuell: 32, max: 32 });
   });
 
+  it("gibt ohne gekaufte Rüstung die mitgebrachte Kleidung, kostenlos", () => {
+    const spiel = new Spiel(ABENTEUER, new Speicher());
+    const s = spiel.spielerAnlegen("Cora");
+    for (const ruestung of [undefined, "Reisekleidung"]) {
+      const { figur } = spiel.heldErschaffen(s.id, { ...HELD, ruestung });
+      expect(figur).toMatchObject({ ruestungsschutz: 1, silbertaler: 35, inventar: [{ name: "Reisekleidung" }] });
+    }
+  });
+
   it("lehnt Heldentypen ohne die nötigen Eigenschaften ab", () => {
     const spiel = new Spiel(ABENTEUER, new Speicher());
     const s = spiel.spielerAnlegen("Cora");

@@ -132,7 +132,7 @@ Das Format heißt `Regelwerk` und steht in `src/regeln/regelwerk.ts`, das erfund
 | Feld | Inhalt |
 | --- | --- |
 | `waffen` | Name, Trefferpunkte als Würfelangabe (`1W6+2`), Preis |
-| `ruestungen` | Name, Rüstungsschutz, Preis, optional nur für Krieger |
+| `ruestungen` | Name, Rüstungsschutz, Preis, optional nur für Krieger; `mitgebracht: true` bei der Kleidung, die jeder Held kostenlos hat |
 | `schild` | Name, Bonus auf den Rüstungsschutz, Preis |
 | `heldentypen` | je Typ Voraussetzungen, Startwerte, Grenzen für Rüstung und Waffe, Startwaffe |
 | `zauber` | Formel, Wirkung, Kosten, Reichweite, Dauer als Text, dazu unter `regel` die Auswertung durch den Server |

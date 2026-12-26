@@ -61,8 +61,10 @@ export function erschaffeHeld(id: string, spielerId: string, e: HeldEingabe): { 
   }
 
   let ruestungsschutz = 0;
-  if (e.ruestung) {
-    const r = RUESTUNGEN.find((x) => x.name === e.ruestung);
+  // Ohne gekaufte Rüstung trägt der Held, was er von zu Hause mitbringt.
+  const getragen = e.ruestung || RUESTUNGEN.find((x) => x.mitgebracht)?.name;
+  if (getragen) {
+    const r = RUESTUNGEN.find((x) => x.name === getragen);
     if (!r) throw new Error(`Unbekannte Rüstung: ${e.ruestung}`);
     if (r.nurKrieger && e.heldentyp !== "krieger") throw new Error(`${r.name} dürfen nur Krieger tragen.`);
     if (r.ruestungsschutz > daten.maxRuestungsschutz) {
@@ -70,7 +72,7 @@ export function erschaffeHeld(id: string, spielerId: string, e: HeldEingabe): { 
     }
     ruestungsschutz = r.ruestungsschutz;
     inventar.push({ name: r.name, anzahl: 1, notiz: `Rüstungsschutz ${r.ruestungsschutz}` });
-    zahle(r.name, r.preis);
+    if (!r.mitgebracht) zahle(r.name, r.preis);
   }
   if (e.schild) {
     ruestungsschutz += SCHILD.ruestungsschutzBonus;
