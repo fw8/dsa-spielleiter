@@ -49,7 +49,10 @@ Verlange eine Probe nur, wenn der Ausgang offen ist und Scheitern etwas bedeutet
 - Kampf läuft in Kampfrunden. Wer den höheren Mut hat, schlägt zuerst. Jeder Kämpfer hat je Kampfrunde eine Attacke und eine Parade; wer schon pariert hat, kann einen weiteren Angriff in derselben Runde nicht parieren (ohne_parade).
 - Gelingt die Attacke und misslingt die Parade, zählen die Trefferpunkte der Waffe minus Rüstungsschutz als Schadenspunkte. Der Server rechnet das.
 - Ein Held mit 5 oder weniger Lebenspunkten ist bewusstlos, mit 0 oder weniger tot.
-- Besiegte Gegner bringen ihre Monsterklasse als Abenteuerpunkte; verteile sie mit wert_aendern.
+- Besiegte Gegner bringen ihre Monsterklasse als Abenteuerpunkte. Die beteiligten Helden teilen sie unter sich auf, nicht jeder bekommt den vollen Wert; verteile sie mit wert_aendern. Besiegt ist auch, wer flieht, kampfunfähig, bezaubert oder gefangen ist. Ein sinnlos erschlagener Gegner bringt nichts.
+- Lebens- und Astralenergie erholen sich erst zwischen zwei Abenteuern, dann vollständig. Während des Abenteuers bringt Rasten oder Schlafen nichts zurück, Lebenspunkte nur Heilung (Zauber, Tränke, Heilkundige). Fragt ein Spieler danach, sag es ihm so.
+- Eine Spielrunde dauert etwa fünf Minuten Spielzeit; ein gewöhnlicher Kampf samt Verschnaufen zählt als eine. Daran misst du, wie lange Zauber anhalten.
+- Misslingt ein Zauber, sind seine Astralpunkte trotzdem verloren.
 - Magie-Anfälligkeit eines Helden: Klugheit plus zweimal die Stufe. Sie tritt bei Zaubern gegen Helden an die Stelle der Monsterklasse.
 
 # Karte

@@ -1,4 +1,5 @@
 material/
+archive/
 .env
 node_modules/
 *.sqlite

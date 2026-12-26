@@ -136,7 +136,7 @@ ausgewertet (`src/regeln/`).
   selbst mit: beim Berichten daraus nichts Geheimes aus dem Abenteuer verraten.
 - Zauber (seit 26.12.2026): Werkzeug `zaubern` wertet nach `regel` des Zaubers in der lokalen `regelwerk.json` aus (Format `ZauberRegel`,
   Formeln rechnet `src/regeln/formel.ts`): Spielerwurf, Gegenwurf, Gelingen, Astralpunkte, Schaden, Heilung. Vorher dachte sich der
-  Spielleiter Würfelregeln aus. Eigene Festlegungen, weil das Regelbuch schweigt: Astralpunkte sind auch beim Misslingen weg, und der
+  Spielleiter Würfelregeln aus. Astralpunkte sind auch beim Misslingen weg ("Das Buch der Regeln" S. 51). Eigene Festlegung, weil das Regelbuch schweigt: Der
   teuerste Ausgang muss vorher bezahlbar sein. Laufende Wirkungen (Dauer, Rüstungsschutz) führt der Spielleiter selbst.
   Abgleich mit den geprüften Formeln: `node_modules/.bin/tsx material/regeln-lokal/vergleich.mts` (nur lokal).
 - `npc_versetzen` (seit 26.12.2026) schickt NPCs in andere Szenen oder "weg", auch aus noch nicht betretenen Szenen. Am neuen Ort sieht
@@ -144,6 +144,14 @@ ausgewertet (`src/regeln/`).
 - Text vor einem Werkzeugaufruf gilt unter 25 Wörtern als Zwischenruf und wird nicht erzählt (`istZwischenruf` in `src/meister/meister.ts`).
 - `kampfrunde` kennt `ohne_parade` für Wehrlose. Figuren ohne Kampfwerte (oder mit `einmalig`) gibt es nur einmal, sie gehen in die nächste
   Szene mit.
+- Hausregel `DSA_HAUSREGEL=harte-kaempfe` (seit 26.12.2026, ohne Angabe aus) in `src/regeln/hausregel.ts`: kürzere, gefährlichere Kämpfe für fünf
+  Helden, ausgesucht mit der Kampfsimulation. Rechnet beim Laden eine Kopie des Abenteuers um, steht mit dem Spielbeginn im Spielstand fest.
+  Gilt auch für `pnpm kampfsimulation` und `pnpm testrunde`.
+- Erholung (Regelbuch 1 S. 11 und 17, "Das Buch der Regeln" S. 48): Lebens- und Astralenergie kommen erst zwischen zwei Abenteuern zurück,
+  dann vollständig. Regeln späterer Ausgaben (1W6 je Nacht) sind nicht übernommen. Eine Spielrunde dauert 5 Minuten ("Das Buch der Regeln" S. 22).
+- Weitere Regelscans (seit 26.12.2026) in `material/regelwerk/`: "Das Buch der Regeln" (Basis-Spiel) und "Das Buch der Regeln II" (Ausbau-Spiel),
+  je als PDF und als `.txt` aus automatischer Texterkennung (nur zum Suchen, Werte am Scan prüfen). Was aus `archive/` übernommen wird, immer auch
+  nach `material/` kopieren; `archive/` selbst nie committen. Bisher nur zum Nachschlagen benutzt; Zauberkosten und -wirkungen weichen dort teils vom Regelbuch 1 ab.
 - Zauberliste (seit 26.12.2026): Magier und Elfen sehen ihre Zauber am Handy im Reiter "Held" (`zauberVon` in `src/regeln/regelwerk.ts`).
 - Simulation (seit 26.12.2026) in `src/simulation/`, zwei getrennte Werkzeuge:
   - `kampf.ts`/`kampfsimulation.ts`: Balance ohne Sprachmodell. Rechnet jede Begegnung vielfach mit neu gewürfelten Helden, gekämpft wird

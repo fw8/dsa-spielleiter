@@ -113,6 +113,7 @@ Umgebungsvariablen, auch aus einer Datei `.env` neben `package.json`:
 | `DSA_DB` | Spielstand | `spiel.sqlite` |
 | `DSA_PORT` | Port des Servers | `3000` |
 | `DSA_KAMPFSTIL` | Erzählstufe zu Beginn | `normal` |
+| `DSA_HAUSREGEL` | `harte-kaempfe`: Gegner haben 40 % weniger Lebensenergie und Parade −2, dafür Attacke +4 und 2 Trefferpunkte mehr; gedacht für fünf Helden. Gilt ab Spielbeginn und bleibt für den Spielstand fest | aus |
 | `DSA_SPRACHE_PYTHON` | Python mit `mlx-audio` für die Sprachausgabe; ohne Angabe bleibt sie aus | |
 | `DSA_STIMME` | Stimme, `de_male` oder `de_female` | `de_male` |
 | `DSA_SPRACHE` | `aus` schaltet die Sprachausgabe ab | |

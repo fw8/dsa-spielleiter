@@ -2,6 +2,7 @@ import { networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ladeAbenteuer } from "../abenteuer/laden.js";
+import { hausregelFuer, liesHausregel, mitHausregel } from "../regeln/hausregel.js";
 import { ladeRegelwerk } from "../regeln/laden.js";
 import { AttrappenLlm } from "../meister/attrappe.js";
 import { ClaudeCodeMeister } from "../meister/claudecode.js";
@@ -20,10 +21,12 @@ const port = Number(process.env.DSA_PORT ?? 3000);
 
 // Die Werte aus dem Regelbuch liegen wie das Abenteuer nur lokal vor.
 ladeRegelwerk(process.env.DSA_REGELWERK ?? join(wurzel, "material", "aufbereitet", "regelwerk.json"));
-const abenteuer = ladeAbenteuer(
+const original = ladeAbenteuer(
   process.env.DSA_ABENTEUER ?? join(wurzel, "material", "aufbereitet", "silvanas-befreiung.json"),
 );
 const speicher = new Speicher(process.env.DSA_DB ?? join(wurzel, "spiel.sqlite"));
+const hausregel = hausregelFuer(speicher, liesHausregel(process.env.DSA_HAUSREGEL));
+const abenteuer = mitHausregel(original, hausregel);
 const spiel = new Spiel(abenteuer, speicher);
 // Wie der Spielleiter das Sprachmodell erreicht: "api" (Claude-API), "claude-code"
 // (lokal installiertes Claude Code mit dessen Login) oder "attrappe" (gar nicht).
@@ -71,6 +74,7 @@ const { server, leitungToken } = erstelleServer({ spiel, runde, meister, speiche
 
 server.listen(port, "0.0.0.0", () => {
   console.log(`Abenteuer: ${abenteuer.titel}`);
+  if (hausregel || process.env.DSA_HAUSREGEL) console.log(`Hausregel in diesem Spielstand: ${hausregel ?? "aus (steht seit Spielbeginn fest)"}`);
   console.log(`Spielleiter: ${{ api: "Claude-API", "claude-code": "lokales Claude Code", attrappe: "Attrappe, kein Sprachmodell" }[weg]}`);
   console.log(`Leitung (Spieler anlegen, starten): ${basis}/?t=${leitungToken}`);
   console.log(`Tischansicht:                       ${basis}/`);

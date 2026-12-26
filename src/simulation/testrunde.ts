@@ -14,6 +14,7 @@ import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { ladeAbenteuer } from "../abenteuer/laden.js";
 import { ClaudeCodeMeister } from "../meister/claudecode.js";
 import type { Eigenschaft, Ereignis, Heldentyp } from "../modell.js";
+import { hausregelFuer, liesHausregel, mitHausregel } from "../regeln/hausregel.js";
 import { ladeRegelwerk } from "../regeln/laden.js";
 import { zauberVon } from "../regeln/regelwerk.js";
 import { zustand } from "../regeln/helden.js";
@@ -47,10 +48,12 @@ const RUNDE: { spieler: string; held: string; typ: Heldentyp; wuerfe: Wuerfe; ar
 ];
 
 ladeRegelwerk(process.env.DSA_REGELWERK ?? "material/aufbereitet/regelwerk.json");
-const abenteuer = ladeAbenteuer(process.env.DSA_ABENTEUER ?? "material/aufbereitet/silvanas-befreiung.json");
+const original = ladeAbenteuer(process.env.DSA_ABENTEUER ?? "material/aufbereitet/silvanas-befreiung.json");
 const ordner = o.weiter ?? join("material", "testrunden", new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-"));
 mkdirSync(ordner, { recursive: true });
 const speicher = new Speicher(join(ordner, "spiel.sqlite"));
+const hausregel = hausregelFuer(speicher, liesHausregel(process.env.DSA_HAUSREGEL));
+const abenteuer = mitHausregel(original, hausregel);
 const spiel = new Spiel(abenteuer, speicher);
 
 interface Verbrauch {
@@ -273,7 +276,9 @@ const worte = (t: string) => t.split(/\s+/).length;
 const mittel = (z: number[]) => (z.length ? z.reduce((s, x) => s + x, 0) / z.length : 0);
 const verbesserungen = speicher.verbesserungen();
 const dollar = Object.values(ablage.verbrauch).reduce((s, v) => s + v.dollar, 0);
-const zahlen = `Züge: ${ablage.gespielt}${spiel.phase === "beendet" ? ", Abenteuer abgeschlossen" : ""}${abbruch ? `\n\nAbgebrochen: ${abbruch}` : ""}
+const zahlen = `Hausregel: ${hausregel ?? "aus"}
+
+Züge: ${ablage.gespielt}${spiel.phase === "beendet" ? ", Abenteuer abgeschlossen" : ""}${abbruch ? `\n\nAbgebrochen: ${abbruch}` : ""}
 
 Dauer je Zug im Mittel: Spielleiter ${mittel(ablage.zugdauer.map((z) => z.spielleiter)).toFixed(0)} s (längster ${Math.max(0, ...ablage.zugdauer.map((z) => z.spielleiter)).toFixed(0)} s), alle Spieler zusammen ${mittel(ablage.zugdauer.map((z) => z.spieler)).toFixed(0)} s
 Erzählung: ${erzaehlungen.length} Texte, im Mittel ${mittel(erzaehlungen.map(worte)).toFixed(0)} Wörter, längster ${Math.max(0, ...erzaehlungen.map(worte))}

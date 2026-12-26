@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { ladeAbenteuer } from "../abenteuer/laden.js";
+import { gesenkteLe, liesHausregel, mitHausregel } from "../regeln/hausregel.js";
 import { ladeRegelwerk } from "../regeln/laden.js";
 import { begegnungen, mitVariante, simuliere, TAKTIKEN, type Begegnung, type SimulationsPlan } from "./kampf.js";
 
@@ -23,9 +24,11 @@ const groessen = o.helden.split(",").map(Number);
 if (![anzahl, ...groessen].every((n) => Number.isInteger(n) && n > 0)) throw new Error("--anzahl und --helden brauchen ganze Zahlen über 0.");
 
 ladeRegelwerk(process.env.DSA_REGELWERK ?? "material/aufbereitet/regelwerk.json");
-const abenteuer = ladeAbenteuer(process.env.DSA_ABENTEUER ?? "material/aufbereitet/silvanas-befreiung.json");
+const hausregel = liesHausregel(process.env.DSA_HAUSREGEL);
+const abenteuer = mitHausregel(ladeAbenteuer(process.env.DSA_ABENTEUER ?? "material/aufbereitet/silvanas-befreiung.json"), hausregel);
 const planPfad = process.env.DSA_SIMULATION ?? "material/aufbereitet/simulation.json";
 const plan: SimulationsPlan = existsSync(planPfad) ? JSON.parse(readFileSync(planPfad, "utf8")) : {};
+if (hausregel) for (const [id, le] of Object.entries(plan.aufgabe ?? {})) plan.aufgabe![id] = gesenkteLe(le);
 
 const kopf = "| Begegnung | Helden | Taktik | Siege | Ausfall | Tote | Ausfälle im Mittel | Runden | Rest-LE |\n|---|---|---|---|---|---|---|---|---|";
 const prozent = (x: number) => `${Math.round(x * 100)} %`;
@@ -39,7 +42,7 @@ const folgen: { name: string; folge: Begegnung[] }[] = einzeln.map((b) => ({
 }));
 if (plan.kette) folgen.push({ name: "Alle nacheinander ohne Heilung", folge: plan.kette.map((szeneId) => ({ szeneId, mitBedingten: false })) });
 
-for (const variante of [{ name: "Original" }, ...(plan.varianten ?? [])]) {
+for (const variante of [{ name: hausregel ? `Hausregel ${hausregel}` : "Original" }, ...(plan.varianten ?? [])]) {
   const a = mitVariante(abenteuer, variante);
   offen.push(`\n## ${variante.name}\n`, kopf);
   voll.push(`\n## ${variante.name}\n`, kopf);
