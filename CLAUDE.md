@@ -153,6 +153,10 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
 - Text vor einem Werkzeugaufruf gilt unter 25 Wörtern als Zwischenruf und wird nicht erzählt (`istZwischenruf` in `src/meister/meister.ts`).
 - `kampfrunde` kennt `ohne_parade` für Wehrlose. Figuren ohne Kampfwerte (oder mit `einmalig`) gibt es nur einmal, sie gehen in die nächste
   Szene mit.
+- Schluss in zwei Schritten (seit 26.12.2026): Der erste Aufruf von `abenteuer_abschliessen` merkt nur vor (`Stand.schluss`), erst nach einer weiteren
+  Ansage eines Spielers wird abgeschlossen. So bleibt Zeit für Beute und Abschied.
+- Kampfrunde: Liegt das angesagte Ziel schon am Boden, geht der Schlag auf einen anderen Gegner derselben Runde über (eigene Festlegung). Die
+  Würfelkarte nennt Ziel und Vorteile (`hinweise`).
 - Hausregel `DSA_HAUSREGEL=harte-kaempfe` (seit 26.12.2026, ohne Angabe aus) in `src/regeln/hausregel.ts`: kürzere, gefährlichere Kämpfe für fünf
   Helden, ausgesucht mit der Kampfsimulation. Rechnet beim Laden eine Kopie des Abenteuers um, steht mit dem Spielbeginn im Spielstand fest.
   Gilt auch für `pnpm kampfsimulation` und `pnpm testrunde`.

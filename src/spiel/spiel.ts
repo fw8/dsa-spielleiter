@@ -58,7 +58,7 @@ export type Anforderung = {
   | { art: "attacke"; npcId: string; waffe: Waffe; ohneParade: boolean; attackeWurf?: number; paradeWurf?: number }
   | { art: "parade"; npcId: string }
   /** Alle Würfe eines Helden für eine gebündelte Kampfrunde, auf einmal einzutragen. */
-  | { art: "kampf"; attacke?: { npcId: string; waffe: Waffe }; parade: boolean }
+  | { art: "kampf"; attacke?: { npcId: string; waffe: Waffe }; parade: boolean; hinweise?: string[] }
 );
 
 /** Die Würfel eines Helden für eine Kampfrunde: nur die Augen, ohne Zuschlag der Waffe. */
@@ -133,6 +133,8 @@ interface Stand {
   positionen?: Record<string, Feld>;
   /** IDs der Handzettel, die die Runde schon bekommen hat. */
   handzettel?: string[];
+  /** Der Spielleiter will abschließen; "bereit", sobald die Spieler danach noch einmal zu Wort kamen. */
+  schluss?: "vorgemerkt" | "bereit";
 }
 
 export interface OffeneAnforderung {
@@ -142,7 +144,7 @@ export interface OffeneAnforderung {
   wuerfel: string;
   text: string;
   /** Gesetzt bei einer Kampfrunde: welche Würfel auf einmal einzutragen sind. */
-  kampf?: { attacke: boolean; parade: boolean; trefferpunkte?: string; waffe?: string };
+  kampf?: { attacke: boolean; parade: boolean; trefferpunkte?: string; waffe?: string; ziel?: string; hinweise?: string[] };
 }
 
 export interface GruppenEintrag {
@@ -317,6 +319,7 @@ export class Spiel {
     if (!figur) throw new Error("Erst einen Helden erschaffen.");
     this.ereignis("alle", { art: "aktion", spielerId, name: figur.name, text });
     this.stand.posteingang.push(`[${figur.name} (${figur.id}), gespielt von ${spieler.name}]: ${text}`);
+    if (this.stand.schluss) this.stand.schluss = "bereit";
     this.speichere();
   }
 
@@ -689,6 +692,12 @@ export class Spiel {
         art: "kampf",
         attacke: angriff && { npcId: angriff.npcId, waffe: angriff.waffe },
         parade: bedroht,
+        hinweise: [
+          ...(angriff && ohneParade.includes(angriff.npcId)
+            ? [`${this.npc(angriff.npcId).name} kann in dieser Runde nicht parieren: Gelingt deine Attacke, sitzt der Treffer.`]
+            : []),
+          ...(ohneParade.includes(figur.id) ? ["Du kannst in dieser Runde nicht parieren."] : []),
+        ],
         wuerfel: "1W20",
         text: `Kampfrunde: ${teile.join(", ")}`,
       });
@@ -736,6 +745,8 @@ export class Spiel {
    * Wertet die Kampfrunde aus. Reihenfolge: höherer Mut schlägt zuerst (Regelbuch);
    * bei gleichem Mut die Helden zuerst (eigene Festlegung, das Regelbuch ist hier nicht geprüft).
    * Wer vorher fällt, schlägt nicht mehr. Jeder Kämpfer pariert höchstens einmal.
+   * Liegt das Ziel eines Helden schon am Boden, trifft sein Schlag einen anderen Gegner dieser Runde, zuerst den,
+   * der ihn selbst angreift (eigene Festlegung, das Regelbuch sagt dazu nichts).
    */
   private werteKampfrundeAus(): string {
     const runde = this.stand.kampf;
@@ -749,6 +760,8 @@ export class Spiel {
     const hatPariert = new Set<string>(runde.ohneParade);
     const kampffaehig = (f: Figur) => zustand(f.lebensenergie.aktuell) === "handlungsfaehig";
     const steht = (n: NpcInstanz) => (n.lebensenergie?.aktuell ?? 1) > 0;
+    const naechstesZiel = (figurId: string) =>
+      [...runde.gegner.filter((g) => g.figurId === figurId), ...runde.gegner, ...runde.helden].map((x) => this.npc(x.npcId)).find(steht);
 
     const zuege = [
       ...runde.helden.map((h) => ({ mut: this.figur(h.figurId).eigenschaften.mut, held: true, h, g: undefined })),
@@ -758,10 +771,11 @@ export class Spiel {
     for (const zug of zuege) {
       if (zug.h) {
         const figur = this.figur(zug.h.figurId);
-        const npc = this.npc(zug.h.npcId);
+        const angesagt = this.npc(zug.h.npcId);
+        const npc = steht(angesagt) ? angesagt : (naechstesZiel(figur.id) ?? angesagt);
         const werte = this.werte(npc);
         const wurf = runde.wuerfe[figur.id] ?? {};
-        const kopf = `${figur.name} -> ${npc.name}`;
+        const kopf = `${figur.name} -> ${npc.name}${npc === angesagt ? "" : ` (${angesagt.name} lag schon am Boden)`}`;
         if (!kampffaehig(figur)) melde(`${kopf}: kommt nicht mehr zum Schlag.`, undefined, figur.id);
         else if (!steht(npc)) melde(`${kopf}: ${npc.name} liegt schon am Boden.`, undefined, figur.id);
         else if (!werteProbe(figur.attacke, wurf.attacke ?? 20).gelungen) melde(`${kopf}: verfehlt (Wurf ${wurf.attacke}).`, undefined, figur.id);
@@ -928,6 +942,7 @@ export class Spiel {
   /** Nachricht der Runde an den Spielleiter, etwa nach einer Korrektur von Hand. */
   meisterHinweis(text: string): void {
     this.stand.posteingang.push(`[Leitung] ${text}`);
+    if (this.stand.schluss) this.stand.schluss = "bereit";
     this.speichere();
   }
 
@@ -1020,6 +1035,12 @@ export class Spiel {
   abschliessen(): string {
     if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
     const { abenteuerpunkteJeHeld, belohnung } = this.abenteuer.abschluss;
+    if (this.stand.schluss !== "bereit") {
+      this.stand.schluss = "vorgemerkt";
+      this.speichere();
+      const besitz = this.stand.figuren.map((f) => `${f.name}: ${f.silbertaler} Silbertaler${f.inventar.map((g) => `, ${g.anzahl} ${g.name}`).join("")}`);
+      return `Noch nicht abgeschlossen, nur vorgemerkt: Die Spieler sollen das Ende mitgestalten. Vergib jetzt die Belohnung (${belohnung}) und erzähle die Schlussszene, ohne sie zu beenden. Frage dann, wie die gemeinsame Beute geteilt wird, falls das noch offen ist, und was die Helden noch tun oder sagen wollen. Buche die Teilung, wenn sie geantwortet haben, und rufe dann abenteuer_abschliessen noch einmal auf.\nBesitz: ${besitz.join("; ")}`;
+    }
     const zeilen = this.stand.figuren.map((f) =>
       this.wertAendern(f.id, "abenteuerpunkte", abenteuerpunkteJeHeld, "Abenteuer bestanden"),
     );
@@ -1029,7 +1050,7 @@ export class Spiel {
       text: `Abenteuer bestanden: ${abenteuerpunkteJeHeld} Abenteuerpunkte für jeden Helden.`,
     });
     this.speichere();
-    return `${zeilen.join("; ")}. Belohnung laut Abenteuer: ${belohnung}`;
+    return `${zeilen.join("; ")}. Das Abenteuer ist abgeschlossen; erzähle einen kurzen Ausklang.`;
   }
 
   /** Alles, was der Spielleiter über die aktuelle Lage wissen darf: auch die Geheimnisse. */
@@ -1314,7 +1335,7 @@ export class Spiel {
         text: a.text,
         kampf:
           a.art === "kampf"
-            ? { attacke: !!a.attacke, parade: a.parade, trefferpunkte: a.attacke?.waffe.trefferpunkte, waffe: a.attacke?.waffe.name }
+            ? { attacke: !!a.attacke, parade: a.parade, trefferpunkte: a.attacke?.waffe.trefferpunkte, waffe: a.attacke?.waffe.name, ziel: a.attacke && this.npc(a.attacke.npcId).name, hinweise: a.hinweise }
             : undefined,
       })),
     };

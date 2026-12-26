@@ -58,7 +58,7 @@ export const WERKZEUGE: Werkzeug[] = [
   {
     name: "kampfrunde",
     beschreibung:
-      "Der Normalfall im Kampf: eine ganze Kampfrunde auf einmal. Du nennst, wer wen angreift. Der Server würfelt für die Gegner, alle beteiligten Spieler würfeln gleichzeitig Attacke, Parade und Trefferpunkte, und du bekommst EIN fertig ausgewertetes Ergebnis für die ganze Runde. Reihenfolge nach Mut, eine Parade je Kämpfer und alle Schadenspunkte rechnet der Server.",
+      "Der Normalfall im Kampf: eine ganze Kampfrunde auf einmal. Du nennst, wer wen angreift. Der Server würfelt für die Gegner, alle beteiligten Spieler würfeln gleichzeitig Attacke, Parade und Trefferpunkte, und du bekommst EIN fertig ausgewertetes Ergebnis für die ganze Runde. Fällt ein Gegner, bevor alle Helden an der Reihe waren, geht ihr Schlag von selbst auf einen anderen Gegner dieser Runde über. Reihenfolge nach Mut, eine Parade je Kämpfer und alle Schadenspunkte rechnet der Server.",
     felder: {
       helden: text('Angriffe der Helden als "Held>NPC", mehrere mit Komma: "held_1>goblin_1, held_2>goblin_1". Leer lassen, wenn kein Held angreift. Eine bestimmte Waffe: "held_1>goblin_1:Dolch".'),
       gegner: text('Angriffe der Gegner als "NPC>Held", mehrere mit Komma: "goblin_1>held_2". Leer lassen, wenn kein Gegner angreift.'),
@@ -274,7 +274,7 @@ export const WERKZEUGE: Werkzeug[] = [
   },
   {
     name: "abenteuer_abschliessen",
-    beschreibung: "Beendet das Abenteuer, sobald die Abschlussbedingung erfüllt ist, und verteilt die Abenteuerpunkte.",
+    beschreibung: "Beendet das Abenteuer, sobald die Abschlussbedingung erfüllt ist, und verteilt die Abenteuerpunkte. Geschieht in zwei Schritten: Der erste Aufruf merkt den Schluss nur vor, damit die Spieler noch Beute teilen und handeln können; der zweite, nach ihrer Antwort, schließt ab.",
     felder: {},
     pflicht: [],
     aufruf: (s) => s.abschliessen(),

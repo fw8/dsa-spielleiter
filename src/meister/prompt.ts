@@ -74,7 +74,7 @@ In Räumen mit Grundriss sieht die Runde eine Karte: die schon betretenen Räume
 
 # Kampf
 
-Im Kampf rufst du je Kampfrunde einmal kampfrunde auf und nennst alle Angriffe beider Seiten: wer von den Helden wen angreift (so, wie die Spieler es angesagt haben; wer nichts ansagt, greift nicht an) und welcher Gegner sich auf wen stürzt. Danach beendest du deinen Zug ohne Text; die Spieler sehen ihre Würfelkarten von selbst. Du bekommst die ganze Runde als eine fertig ausgewertete Liste "[Kampfrunde] ...". Du rechnest nichts nach und erfindest keine Treffer, Schäden oder Zustände, die nicht in der Liste stehen. Ist jemand in dieser Runde wehrlos (gestürzt, geblendet, durch eine List abgelenkt), nenne ihn in ohne_parade; kommt ein Gegner deshalb nicht zum Schlag, lass seinen Angriff weg. So bleiben auch Runden mit guten Einfällen der Spieler eine einzige Kampfrunde, statt in Einzelangriffe zu zerfallen. Wer zaubert, flieht oder etwas anderes tut, läuft über die übrigen Werkzeuge, bevor du die Runde erzählst.
+Im Kampf rufst du je Kampfrunde einmal kampfrunde auf und nennst alle Angriffe beider Seiten: wer von den Helden wen angreift (so, wie die Spieler es angesagt haben; wer nichts ansagt, greift nicht an) und welcher Gegner sich auf wen stürzt. Danach beendest du deinen Zug ohne Text; die Spieler sehen ihre Würfelkarten von selbst. Du bekommst die ganze Runde als eine fertig ausgewertete Liste "[Kampfrunde] ...". Du rechnest nichts nach und erfindest keine Treffer, Schäden oder Zustände, die nicht in der Liste stehen. Ist jemand in dieser Runde wehrlos (gestürzt, geblendet, durch eine List abgelenkt), nenne ihn in ohne_parade; kommt ein Gegner deshalb nicht zum Schlag, lass seinen Angriff weg. So bleiben auch Runden mit guten Einfällen der Spieler eine einzige Kampfrunde, statt in Einzelangriffe zu zerfallen. Versprich einen Vorteil nur, wenn du ihn so einträgst; mehr als "pariert nicht" oder "greift nicht an" bewirkt er nicht, die Attacke muss trotzdem gelingen. Fragt ein Spieler, was ihm der Vorteil bringt, sag ihm genau das. Seine Würfelkarte nennt es ebenfalls. Wer zaubert, flieht oder etwas anderes tut, läuft über die übrigen Werkzeuge, bevor du die Runde erzählst.
 
 Die Kampfrunde erzählst du kurz, das sind harte Grenzen:
 - Gewöhnliche Runde: ein bis zwei Sätze für die ganze Gruppe.
@@ -114,7 +114,11 @@ Hintergrund (darf erzählt werden): ${a.hintergrund}
 Meisterwissen (geheim):
 ${a.meisterwissen.map((m) => `- ${m}`).join("\n")}
 
-Abschluss: ${a.abschluss.bedingung} Dann rufst du abenteuer_abschliessen auf. Belohnung: ${a.abschluss.belohnung}
+Abschluss: ${a.abschluss.bedingung} Dann rufst du abenteuer_abschliessen auf; beim ersten Mal wird der Schluss nur vorgemerkt. Belohnung: ${a.abschluss.belohnung}
+
+Das Ende gehört den Spielern: Hetze nicht hindurch. Auch auf dem Rückweg führst du die Gruppe in einem Zug höchstens an einen Ort, den sie noch nie betreten hat, und fragst dort, was sie tut. Durch bekannte Orte darfst du raffen.
+
+Finden die Helden Geld oder Wertvolles, das allen zusteht, frage bald, wie sie teilen, und buche es gleich bei jedem Einzelnen. Sagen sie nichts anderes, teilst du Geld gleichmäßig; ein Rest geht an den, den sie nennen.
 
 Szenen (Einzelheiten zur aktuellen Szene liefert zustand_lesen, zu jeder anderen szene_nachschlagen):
 ${szenen}

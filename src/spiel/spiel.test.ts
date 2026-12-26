@@ -187,7 +187,7 @@ describe("Kampfrunde", () => {
     const antwort = fuehreWerkzeugAus(spiel, "kampfrunde", { helden: `${alrik.id}>ratte_1, ${bela.id}>ratte_1`, gegner: `ratte_1>${bela.id}` });
     expect(antwort).toMatchObject({ fehler: false, text: expect.stringContaining("Alrik, Bela") });
     // Nur wer angegriffen wird und getroffen würde, muss parieren.
-    expect(spiel.spielerSicht(anna.id).anforderungen[0]!.kampf).toEqual({ attacke: true, parade: false, trefferpunkte: "1W6+2", waffe: "Übungsklinge" });
+    expect(spiel.spielerSicht(anna.id).anforderungen[0]!.kampf).toEqual({ attacke: true, parade: false, trefferpunkte: "1W6+2", waffe: "Übungsklinge", ziel: "Riesenratte 1", hinweise: [] });
     expect(spiel.spielerSicht(ben.id).anforderungen[0]!.kampf).toMatchObject({ attacke: true, parade: true });
     const [a1, a2] = spiel.offeneAnforderungen;
     expect(() => spiel.wurfEintragen(anna.id, a1!.id, 5)).toThrow(/zusammen/);
@@ -220,8 +220,33 @@ describe("Kampfrunde", () => {
     expect(() => spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }], [], ["ratte_9"])).toThrow(/ratte_9/);
     spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }], [{ npcId: "ratte_1", figurId: bela.id }], ["ratte_1", bela.id]);
     expect(spiel.spielerSicht(ben.id).anforderungen).toEqual([]);
+    expect(spiel.spielerSicht(anna.id).anforderungen[0]!.kampf!.hinweise).toEqual([expect.stringMatching(/Riesenratte 1 kann .* nicht parieren/)]);
     spiel.kampfwurfEintragen(anna.id, spiel.offeneAnforderungen[0]!.id, { attacke: 5, trefferpunkte: 3 });
     expect(spiel.holePost()[0]).toMatch(/Treffer mit Übungsklinge[\s\S]*trifft Bela: 6 Trefferpunkte/);
+  });
+
+  it("lenkt den Schlag auf einen anderen Gegner der Runde, wenn das Ziel schon liegt", () => {
+    // Attacke von Ratte 2 verfehlt; Parade von Ratte 1 misslingt, dann die von Ratte 2.
+    const { spiel, anna, ben, alrik, bela } = aufbau([20, 20, 20]);
+    spiel.szeneWechseln("keller");
+    spiel.wertAendern("ratte_1", "lebensenergie", -9, "Test");
+    spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }, { figurId: bela.id, npcId: "ratte_1" }], [{ npcId: "ratte_2", figurId: alrik.id }]);
+    const [a1, a2] = spiel.offeneAnforderungen;
+    spiel.kampfwurfEintragen(anna.id, a1!.id, { attacke: 5, trefferpunkte: 3 });
+    spiel.kampfwurfEintragen(ben.id, a2!.id, { attacke: 5, trefferpunkte: 3 });
+    expect(spiel.holePost().at(-1)).toMatch(/Bela -> Riesenratte 2 \(Riesenratte 1 lag schon am Boden\): Treffer/);
+    expect(spiel.meisterSicht().npcs.map((n) => n.lebensenergie!.aktuell)).toEqual([-3, 6]);
+  });
+
+  it("lässt den Schlag verfallen, wenn kein Gegner der Runde mehr steht", () => {
+    const { spiel, anna, ben, alrik, bela } = aufbau([20]);
+    spiel.szeneWechseln("keller");
+    spiel.wertAendern("ratte_1", "lebensenergie", -9, "Test");
+    spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }, { figurId: bela.id, npcId: "ratte_1" }], []);
+    const [a1, a2] = spiel.offeneAnforderungen;
+    spiel.kampfwurfEintragen(anna.id, a1!.id, { attacke: 5, trefferpunkte: 3 });
+    spiel.kampfwurfEintragen(ben.id, a2!.id, { attacke: 5, trefferpunkte: 3 });
+    expect(spiel.holePost().at(-1)).toContain("Bela -> Riesenratte 1: Riesenratte 1 liegt schon am Boden.");
   });
 
   it("wird als Ganzes gestrichen, wenn die Leitung einen Wurf streicht", () => {
@@ -334,6 +359,11 @@ describe("Zustand", () => {
 
   it("verteilt beim Abschluss Abenteuerpunkte und hebt die Stufe", () => {
     const { spiel, anna } = aufbau();
+    // Erst vorgemerkt: Die Spieler kommen vor dem Ende noch einmal zu Wort.
+    expect(spiel.abschliessen()).toMatch(/Noch nicht abgeschlossen[\s\S]*Alrik: 20 Silbertaler/);
+    expect(spiel.abschliessen()).toMatch(/Noch nicht abgeschlossen/);
+    expect(spiel.phase).toBe("spiel");
+    spiel.aktion(anna.id, "Wir teilen gerecht.");
     spiel.abschliessen();
     expect(spiel.figurVon(anna.id)).toMatchObject({ abenteuerpunkte: 100, stufe: 2 });
     expect(spiel.phase).toBe("beendet");

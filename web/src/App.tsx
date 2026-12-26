@@ -198,8 +198,9 @@ function Kampfkarte({ a, eintragen, wuerfeln }: { a: OffeneAnforderung; wuerfeln
       }}
     >
       <p>
-        <b>Kampfrunde.</b> Würfle alles auf einmal{k.waffe ? ` (${k.waffe})` : ""}.
+        <b>Kampfrunde.</b> {k.ziel ? `Ziel: ${k.ziel}. ` : ""}Würfle alles auf einmal{k.waffe ? ` (${k.waffe})` : ""}.
       </p>
+      {k.hinweise?.map((h) => <p key={h}>{h}</p>)}
       <div className="zeile kampfwuerfe">
         {felder.map((f, i) => (
           <label key={f.name}>
