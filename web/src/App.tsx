@@ -715,12 +715,19 @@ function useVorlesen(v: Verbindung) {
   const schlange = useRef<string[]>([]);
   // Eigener Merker: `audio.paused` sagt nach dem Ende eines Stücks nicht in jedem Browser dasselbe.
   const laeuft = useRef(false);
+  // Die jüngste eingereihte Erzählung. Der Server hält die Würfelkarten zurück, bis sie als vorgelesen gemeldet ist.
+  const juengste = useRef(0);
+  const sende = v.sende;
+  const meldeFertig = () => {
+    if (juengste.current) sende({ typ: "vorgelesen", ereignisId: juengste.current });
+  };
 
   const weiter = () => {
     const a = spieler.current;
     const naechstes = schlange.current.shift();
     if (!a || !naechstes) {
       laeuft.current = false;
+      meldeFertig();
       return setSpricht(false);
     }
     laeuft.current = true;
@@ -737,6 +744,7 @@ function useVorlesen(v: Verbindung) {
     });
   };
   const reihe = (ereignisId: number, teile: number) => {
+    juengste.current = Math.max(juengste.current, ereignisId);
     for (let n = 0; n < teile; n++) schlange.current.push(`/sprache/${ereignisId}/${n}?${Date.now()}`);
     if (!laeuft.current) weiter();
   };
@@ -748,11 +756,17 @@ function useVorlesen(v: Verbindung) {
     };
   });
 
+  // Auch nach jedem neuen Verbinden: Der Server kennt diese Ansicht dann noch nicht.
+  useEffect(() => {
+    if (v.verbunden) sende({ typ: "vorlesen", an });
+  }, [an, v.verbunden, sende]);
+
   const stumm = () => {
     schlange.current = [];
     laeuft.current = false;
     spieler.current?.pause();
     setSpricht(false);
+    meldeFertig();
   };
   const schalte = () => {
     if (an) stumm();

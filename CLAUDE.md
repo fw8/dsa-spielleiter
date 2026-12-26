@@ -165,6 +165,9 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
 - Abwarten (seit 26.12.2026): Der Spielleiter bekommt Ansagen erst, wenn jeder handlungsfähige Held reagiert hat (`meisterIstDran` in `spiel.ts`):
   Ansage, Knopf "Abwarten", oder einer sendet "Für alle". Würfe, Kampfrunden und Leitung gehen sofort durch. Der Tisch kann weitermachen, ohne zu
   warten, und das Abwarten abschalten. `testrunde` läuft ohne.
+- Würfelkarten nach der Erzählung (seit 26.12.2026): Der Spielleiter fordert Würfe an, bevor er erzählt. `server.ts` zeigt Spielern und Tisch Karte
+  und Verlaufszeile erst, wenn sein Zug zu Ende ist und jede Tischansicht mit eingeschaltetem Vorlesen fertig gelesen hat (Nachrichten `vorlesen`,
+  `vorgelesen`; höchstens zwei Minuten). Die Leitung sieht sie sofort.
 - Text vor einem Werkzeugaufruf gilt unter 25 Wörtern als Zwischenruf und wird nicht erzählt (`istZwischenruf` in `src/meister/meister.ts`).
 - Mehrere Attacken je Runde (seit 26.12.2026): `werte.attacken` und `werte.angriffe` (Arten mit eigenen Trefferpunkten, je Runde einmal) in
   `src/modell.ts`, nur eintragen, wo das Heft sie nennt. Pariert wird weiter höchstens einmal je Runde.

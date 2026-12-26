@@ -47,6 +47,10 @@ export type VomClient =
   | { typ: "abwarten"; an: boolean }
   /** Der Spielleiter macht weiter, ohne auf die Übrigen zu warten; Tischansicht und Leitung. */
   | { typ: "nicht_warten" }
+  /** Tischansicht: ob sie Erzählungen gerade laut vorliest. */
+  | { typ: "vorlesen"; an: boolean }
+  /** Tischansicht: alles bis zu dieser Erzählung ist vorgelesen oder abgebrochen. */
+  | { typ: "vorgelesen"; ereignisId: number }
   /** Zeigt (oder verbirgt) den Link eines Spielers als QR-Code auf der Tischansicht. */
   | { typ: "qr_zeigen"; spielerId: string; an: boolean }
   | { typ: "erneut" };

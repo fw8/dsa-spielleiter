@@ -4,20 +4,27 @@ import { createServer, type Server } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { Spielleiter } from "../meister/meister.js";
-import { EIGENSCHAFTEN, HELDENTYPEN } from "../modell.js";
+import { EIGENSCHAFTEN, HELDENTYPEN, type Ereignis } from "../modell.js";
 import type { HeldEingabe } from "../spiel/heldenerschaffung.js";
 import type { Runde } from "../spiel/runde.js";
 import type { Speicher } from "../spiel/speicher.js";
 import type { Vorleser } from "../sprache/vorleser.js";
 import { regelwerk } from "../regeln/regelwerk.js";
-import { sichtbar, type Spiel } from "../spiel/spiel.js";
+import { sichtbar, type Sicht, type Spiel } from "../spiel/spiel.js";
 import type { QrCode, VomClient, VomServer } from "./protokoll.js";
 
 interface Verbindung {
   ws: WebSocket;
   rolle: "spieler" | "tisch" | "leitung";
   spielerId?: string;
+  /** Nur Tischansicht: Sie liest Erzählungen laut vor. */
+  vorlesen?: boolean;
+  /** Nur Tischansicht: die jüngste Erzählung, die sie noch nicht zu Ende gelesen hat. */
+  liest?: { ereignisId: number; frist: NodeJS.Timeout };
 }
+
+/** So lange hält eine Erzählung die Würfelkarten höchstens zurück, falls der Tisch ihr Ende nie meldet. */
+const VORLESEFRIST_MS = 120_000;
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -129,12 +136,33 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     if (v.ws.readyState === v.ws.OPEN) v.ws.send(JSON.stringify(n));
   };
   const anAlle = (n: VomServer) => verbindungen.forEach((v) => sende(v, n));
-  const sicht = (v: Verbindung) =>
-    v.rolle === "spieler" && v.spielerId
-      ? spiel.spielerSicht(v.spielerId)
-      : v.rolle === "leitung"
-        ? spiel.leitungSicht()
-        : spiel.tischSicht();
+
+  // Der Spielleiter fordert einen Wurf an, bevor er davon erzählt. Spieler und Tisch sehen die Karte
+  // deshalb erst, wenn sein Zug zu Ende und die Erzählung vorgelesen ist. Während seines Zugs sind alle
+  // offenen Würfe neu, denn er beginnt keinen, solange noch einer offen ist.
+  const kartenZurueck = () => runde.beschaeftigt || [...verbindungen].some((v) => v.liest);
+  let zurueckgehalten: Ereignis[] = [];
+  const gibKartenFrei = () => {
+    if (kartenZurueck() || !zurueckgehalten.length) return;
+    const frei = zurueckgehalten;
+    zurueckgehalten = [];
+    for (const v of verbindungen) {
+      if (v.rolle === "leitung") continue;
+      for (const e of frei) if (sichtbar(e, v.spielerId)) sende(v, { typ: "ereignis", ereignis: e });
+      sende(v, { typ: "sicht", sicht: sicht(v) });
+    }
+  };
+  const fertigGelesen = (v: Verbindung) => {
+    clearTimeout(v.liest?.frist);
+    v.liest = undefined;
+    gibKartenFrei();
+  };
+
+  const sicht = (v: Verbindung): Sicht => {
+    if (v.rolle === "leitung") return spiel.leitungSicht();
+    const s = v.rolle === "spieler" && v.spielerId ? spiel.spielerSicht(v.spielerId) : spiel.tischSicht();
+    return zurueckgehalten.length ? { ...s, anforderungen: [] } : s;
+  };
 
   // Ein Spieler-Link ist ein Schlüssel zu dessen Geheimnissen. Die Tischansicht kennt ihn
   // deshalb nur, solange die Leitung ihn dort ausdrücklich zeigen lässt; gespeichert wird das nicht.
@@ -150,11 +178,20 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
   };
 
   spiel.beiEreignis = (e) => {
-    for (const v of verbindungen) if (sichtbar(e, v.spielerId)) sende(v, { typ: "ereignis", ereignis: e });
+    const zurueck = e.art === "anforderung" && kartenZurueck();
+    if (zurueck) zurueckgehalten.push(e);
+    for (const v of verbindungen) if (sichtbar(e, v.spielerId) && (!zurueck || v.rolle === "leitung")) sende(v, { typ: "ereignis", ereignis: e });
     // Vorgelesen wird nur, was alle hören dürfen, und nur am Tisch.
     if (vorleser && e.art === "erzaehlung" && e.sichtbarFuer === "alle") {
       const teile = vorleser.bereite(e.id, e.text);
-      for (const v of verbindungen) if (v.rolle === "tisch") sende(v, { typ: "sprache", ereignisId: e.id, teile });
+      for (const v of verbindungen) {
+        if (v.rolle !== "tisch") continue;
+        if (v.vorlesen) {
+          clearTimeout(v.liest?.frist);
+          v.liest = { ereignisId: e.id, frist: setTimeout(() => fertigGelesen(v), VORLESEFRIST_MS).unref() };
+        }
+        sende(v, { typ: "sprache", ereignisId: e.id, teile });
+      }
     }
   };
   // Mehrere Änderungen in einem Schritt ergeben eine einzige neue Sicht.
@@ -168,7 +205,10 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     });
   };
   meister.beiTeil = (text) => anAlle({ typ: "teil", text });
-  runde.beiStatus = () => anAlle({ typ: "status", beschaeftigt: runde.beschaeftigt });
+  runde.beiStatus = () => {
+    anAlle({ typ: "status", beschaeftigt: runde.beschaeftigt });
+    gibKartenFrei();
+  };
 
   const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 64 * 1024 });
   wss.on("connection", (ws, req) => {
@@ -180,11 +220,15 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     }
     const v: Verbindung = { ws, rolle: spieler ? "spieler" : token ? "leitung" : "tisch", spielerId: spieler?.id };
     verbindungen.add(v);
-    ws.on("close", () => verbindungen.delete(v));
-    ws.on("error", () => verbindungen.delete(v));
+    const getrennt = () => {
+      verbindungen.delete(v);
+      fertigGelesen(v);
+    };
+    ws.on("close", getrennt);
+    ws.on("error", getrennt);
     sende(v, { typ: "regelwerk", regelwerk: regelwerk() });
     sende(v, { typ: "sicht", sicht: sicht(v) });
-    sende(v, { typ: "verlauf", ereignisse: spiel.ereignisseFuer(v.spielerId) });
+    sende(v, { typ: "verlauf", ereignisse: spiel.ereignisseFuer(v.spielerId).filter((e) => v.rolle === "leitung" || !zurueckgehalten.some((z) => z.id === e.id)) });
     sende(v, { typ: "status", beschaeftigt: runde.beschaeftigt });
     if (v.rolle !== "spieler") sende(v, { typ: "qr", codes: qrCodes() });
     // Hat der Spieler seinen Link geöffnet, verschwindet der Code vom Tisch.
@@ -206,6 +250,16 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     // Die Erzählstufe ist kein Geheimnis und keine Regel: Tisch und Leitung dürfen sie umstellen.
     if (n.typ === "kampfstil" && v.rolle !== "spieler") return spiel.kampfstilSetzen(n.stil);
     if (n.typ === "abwarten" && v.rolle !== "spieler") return spiel.abwartenSetzen(n.an === true);
+    if (n.typ === "vorlesen" && v.rolle === "tisch") {
+      v.vorlesen = n.an === true;
+      if (!v.vorlesen) fertigGelesen(v);
+      return;
+    }
+    if (n.typ === "vorgelesen" && v.rolle === "tisch") {
+      // Eine Meldung zu einer früheren Erzählung kann die nächste überholt haben.
+      if (v.liest && ganzzahl(n.ereignisId) >= v.liest.ereignisId) fertigGelesen(v);
+      return;
+    }
     // Ein Tipp, während der Meister noch erzählt, gälte sonst schon für die nächste Frage.
     if ((n.typ === "nicht_warten" || n.typ === "keine_reaktion") && runde.beschaeftigt) throw new Error("Der Meister ist noch dran.");
     if (n.typ === "nicht_warten" && v.rolle !== "spieler") return spiel.nichtWarten();
