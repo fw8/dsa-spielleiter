@@ -1,5 +1,6 @@
 material/
 archive/
+spiele/
 .env
 node_modules/
 *.sqlite

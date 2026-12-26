@@ -38,6 +38,6 @@ Vorgehen:
 6. Prüfen. `pnpm pruefe material/aufbereitet/<name>.json` muss ohne Fehler laufen. Prüfe danach
    selbst gegen die Vorlage: jede Zahl (Kampfwerte, Schätze, Maße) und jede Verbindung einzeln.
 7. Berichten. Nenne die Zahl der Szenen und Figuren, alle Lücken und alles, wobei du unsicher warst,
-   und wie die Datei gestartet wird (`DSA_ABENTEUER`, eigener Spielstand über `DSA_DB`).
+   und wie die Datei gestartet wird (`pnpm spiel <name> --abenteuer <datei>`).
 
 Frage nach, bevor du etwas Wesentliches annimmst, etwa wenn Seiten fehlen oder unleserlich sind.

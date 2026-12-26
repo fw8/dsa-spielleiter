@@ -21,6 +21,7 @@ import { zustand } from "../regeln/helden.js";
 import { Runde } from "../spiel/runde.js";
 import { Speicher } from "../spiel/speicher.js";
 import { Spiel } from "../spiel/spiel.js";
+import { bindeAnAbenteuer } from "../spiel/zuordnung.js";
 import { ruesteAus } from "./gruppe.js";
 
 const { values: o } = parseArgs({
@@ -52,6 +53,7 @@ const original = ladeAbenteuer(process.env.DSA_ABENTEUER ?? "material/aufbereite
 const ordner = o.weiter ?? join("material", "testrunden", new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-"));
 mkdirSync(ordner, { recursive: true });
 const speicher = new Speicher(join(ordner, "spiel.sqlite"));
+bindeAnAbenteuer(speicher, original);
 const hausregel = hausregelFuer(speicher, liesHausregel(process.env.DSA_HAUSREGEL));
 const abenteuer = mitHausregel(original, hausregel);
 const spiel = new Spiel(abenteuer, speicher);

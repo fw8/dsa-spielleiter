@@ -22,7 +22,7 @@ auch das erste Abenteuer dieser Runde entstanden: aus Handy-Scans der Buchseiten
    ```
 3. Prüfen: `pnpm pruefe material/aufbereitet/<datei>.json`
 4. Selbst gegenlesen, vor allem Zahlen und Geheimnisse.
-5. Starten: `DSA_ABENTEUER=material/aufbereitet/<datei>.json DSA_DB=<name>.sqlite pnpm start`
+5. Starten: `pnpm spiel <name> --abenteuer <datei>`, weiterspielen mit `pnpm spiel <name>`
 
 Ein Umwandlungsprogramm gibt es nicht. Das Lesen und Einordnen der Seiten ist Verständnisarbeit:
 Was ist auf den ersten Blick sichtbar, was ein Geheimnis, wo widerspricht sich die Vorlage?
@@ -122,7 +122,7 @@ unerreichbare Szenen und kaputte Würfelangaben. Es findet nicht, ob eine Zahl f
 ist oder ein Geheimnis im falschen Feld steht. Dafür hilft nur Gegenlesen: jede Zahl einzeln, und
 die offenen Felder einmal mit den Augen eines Spielers.
 
-Ein neues Abenteuer braucht einen eigenen Spielstand (`DSA_DB`), der alte gehört zum vorigen.
+Ein neues Abenteuer braucht einen eigenen Spielstand, der alte gehört zum vorigen. `pnpm spiel` legt ihn an.
 
 ## Regeldaten aufbereiten
 

@@ -98,6 +98,18 @@ Ergebnis.
 
 `DSA_REGELWERK` und `DSA_ABENTEUER` wählen die Dateien, danach genügt `pnpm start`.
 
+## Mehrere Gruppen oder Abenteuer
+
+```
+pnpm spiel gruppe-a --abenteuer mein-abenteuer --meister claude-code   # anlegen und starten
+pnpm spiel gruppe-a                                                    # weiterspielen
+pnpm spiel                                                             # alle Spiele zeigen
+```
+
+Jedes Spiel merkt sich Abenteuer, Spielstand, Port, Bilder und Spielleiter in `spiele/`, mehrere
+können gleichzeitig laufen. `--spielstand <datei>` übernimmt einen vorhandenen Spielstand. Ein
+Spielstand ist fest an sein Abenteuer gebunden: Mit einem anderen startet der Server nicht.
+
 Bitte keine geschützten Inhalte in Issues, Pull Requests oder Forks dieses Repos stellen.
 
 ## Einstellungen

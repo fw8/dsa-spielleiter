@@ -25,7 +25,7 @@ Würfeln und geben die Ergebnisse ein.
   (ignoriert), Quelle in `material/abenteuer/`. Karte vollständig aus dem Originalplan (144 x 104 Felder; Zeilen nach Z heißen AA, AB ...).
   Zutaten, die nicht im Heft stehen, sind mit `[Ergänzt]` bzw. `[Ergänzt, wahlweise]` gekennzeichnet (nur in Feldern des Spielleiters);
   ohne Zutaten: `schwarzer-keiler.original.json`.
-  Start mit `DSA_ABENTEUER`, eigener `DSA_DB` und eigenem `DSA_BILDER`, sonst erscheinen Bilder des ersten Abenteuers.
+  Start mit `pnpm spiel <name> --abenteuer schwarzer-keiler`.
 - **Spoilerschutz:** An Spieler geht nur, was `spielersicht()` liefert. Felder
   `meister`, `schaetze`, `hinweis`, `verhalten`, `wissen`, `meisterwissen` sind
   nur für den Spielleiter.
@@ -189,6 +189,8 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
 - Sprache: `DSA_SPRACHE=aus` schaltet sie ab, `DSA_STIMME` (Standard `de_male`, auch
   `de_female`), `DSA_SPRACHE_PYTHON`, `DSA_SPRACHE_PORT` (8791), `DSA_SPRACHE_URL` für
   einen schon laufenden Sprachserver.
+- `pnpm spiel [<name>] [--abenteuer <datei>]` (seit 26.12.2026): mehrere Spiele nebeneinander, Angaben in `spiele/<name>.json` (ignoriert),
+  Spielstand daneben. Der Spielstand ist an sein Abenteuer gebunden (`src/spiel/zuordnung.ts`), das gilt auch für `pnpm start` und `testrunde`.
 - `DSA_DB` (Standard `spiel.sqlite`) und `DSA_ABENTEUER` wählen Spielstand und Abenteuer, `DSA_BILDER` den Bilderordner.
 - `pnpm verbesserungen` zeigt, was der Spielleiter im Spiel vermisst hat.
 - `pnpm kampfsimulation [--anzahl 1000] [--helden 3,4,5] [--namen]` rechnet die Kämpfe durch (`--namen` verrät die Begegnungen).

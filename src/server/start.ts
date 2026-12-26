@@ -10,6 +10,7 @@ import { AnthropicLlm, Meister } from "../meister/meister.js";
 import { Runde } from "../spiel/runde.js";
 import { Speicher } from "../spiel/speicher.js";
 import { Spiel } from "../spiel/spiel.js";
+import { bindeAnAbenteuer } from "../spiel/zuordnung.js";
 import { existsSync, readdirSync } from "node:fs";
 import { ladeAussprache, starteSprachserver, Vorleser } from "../sprache/vorleser.js";
 import { erstelleServer } from "./server.js";
@@ -25,6 +26,7 @@ const original = ladeAbenteuer(
   process.env.DSA_ABENTEUER ?? join(wurzel, "material", "aufbereitet", "silvanas-befreiung.json"),
 );
 const speicher = new Speicher(process.env.DSA_DB ?? join(wurzel, "spiel.sqlite"));
+bindeAnAbenteuer(speicher, original);
 const hausregel = hausregelFuer(speicher, liesHausregel(process.env.DSA_HAUSREGEL));
 const abenteuer = mitHausregel(original, hausregel);
 const spiel = new Spiel(abenteuer, speicher);
