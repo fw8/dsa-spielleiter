@@ -82,6 +82,11 @@ export interface NpcVorlage {
   name: string;
   beschreibung: string;
   werte?: GegnerWerte;
+  /**
+   * Es gibt diese Figur nur einmal: Tritt sie in mehreren Szenen auf, geht sie mit, statt neu zu entstehen.
+   * Ohne Angabe gilt das für alle Figuren ohne Kampfwerte.
+   */
+  einmalig?: boolean;
   waffe?: string;
   /** Wie die Figur handelt: Flucht, Aufgabe, Verhör. Nur für den Spielleiter. */
   verhalten: string[];

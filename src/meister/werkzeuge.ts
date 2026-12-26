@@ -62,6 +62,7 @@ export const WERKZEUGE: Werkzeug[] = [
     felder: {
       helden: text('Angriffe der Helden als "Held>NPC", mehrere mit Komma: "held_1>goblin_1, held_2>goblin_1". Leer lassen, wenn kein Held angreift. Eine bestimmte Waffe: "held_1>goblin_1:Dolch".'),
       gegner: text('Angriffe der Gegner als "NPC>Held", mehrere mit Komma: "goblin_1>held_2". Leer lassen, wenn kein Gegner angreift.'),
+      ohne_parade: text('Wer in dieser Runde nicht parieren kann, Helden oder NPCs, IDs mit Komma: "goblin_1, held_2". Leer lassen, wenn alle parieren können. Wer nicht angreifen kann, fehlt einfach in helden oder gegner.'),
     },
     pflicht: [],
     aufruf: (s, e) => {
@@ -78,6 +79,7 @@ export const WERKZEUGE: Werkzeug[] = [
       return s.kampfrunde(
         paare(e.helden, "helden").map((x) => ({ figurId: x.von, npcId: x.an, waffe: x.waffe })),
         paare(e.gegner, "gegner").map((x) => ({ npcId: x.von, figurId: x.an })),
+        String(e.ohne_parade ?? "").split(",").map((x) => x.trim()).filter(Boolean),
       );
     },
   },

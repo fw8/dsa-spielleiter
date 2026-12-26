@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Abenteuer } from "../modell.js";
 import type { Speicher } from "../spiel/speicher.js";
 import type { Spiel } from "../spiel/spiel.js";
-import type { Spielleiter } from "./meister.js";
+import { istZwischenruf, type Spielleiter } from "./meister.js";
 import { systemprompt } from "./prompt.js";
 import { fuehreWerkzeugAus, WERKZEUGE } from "./werkzeuge.js";
 
@@ -86,6 +86,12 @@ export class ClaudeCodeMeister implements Spielleiter {
     if (prompt === undefined) return;
 
     let angefangen = false;
+    // Text zählt erst, wenn feststeht, ob noch ein Werkzeugaufruf folgt: davor steht oft nur eine Bemerkung.
+    let wartend = "";
+    const erzaehleWartendes = () => {
+      if (wartend) this.spiel.erzaehle(wartend);
+      wartend = "";
+    };
     try {
       const strom = this.abfrage({
         prompt,
@@ -106,10 +112,20 @@ export class ClaudeCodeMeister implements Spielleiter {
             .flatMap((b) => (b.type === "text" && b.text ? [b.text] : []))
             .join("\n\n")
             .trim();
-          if (text) this.spiel.erzaehle(text);
+          if (text) {
+            erzaehleWartendes();
+            wartend = text;
+          }
+          if (wartend && n.message.content.some((b) => b.type === "tool_use")) {
+            if (istZwischenruf(wartend)) {
+              wartend = "";
+              this.beiTeil?.(null);
+            } else erzaehleWartendes();
+          }
         } else if (n.type === "system" && n.subtype === "model_refusal_no_fallback") {
           this.spiel.systemmeldung("Der Spielleiter hat diesen Zug abgelehnt. Formuliert die Handlung bitte anders.");
         } else if (n.type === "result") {
+          erzaehleWartendes();
           if (n.subtype !== "success" || n.is_error) {
             throw new Error(n.errors?.join("; ") || n.result || `Claude Code meldet: ${n.subtype}`);
           }
@@ -117,6 +133,7 @@ export class ClaudeCodeMeister implements Spielleiter {
         }
       }
     } catch (err) {
+      erzaehleWartendes();
       this.beiTeil?.(null);
       throw err;
     }

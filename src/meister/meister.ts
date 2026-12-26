@@ -103,7 +103,8 @@ export class Meister implements Spielleiter {
           const r = fuehreWerkzeugAus(this.spiel, a.name, a.input);
           return { type: "tool_result", tool_use_id: a.id, content: r.text, is_error: r.fehler };
         });
-        if (text) this.spiel.erzaehle(text);
+        if (text && !istZwischenruf(text)) this.spiel.erzaehle(text);
+        else if (text) this.beiTeil?.(null);
         this.haengeAn({ role: "assistant", content: antwort.content }, { role: "user", content: ergebnisse });
         continue;
       }
@@ -147,6 +148,14 @@ export class Meister implements Spielleiter {
       this.speicher.haengeVerlaufAn(n);
     }
   }
+}
+
+/**
+ * Kurzer Text vor einem Werkzeugaufruf ist eine Bemerkung zum eigenen Vorgehen ("Einen Augenblick, ich stelle
+ * noch die Figuren auf"), keine Erzählung. Längeres kommt durch: Es wäre sonst für die Runde verloren.
+ */
+export function istZwischenruf(text: string): boolean {
+  return text.split(/\s+/).length < 25;
 }
 
 /** Fehler des Sprachmodells in Worten für die Runde am Tisch. */

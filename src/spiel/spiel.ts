@@ -39,6 +39,8 @@ export interface NpcInstanz {
   bedingung?: string;
   /** Die Runde ist der Figur schon begegnet, auch wenn sie jetzt woanders ist. */
   gesehen?: boolean;
+  /** Der Spielleiter hat sie bewusst woanders hingeschickt; sie taucht nicht von selbst wieder auf. */
+  versetzt?: boolean;
 }
 
 /** Ein Wurf, den ein Spieler mit echten Würfeln machen und eingeben soll. */
@@ -72,6 +74,8 @@ interface Kampfrunde {
   /** Die Attacken der Gegner würfelt der Server gleich zu Beginn. */
   gegner: { npcId: string; figurId: string; attackeWurf: number }[];
   wuerfe: Record<string, Kampfwurf>;
+  /** Helden und NPCs, die in dieser Runde nicht parieren können. */
+  ohneParade?: string[];
 }
 
 type OhneZuordnung<T> = T extends unknown ? Omit<T, "id" | "figurId" | "spielerId"> : never;
@@ -637,7 +641,7 @@ export class Spiel {
    * Jeder beteiligte Spieler bekommt eine einzige Würfelkarte (Attacke, Parade,
    * Trefferpunkte), alle würfeln gleichzeitig, und ausgewertet wird am Stück.
    */
-  kampfrunde(helden: { figurId: string; npcId: string; waffe?: string }[], gegner: { npcId: string; figurId: string }[]): string {
+  kampfrunde(helden: { figurId: string; npcId: string; waffe?: string }[], gegner: { npcId: string; figurId: string }[], ohneParade: string[] = []): string {
     if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
     if (this.stand.kampf) throw new Error("Es läuft schon eine Kampfrunde; ihr Ergebnis kommt als Nachricht.");
     if (!helden.length && !gegner.length) throw new Error("Eine Kampfrunde braucht mindestens einen Angriff.");
@@ -645,7 +649,8 @@ export class Spiel {
     const zweimal = doppelt(helden.map((h) => h.figurId)) ?? doppelt(gegner.map((g) => g.npcId));
     if (zweimal) throw new Error(`${zweimal} hat je Kampfrunde nur eine Attacke.`);
 
-    const runde: Kampfrunde = { helden: [], gegner: [], wuerfe: {} };
+    for (const id of ohneParade) if (!this.stand.figuren.some((f) => f.id === id)) this.npc(id);
+    const runde: Kampfrunde = { helden: [], gegner: [], wuerfe: {}, ohneParade };
     for (const h of helden) {
       const figur = this.figur(h.figurId);
       const npc = this.npc(h.npcId);
@@ -671,6 +676,7 @@ export class Spiel {
     for (const figur of this.stand.figuren) {
       const angriff = runde.helden.find((h) => h.figurId === figur.id);
       const bedroht =
+        !ohneParade.includes(figur.id) &&
         zustand(figur.lebensenergie.aktuell) === "handlungsfaehig" &&
         runde.gegner.some((g) => g.figurId === figur.id && werteProbe(this.werte(this.npc(g.npcId)).attacke, g.attackeWurf).gelungen);
       if (!angriff && !bedroht) continue;
@@ -740,7 +746,7 @@ export class Spiel {
       this.ereignis("alle", { art: "wurf", figurId, text: oeffentlich });
       meister.push(`- ${fuerMeister}`);
     };
-    const hatPariert = new Set<string>();
+    const hatPariert = new Set<string>(runde.ohneParade);
     const kampffaehig = (f: Figur) => zustand(f.lebensenergie.aktuell) === "handlungsfaehig";
     const steht = (n: NpcInstanz) => (n.lebensenergie?.aktuell ?? 1) > 0;
 
@@ -986,6 +992,7 @@ export class Spiel {
     }
     if (this.stand.besucht.includes(npc.szeneId)) npc.gesehen = true;
     npc.szeneId = nach;
+    npc.versetzt = true;
     // Mit Bedingung erscheint die Figur am neuen Ort erst, wenn der Spielleiter sie aufstellt.
     npc.bedingung = "Vom Spielleiter hierher versetzt; für die Spieler sichtbar, sobald aufgestellt.";
     if (this.stand.positionen) delete this.stand.positionen[npc.id];
@@ -1356,7 +1363,21 @@ export class Spiel {
     this.stelleHeldenAuf(von === szeneId ? undefined : von, mit);
     if (this.stand.besucht.includes(szeneId)) return;
     this.bevoelkere(szeneId);
+    for (const eintrag of this.szene(szeneId).npcs) {
+      const npc = this.einmalige(eintrag.vorlageId);
+      if (!npc || npc.versetzt || npc.szeneId === szeneId) continue;
+      if (this.stand.besucht.includes(npc.szeneId)) npc.gesehen = true;
+      npc.szeneId = szeneId;
+      npc.bedingung = eintrag.bedingung;
+      if (this.stand.positionen) delete this.stand.positionen[npc.id];
+    }
     this.stand.besucht.push(szeneId);
+  }
+
+  /** Die schon aufgetretene Figur, falls es sie nur einmal gibt. */
+  private einmalige(vorlageId: string): NpcInstanz | undefined {
+    const v = this.vorlage(vorlageId);
+    return (v.einmalig ?? !v.werte) ? this.stand.npcs.find((n) => n.vorlageId === vorlageId) : undefined;
   }
 
   /** Setzt die NPCs einer Szene einmal ins Spiel: beim Betreten oder wenn vorher einer von dort fortgeht. */
@@ -1366,6 +1387,7 @@ export class Spiel {
     // Wer schon hierher versetzt wurde, ist der bedingte Auftritt ("nur wenn er fliehen konnte") und kommt nicht doppelt.
     const schonDa = this.stand.npcs.filter((n) => n.szeneId === szeneId).map((n) => n.vorlageId);
     for (const eintrag of this.szene(szeneId).npcs) {
+      if (this.einmalige(eintrag.vorlageId)) continue;
       const vorlage = this.vorlage(eintrag.vorlageId);
       const fehlen = eintrag.bedingung ? eintrag.anzahl - schonDa.filter((v) => v === vorlage.id).length : eintrag.anzahl;
       for (let i = 1; i <= fehlen; i++) {

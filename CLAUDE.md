@@ -141,6 +141,9 @@ ausgewertet (`src/regeln/`).
   Abgleich mit den geprüften Formeln: `node_modules/.bin/tsx material/regeln-lokal/vergleich.mts` (nur lokal).
 - `npc_versetzen` (seit 26.12.2026) schickt NPCs in andere Szenen oder "weg", auch aus noch nicht betretenen Szenen. Am neuen Ort sieht
   die Runde sie erst nach `aufstellen`.
+- Text vor einem Werkzeugaufruf gilt unter 25 Wörtern als Zwischenruf und wird nicht erzählt (`istZwischenruf` in `src/meister/meister.ts`).
+- `kampfrunde` kennt `ohne_parade` für Wehrlose. Figuren ohne Kampfwerte (oder mit `einmalig`) gibt es nur einmal, sie gehen in die nächste
+  Szene mit.
 - Zauberliste (seit 26.12.2026): Magier und Elfen sehen ihre Zauber am Handy im Reiter "Held" (`zauberVon` in `src/regeln/regelwerk.ts`).
 - Simulation (seit 26.12.2026) in `src/simulation/`, zwei getrennte Werkzeuge:
   - `kampf.ts`/`kampfsimulation.ts`: Balance ohne Sprachmodell. Rechnet jede Begegnung vielfach mit neu gewürfelten Helden, gekämpft wird

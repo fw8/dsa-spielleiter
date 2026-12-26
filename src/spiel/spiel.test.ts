@@ -214,6 +214,16 @@ describe("Kampfrunde", () => {
     expect(() => spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }, { figurId: alrik.id, npcId: "ratte_1" }], [])).toThrow(/nur eine Attacke/);
   });
 
+  it("lässt Wehrlose nicht parieren, Helden wie Gegner", () => {
+    const { spiel, anna, ben, alrik, bela } = aufbau([5, 4]); // nur Attacke und Trefferpunkte der Ratte, keine Parade
+    spiel.szeneWechseln("keller");
+    expect(() => spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }], [], ["ratte_9"])).toThrow(/ratte_9/);
+    spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }], [{ npcId: "ratte_1", figurId: bela.id }], ["ratte_1", bela.id]);
+    expect(spiel.spielerSicht(ben.id).anforderungen).toEqual([]);
+    spiel.kampfwurfEintragen(anna.id, spiel.offeneAnforderungen[0]!.id, { attacke: 5, trefferpunkte: 3 });
+    expect(spiel.holePost()[0]).toMatch(/Treffer mit Übungsklinge[\s\S]*trifft Bela: 6 Trefferpunkte/);
+  });
+
   it("wird als Ganzes gestrichen, wenn die Leitung einen Wurf streicht", () => {
     const { spiel, alrik, bela } = aufbau();
     spiel.szeneWechseln("keller");
@@ -442,6 +452,27 @@ describe("Spielleiter über Claude Code", () => {
     expect(aufrufe[1]!.prompt).toContain("Und weiter?");
   });
 
+  it("lässt Bemerkungen vor Werkzeugaufrufen weg, aber keine längere Erzählung", async () => {
+    const { speicher, spiel, anna } = aufbau();
+    const lang = "Knarrend öffnet sich die Tür. ".repeat(6).trim();
+    const werkzeug = { type: "assistant", session_id: "s1", parent_tool_use_id: null, message: { content: [{ type: "tool_use" }] } };
+    const abfrage: Abfrage = async function* () {
+      for (const t of ["Regular round then.", lang]) {
+        yield text(t);
+        yield werkzeug;
+      }
+      yield text("Was tut ihr?");
+      yield ende;
+    };
+    const meister = new ClaudeCodeMeister(ABENTEUER, spiel, speicher, abfrage);
+    const verworfen: unknown[] = [];
+    meister.beiTeil = (t) => verworfen.push(t);
+    spiel.aktion(anna.id, "Ich öffne die Tür.");
+    await new Runde(spiel, meister).anstossen();
+    expect(erzaehlt(spiel)).toEqual([lang, "Was tut ihr?"]);
+    expect(verworfen).toEqual([null]);
+  });
+
   it("wiederholt nach einem Abbruch mitten im Zug nicht die Eingabe, sondern setzt fort", async () => {
     const { speicher, spiel, anna } = aufbau();
     const prompts: string[] = [];
@@ -641,6 +672,25 @@ describe("NPCs versetzen", () => {
     expect(spiel.meisterSicht().npcs).toEqual([]);
     expect(spiel.bildErlaubt("npc-ratte")).toBe(true);
     expect(() => spiel.npcVersetzen("ratte_1", "dachboden")).toThrow(/Unbekannte Szene/);
+  });
+
+  it("nimmt einmalige Figuren in die nächste Szene mit, es sei denn, der Spielleiter hat sie weggeschickt", () => {
+    const start = () => {
+      const a = structuredClone(ABENTEUER);
+      a.npcs.push({ id: "wirtin", name: "Wirtin", beschreibung: "", verhalten: [], wissen: [] });
+      for (const s of a.szenen) s.npcs = [{ vorlageId: "wirtin", anzahl: 1 }];
+      const spiel = new Spiel(a, new Speicher());
+      spiel.heldErschaffen(spiel.spielerAnlegen("Anna").id, HELD);
+      spiel.starten();
+      return spiel;
+    };
+    const mit = start();
+    mit.szeneWechseln("keller");
+    expect(mit.meisterSicht().npcs.map((n) => n.id)).toEqual(["wirtin_1"]);
+    const ohne = start();
+    ohne.npcVersetzen("wirtin_1", "weg");
+    ohne.szeneWechseln("keller");
+    expect(ohne.meisterSicht().npcs).toEqual([]);
   });
 
   it("zählt den Geflohenen als bedingten Auftritt, statt ihn zu verdoppeln", () => {
