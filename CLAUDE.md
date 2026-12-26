@@ -21,6 +21,11 @@ Würfeln und geben die Ergebnisse ein.
   Format `Abenteuer` in `src/modell.ts`, Laden und Prüfen in `src/abenteuer/laden.ts`.
   Der Grundrissplan fehlt in den Scans; die Rasterlage der Räume (`plan`) ist von
   einem Foto im Netz abgelesen. Alle Lücken stehen im Feld `luecken`.
+- **Zweites Abenteuer (26.12.2026):** "Im Wirtshaus zum Schwarzen Keiler", aufbereitet in `material/aufbereitet/schwarzer-keiler.json`
+  (ignoriert), Quelle in `material/abenteuer/`. Karte vollständig aus dem Originalplan (144 x 104 Felder; Zeilen nach Z heißen AA, AB ...).
+  Zutaten, die nicht im Heft stehen, sind mit `[Ergänzt]` bzw. `[Ergänzt, wahlweise]` gekennzeichnet (nur in Feldern des Spielleiters);
+  ohne Zutaten: `schwarzer-keiler.original.json`.
+  Start mit `DSA_ABENTEUER`, eigener `DSA_DB` und eigenem `DSA_BILDER`, sonst erscheinen Bilder des ersten Abenteuers.
 - **Spoilerschutz:** An Spieler geht nur, was `spielersicht()` liefert. Felder
   `meister`, `schaetze`, `hinweis`, `verhalten`, `wissen`, `meisterwissen` sind
   nur für den Spielleiter.
@@ -50,6 +55,10 @@ Würfeln und geben die Ergebnisse ein.
 Das LLM erzählt, der Spielzustand lebt in Code und Datenbank. Das Modell ändert
 Zustand nur über Werkzeugaufrufe; Regeln werden deterministisch im Code
 ausgewertet (`src/regeln/`).
+
+Für den Spielleiter gilt in jedem Abenteuer: Der Spaß am Tisch geht vor Regeltreue; eine Regel, die den Abend ausbremst,
+passt er an oder lässt sie weg. Steht im
+Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht er trotzdem nicht im Nachhinein.
 
 ## Regeln
 
