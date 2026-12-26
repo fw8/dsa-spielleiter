@@ -48,15 +48,18 @@ export interface KartenSicht {
 
 const ZEILEN = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-/** "K7": Zeile K, Spalte 7. */
+/** "K7": Zeile K, Spalte 7. Nach Z geht es wie in Tabellen mit AA, AB weiter. */
 export function feldName(f: Feld): string {
-  return `${ZEILEN[f.y - 1] ?? "?"}${f.x}`;
+  const zeile = f.y - 1;
+  const vorn = zeile >= 26 ? ZEILEN[Math.floor(zeile / 26) - 1] : "";
+  return `${vorn ?? "?"}${ZEILEN[zeile % 26] ?? "?"}${f.x}`;
 }
 
 export function parseFeld(text: string): Feld {
-  const m = /^\s*([A-Za-z])\s*(\d{1,2})\s*$/.exec(text);
+  const m = /^\s*([A-Za-z]{1,2})\s*(\d{1,3})\s*$/.exec(text);
   if (!m?.[1]) throw new Error(`"${text}" ist kein Feld. Erwartet: Zeilenbuchstabe und Spalte, z. B. K7.`);
-  return { x: Number(m[2]), y: ZEILEN.indexOf(m[1].toUpperCase()) + 1 };
+  const y = [...m[1].toUpperCase()].reduce((summe, z) => summe * 26 + ZEILEN.indexOf(z) + 1, 0);
+  return { x: Number(m[2]), y };
 }
 
 export function felderVon(szene: Pick<Szene, "plan">): Feld[] {

@@ -89,6 +89,11 @@ describe("Felder", () => {
   it("liest und schreibt Feldnamen als Zeile und Spalte", () => {
     expect(parseFeld("c4")).toEqual({ x: 4, y: 3 });
     expect(feldName({ x: 12, y: 11 })).toBe("K12");
+    expect(feldName({ x: 144, y: 26 })).toBe("Z144");
+    expect(feldName({ x: 144, y: 27 })).toBe("AA144");
+    expect(feldName({ x: 5, y: 104 })).toBe("CZ5");
+    expect(parseFeld("cz 5")).toEqual({ x: 5, y: 104 });
+    expect(parseFeld("AA144")).toEqual({ x: 144, y: 27 });
     expect(() => parseFeld("4C")).toThrow(/kein Feld/);
   });
 
