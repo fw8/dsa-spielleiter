@@ -160,6 +160,8 @@ interface Stand {
   verwahrt?: Verwahrung[];
   /** Helden in der Reihenfolge ihrer letzten Gelegenheit (Probe, Zauber oder Hinweis an den Spielleiter), die jüngste zuletzt. */
   gelegenheiten?: string[];
+  /** Züge mit Ansagen der Spieler, seit zuletzt ein Spieler würfeln musste. */
+  zuegeOhneWurf?: number;
 }
 
 export interface OffeneAnforderung {
@@ -489,6 +491,14 @@ export class Spiel {
       this.speichere();
     }
     return dran;
+  }
+
+  /** Zählt einen Zug mit Ansagen und sagt, wie viele davor ohne Wurf eines Spielers vergangen sind. */
+  zaehleZugOhneWurf(): number {
+    const bisher = this.stand.zuegeOhneWurf ?? 0;
+    this.stand.zuegeOhneWurf = bisher + 1;
+    this.speichere();
+    return bisher;
   }
 
   private merkeGelegenheit(figurId: string): void {
@@ -1549,6 +1559,7 @@ export class Spiel {
   private fordereAn(figur: Figur, a: OhneZuordnung<Anforderung>): void {
     if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
     const anforderung = { ...a, id: ++this.stand.zaehler, figurId: figur.id, spielerId: figur.spielerId } as Anforderung;
+    this.stand.zuegeOhneWurf = 0;
     this.stand.anforderungen.push(anforderung);
     this.ereignis("alle", {
       art: "anforderung",

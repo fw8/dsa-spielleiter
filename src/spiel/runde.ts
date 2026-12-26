@@ -34,9 +34,11 @@ export class Runde {
       ) {
         const post = this.spiel.holePost();
         // Nur wenn Spieler etwas angesagt haben: Nach einem bloßen Wurf bliebe die Gelegenheit ungenutzt.
-        const gelegenheit = post.some((p) => /^\[[^\]]*, gespielt von /.test(p)) ? this.spiel.naechsteGelegenheit() : undefined;
+        const angesagt = post.some((p) => /^\[[^\]]*, gespielt von /.test(p));
+        const gelegenheit = angesagt ? this.spiel.naechsteGelegenheit() : undefined;
+        const ohneWurf = angesagt ? this.spiel.zaehleZugOhneWurf() : 0;
         await this.meister.zug(
-          post.length ? `<stand>\n${this.spiel.kurzstand()}\n</stand>\n\n${[post.join("\n"), zugvorgabe(post, gelegenheit)].filter(Boolean).join("\n\n")}` : undefined,
+          post.length ? `<stand>\n${this.spiel.kurzstand()}\n</stand>\n\n${[post.join("\n"), zugvorgabe(post, gelegenheit, ohneWurf)].filter(Boolean).join("\n\n")}` : undefined,
         );
       }
     } catch (err) {

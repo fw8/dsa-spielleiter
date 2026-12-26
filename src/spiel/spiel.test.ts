@@ -888,6 +888,15 @@ describe("Vorgabe je Zug", () => {
   it("lässt einen Spieler für die ganze Gruppe sprechen", () => {
     expect(zugvorgabe(["[Alrik (held_1), gespielt von Anna]: Wir gehen weiter."])).toContain('Bei "wir" oder "alle" handelt die ganze Gruppe');
   });
+
+  it("erinnert nach vier Zügen ohne Wurf an Proben, ein Wurf setzt zurück", () => {
+    const { spiel, alrik } = aufbau();
+    expect([0, 1, 2, 3, 4].map(() => spiel.zaehleZugOhneWurf())).toEqual([0, 1, 2, 3, 4]);
+    expect(zugvorgabe(["[Leitung] ..."], undefined, 3)).not.toContain("kein Spieler gewürfelt");
+    expect(zugvorgabe(["[Leitung] ..."], undefined, 4)).toContain("Seit 4 Zügen hat kein Spieler gewürfelt");
+    spiel.probeAnfordern(alrik.id, "mut", 0, "Test");
+    expect(spiel.zaehleZugOhneWurf()).toBe(0);
+  });
 });
 
 describe("Hinweise auf dem Heldenbogen", () => {

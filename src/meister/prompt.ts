@@ -11,12 +11,19 @@ import { waffenwerte } from "../regeln/waffen.js";
  * Steht in jedem Zug direkt bei den Ansagen der Spieler: Im langen Verlauf verblasst, was nur im Systemprompt steht.
  * Reine Kampfrunden haben eigene, engere Erzählregeln und bekommen nichts.
  */
-export function zugvorgabe(post: readonly string[], gelegenheit?: { name: string; heldentyp: string }): string {
+/** Ab so vielen Zügen ohne Wurf erinnert die Vorgabe an Proben. */
+const ZUEGE_OHNE_WURF = 4;
+
+export function zugvorgabe(post: readonly string[], gelegenheit?: { name: string; heldentyp: string }, ohneWurf = 0): string {
   if (post.every((p) => p.startsWith("[Kampfrunde]"))) return "";
   return `<vorgabe>
 Erzähle in höchstens 120 Wörtern, auch wenn deine früheren Texte länger waren; nur ein Vorlesetext darf länger sein. Fasse zusammen, statt jede Ansage einzeln zu beantworten.
 Bei "wir" oder "alle" handelt die ganze Gruppe, auch wenn nur ein Spieler schreibt, ohne Rückfrage bei den anderen; ausgenommen ist, wer selbst etwas anderes ansagt. Bei "ich" handelt nur der eigene Held.
 Prüfe vorher jede Ansage: Ist der Ausgang offen und hätte Scheitern Folgen (Heimliches, Feindselige umstimmen, Gefahr für Leib und Leben), fordere erst die Probe an und erzähle den Ausgang nach dem Wurf. Ein guter Einfall erleichtert sie. Alles andere gelingt ohne Wurf.${
+    ohneWurf >= ZUEGE_OHNE_WURF
+      ? `\nSeit ${ohneWurf} Zügen hat kein Spieler gewürfelt. Lass bei der nächsten Ansage, die knifflig oder gewagt ist, eine Probe machen, möglichst schon jetzt. Das gilt auch beim Erkunden: Verklemmtes aufbrechen, über Abgründe balancieren, Mechanik durchschauen, verborgene Spuren finden, im Dunkeln lauschen. Scheitern kostet dort Zeit, macht Lärm oder bringt jemanden in Bedrängnis, versperrt aber nie den Weg. Steht wirklich nichts auf dem Spiel, erzwinge keinen Wurf.`
+      : ""
+  }${
     gelegenheit
       ? `\nReihum bekommt jeder Held eine eigene Gelegenheit, jetzt ${gelegenheit.name} (${gelegenheit.heldentyp}): Biete, wenn es zur Lage passt, etwas an, das gerade die Stärken dieses Helden braucht, etwa Handwerk, Kraft, Wissen oder einen Zauber. Was daraus wird, entscheidet der Spieler. Passt es nicht, lass es weg.`
       : ""
