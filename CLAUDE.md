@@ -186,6 +186,8 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
 - Schluss in zwei Schritten (seit 26.12.2026): Der erste Aufruf von `abenteuer_abschliessen` merkt nur vor (`Stand.schluss`), erst nach einer weiteren
   Ansage eines Spielers wird abgeschlossen. Gruppenpunkte (`abschluss.abenteuerpunkteGruppe`, je Schlussszene) teilt der Server unter den
   Überlebenden auf und rundet (eigene Festlegung). So bleibt Zeit für Beute und Abschied.
+- Schlusstafel (seit 26.12.2026): Nach `abschliessen` enthält jede Sicht `schluss` (`src/spiel/schluss.ts`, aus dem Ereignisprotokoll gerechnet, also auch
+  für früher beendete Spiele). Sie steht am Ende des Verlaufs, sobald der Ausklang erzählt und am Tisch vorgelesen ist.
 - Kampfrunde: Liegt das angesagte Ziel schon am Boden, geht der Schlag auf einen anderen Gegner derselben Runde über (eigene Festlegung). Die
   Würfelkarte nennt Ziel und Vorteile (`hinweise`).
 - Hausregel `DSA_HAUSREGEL=harte-kaempfe` (seit 26.12.2026, ohne Angabe aus) in `src/regeln/hausregel.ts`: kürzere, gefährlichere Kämpfe für fünf

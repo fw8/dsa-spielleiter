@@ -105,6 +105,25 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 .ort { text-align: center; margin: 1.2rem 0 .8rem; letter-spacing: .04em; }
 .ort::before, .ort::after { content: " · "; color: var(--rand); }
 
+/* Schlusstafel */
+.schluss { border-color: var(--gold); text-align: center; margin: 1.5rem 0 0; }
+.schluss h1 { font-size: 1.8rem; }
+.schluss > .leise { margin: 0; }
+.schlussich b { display: block; font-family: Georgia, serif; font-size: 1.2rem; }
+.schluss dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: .8rem; margin: 1rem 0; }
+.schluss dd { margin: 0; font: 600 1.4rem Georgia, serif; }
+.schluss dt { font-size: .8rem; color: var(--leise); }
+.schluss table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.schluss th { font-size: .8rem; font-weight: 400; color: var(--leise); }
+.schluss th, .schluss td { padding: .4rem .3rem; border-bottom: 1px solid var(--rand); text-align: right; }
+.schluss tr > :first-child { text-align: left; }
+.schluss tbody tr:last-child td { border: 0; }
+.schluss td .leise { display: block; font-size: .8rem; }
+.schluss tr.eigener b { color: var(--gold); }
+.protokoll.gross .schluss { max-width: 46rem; }
+.protokoll.gross .schluss h1 { font-size: 2.4rem; }
+.protokoll.gross .schluss table { font-size: 1.15rem; }
+
 /* Tisch und Leitung (großer Bildschirm) */
 .tisch { display: grid; grid-template-columns: minmax(0, 1fr) clamp(15rem, 28vw, 21rem); gap: 1.2rem; height: 100dvh; padding: 1.2rem; padding: max(1.2rem, env(safe-area-inset-top)) max(1.2rem, env(safe-area-inset-right)) max(1.2rem, env(safe-area-inset-bottom)) max(1.2rem, env(safe-area-inset-left)); }
 .buehne { overflow-y: auto; padding-right: .4rem; display: flex; flex-direction: column; }

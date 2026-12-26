@@ -4,6 +4,7 @@ import { Plan } from "./Plan.js";
 import { EIGENSCHAFTEN, type Ereignis, type Figur, type Heldentyp } from "../../src/modell.js";
 import type { GruppenEintrag, LeitungSicht, OffeneAnforderung, Sicht, SpielerSicht, TischSicht } from "../../src/spiel/spiel.js";
 import { waffenwerte } from "../../src/regeln/waffen.js";
+import type { Schlusstafel } from "../../src/spiel/schluss.js";
 import { parseWurf, wurfBereich } from "../../src/regeln/wuerfel.js";
 import { bogenhinweise } from "../../src/regeln/bogen.js";
 import { zauberVon } from "../../src/regeln/regelwerk.js";
@@ -127,7 +128,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
               </button>
             </div>
           )}
-          <Protokoll v={v} ich={sicht.spieler.id} bilder={sicht.bilder?.szenen} zettel={sicht.handzettel} beiBild={bildschau.zeige} />
+          <Protokoll v={v} ich={sicht.spieler.id} bilder={sicht.bilder?.szenen} zettel={sicht.handzettel} beiBild={bildschau.zeige} schluss={sicht.schluss && <Schluss tafel={sicht.schluss} titel={sicht.abenteuer} eigener={figur.id} />} />
           {bildschau.schau}
         </>
       )}
@@ -430,6 +431,67 @@ const Wert = ({ name, wert }: { name: string; wert: number }) => (
   </div>
 );
 
+// ------------------------------------------------------------- Schlusstafel
+
+const spielzeit = (minuten: number) => (minuten < 60 ? `${minuten} min` : `${Math.floor(minuten / 60)} h ${minuten % 60} min`);
+
+/** Rückblick nach dem Ende: am Handy steht der eigene Held oben, am Tisch sind alle gleich. */
+function Schluss({ tafel, titel, eigener }: { tafel: Schlusstafel; titel: string; eigener?: string }) {
+  const ich = tafel.helden.find((h) => h.figurId === eigener);
+  const zahlen: [wert: string | number, name: string][] = [
+    [spielzeit(tafel.minuten), "gespielt"],
+    [tafel.orte, "Orte besucht"],
+    [tafel.gegner, "Gegner besiegt"],
+    [`${tafel.proben.gelungen} von ${tafel.proben.gesamt}`, "Proben gelungen"],
+  ];
+  return (
+    <section className="karte schluss" aria-label="Abenteuer bestanden">
+      <p className="leise">{titel}</p>
+      <h1>Abenteuer bestanden</h1>
+      {ich && (
+        <p className="schlussich">
+          <b>{ich.name}</b>
+          {ich.tot ? "ist im Abenteuer gefallen" : `hat jetzt ${ich.abenteuerpunkte} Abenteuerpunkte (Stufe ${ich.stufe})`}
+        </p>
+      )}
+      <dl>
+        {zahlen.map(([wert, name]) => (
+          <div key={name}>
+            <dd>{wert}</dd>
+            <dt>{name}</dt>
+          </div>
+        ))}
+      </dl>
+      <table>
+        <thead>
+          <tr>
+            <th>Held</th>
+            <th>Punkte</th>
+            <th>Ansagen</th>
+            <th>Gewürfelt</th>
+          </tr>
+        </thead>
+        <tbody>
+          {tafel.helden.map((h) => (
+            <tr key={h.figurId} className={h.figurId === eigener ? "eigener" : ""}>
+              <td>
+                <b>{h.name}</b>
+                <span className="leise">
+                  {TYP_NAMEN[h.heldentyp as Heldentyp]}
+                  {h.tot ? " · gefallen" : ""}
+                </span>
+              </td>
+              <td>{h.abenteuerpunkte}</td>
+              <td>{h.ansagen}</td>
+              <td>{h.wuerfe}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- Protokoll
 
 function Protokoll({
@@ -441,8 +503,11 @@ function Protokoll({
   bilder,
   zettel,
   beiBild,
+  schluss,
 }: {
   v: Verbindung;
+  /** Steht nach dem letzten Eintrag, sobald der Meister ausgeredet hat. */
+  schluss?: React.ReactNode;
   ich?: string;
   gross?: boolean;
   ruhig?: boolean;
@@ -454,10 +519,11 @@ function Protokoll({
   beiBild?: (adresse: string) => void;
 }) {
   const ende = useRef<HTMLDivElement>(null);
+  const zeigeSchluss = !!schluss && !v.beschaeftigt && !v.teil;
   // Dem Geschehen folgen; in der Leitung bleibt die Seite stehen.
   useEffect(() => {
     if (!ruhig) ende.current?.scrollIntoView({ block: "end" });
-  }, [v.ereignisse.length, v.teil, ruhig]);
+  }, [v.ereignisse.length, v.teil, ruhig, zeigeSchluss]);
 
   // Ein Szenenbild steht nur dort im Text, wo die Gruppe den Ort zum ersten Mal betritt.
   const gesehen = new Set<string>();
@@ -476,6 +542,7 @@ function Protokoll({
       ))}
       {v.teil && <p className="erzaehlung entsteht">{v.teil}</p>}
       {v.beschaeftigt && !v.teil && <p className="leise denkt">Der Meister überlegt …</p>}
+      {zeigeSchluss && schluss}
       <div ref={ende} className="ende" />
     </section>
   );
@@ -804,6 +871,11 @@ function QrBild({ text }: { text: string }) {
 function TischAnsicht({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
   const vorlesen = useVorlesen(v);
   const [planGross, setPlanGross] = useState(false);
+  // Die Schlusstafel wartet das Vorlesen des Ausklangs ab und bleibt dann stehen, auch wenn später etwas wiederholt wird.
+  const [schlussZeigen, setSchlussZeigen] = useState(false);
+  useEffect(() => {
+    if (sicht.schluss && !v.beschaeftigt && !vorlesen.spricht) setSchlussZeigen(true);
+  }, [sicht.schluss, v.beschaeftigt, vorlesen.spricht]);
   const bildschau = useBildschau();
   const plan = sicht.karte && (
     <div className={planGross ? "karte plankarte gross" : "karte plankarte"}>
@@ -824,6 +896,7 @@ function TischAnsicht({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
           bilder={sicht.bilder?.szenen}
           zettel={sicht.handzettel}
           beiBild={bildschau.zeige}
+          schluss={schlussZeigen && sicht.schluss && <Schluss tafel={sicht.schluss} titel={sicht.abenteuer} />}
         />
       </div>
       {bildschau.schau}
@@ -975,7 +1048,7 @@ function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
             </>
           )}
         </div>
-        <Protokoll v={v} ruhig bilder={sicht.bilder?.szenen} zettel={sicht.handzettel} beiBild={bildschau.zeige} />
+        <Protokoll v={v} ruhig bilder={sicht.bilder?.szenen} zettel={sicht.handzettel} beiBild={bildschau.zeige} schluss={sicht.schluss && <Schluss tafel={sicht.schluss} titel={sicht.abenteuer} />} />
         {bildschau.schau}
       </div>
       <Seitenleiste

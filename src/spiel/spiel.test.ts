@@ -462,9 +462,11 @@ describe("Zustand", () => {
     expect(spiel.abschliessen()).toMatch(/Noch nicht abgeschlossen[\s\S]*Alrik: 20 Silbertaler/);
     expect(spiel.abschliessen()).toMatch(/Noch nicht abgeschlossen/);
     expect(spiel.phase).toBe("spiel");
+    expect(spiel.tischSicht().schluss).toBeUndefined();
     spiel.aktion(anna.id, "Wir teilen gerecht.");
     spiel.abschliessen();
     expect(spiel.figurVon(anna.id)).toMatchObject({ abenteuerpunkte: 100, stufe: 2 });
+    expect(spiel.tischSicht().schluss).toMatchObject({ gegner: 0, helden: [{ name: "Alrik", abenteuerpunkte: 100, ansagen: 1 }, { name: "Bela", ansagen: 0 }] });
     expect(spiel.phase).toBe("beendet");
   });
 

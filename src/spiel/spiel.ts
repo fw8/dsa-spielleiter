@@ -21,6 +21,7 @@ import { angriffshinweis, besteZurParade, waffenwerte } from "../regeln/waffen.j
 import { augenverteilung, istMoeglichesErgebnis, parseWurf, wurfBereich } from "../regeln/wuerfel.js";
 import { erschaffeHeld, type HeldEingabe } from "./heldenerschaffung.js";
 import type { Speicher } from "./speicher.js";
+import { schlusstafel, type Schlusstafel } from "./schluss.js";
 
 import { bereiche, feldName, felderVon, freiesFeld, gleich, kartenSicht, parseFeld, uebergang, type Feld, type KartenSicht, type Spielstein } from "./karte.js";
 
@@ -206,6 +207,8 @@ export interface Reaktion {
 
 interface SichtBasis {
   phase: Phase;
+  /** Erst nach dem Ende des Abenteuers. */
+  schluss?: Schlusstafel;
   /** Wartet der Spielleiter, bis alle Spieler reagiert haben? */
   abwarten: boolean;
   /** Stand der Reaktionen aller handlungsfähigen Helden; leer, wenn nicht abgewartet wird oder noch jemand würfeln muss. */
@@ -1662,10 +1665,16 @@ export class Spiel {
 
   // ------------------------------------------------------------------ Intern
 
+  private schlusstafel(): Schlusstafel {
+    const besiegt = this.stand.npcs.filter((n) => n.lebensenergie && n.lebensenergie.aktuell <= 0);
+    return schlusstafel(this.speicher.ereignisse(), this.stand.figuren, { orte: new Set(this.stand.besucht).size, gegner: besiegt.length });
+  }
+
   private sichtBasis(zeige: (a: Anforderung) => boolean): SichtBasis {
     const laeuft = this.stand.phase !== "vorbereitung";
     return {
       phase: this.stand.phase,
+      schluss: this.stand.phase === "beendet" ? this.schlusstafel() : undefined,
       abenteuer: this.abenteuer.titel,
       kampfstil: this.kampfstil,
       abwarten: this.abwarten,
