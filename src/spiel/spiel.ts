@@ -1083,22 +1083,41 @@ export class Spiel {
     return "Notiert.";
   }
 
+  /** Wer beim Abschluss wie viele Abenteuerpunkte bekommt. Gruppenpunkte teilen sich die Überlebenden, gerundet. */
+  private schlusspunkte(): { figuren: Figur[]; punkte: number } {
+    const { abenteuerpunkteJeHeld = 0, abenteuerpunkteGruppe: gruppe } = this.abenteuer.abschluss;
+    if (!gruppe) return { figuren: this.stand.figuren, punkte: abenteuerpunkteJeHeld };
+    const ort = [...this.stand.besucht, this.stand.aktuelleSzeneId].reverse().find((id) => id in gruppe);
+    if (!ort) throw new Error(`Die Gruppe hat noch keine Schlussszene erreicht. Wechsle zuerst mit szene_wechseln dorthin: ${Object.keys(gruppe).join(", ")}.`);
+    const figuren = this.stand.figuren.filter((f) => zustand(f.lebensenergie.aktuell) !== "tot");
+    return { figuren, punkte: Math.round(gruppe[ort]! / Math.max(1, figuren.length)) };
+  }
+
   abschliessen(): string {
     if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
-    const { abenteuerpunkteJeHeld, belohnung } = this.abenteuer.abschluss;
+    const { belohnung } = this.abenteuer.abschluss;
+    const { figuren, punkte } = this.schlusspunkte();
     if (this.stand.schluss !== "bereit") {
       this.stand.schluss = "vorgemerkt";
       this.speichere();
       const besitz = this.stand.figuren.map((f) => `${f.name}: ${f.silbertaler} Silbertaler${f.inventar.map((g) => `, ${g.anzahl} ${g.name}`).join("")}`);
-      return `Noch nicht abgeschlossen, nur vorgemerkt: Die Spieler sollen das Ende mitgestalten. Vergib jetzt die Belohnung (${belohnung}) und erzähle die Schlussszene, ohne sie zu beenden. Frage dann, wie die gemeinsame Beute geteilt wird, falls das noch offen ist, und was die Helden noch tun oder sagen wollen. Buche die Teilung, wenn sie geantwortet haben, und rufe dann abenteuer_abschliessen noch einmal auf.\nBesitz: ${besitz.join("; ")}`;
+      return `Noch nicht abgeschlossen, nur vorgemerkt: Die Spieler sollen das Ende mitgestalten. Die ${punkte} Abenteuerpunkte je Held für das bestandene Abenteuer bucht der Server beim Abschließen, buche sie nicht selbst. Vergib jetzt die Belohnung (${belohnung}) und erzähle die Schlussszene, ohne sie zu beenden. Frage dann, wie die gemeinsame Beute geteilt wird, falls das noch offen ist, und was die Helden noch tun oder sagen wollen. Buche die Teilung, wenn sie geantwortet haben, und rufe dann abenteuer_abschliessen noch einmal auf.\nBesitz: ${besitz.join("; ")}`;
     }
-    const zeilen = this.stand.figuren.map((f) =>
-      this.wertAendern(f.id, "abenteuerpunkte", abenteuerpunkteJeHeld, "Abenteuer bestanden"),
+    const zeilen = figuren.map((f) =>
+      this.wertAendern(f.id, "abenteuerpunkte", punkte, "Abenteuer bestanden"),
     );
+    // Zwischen zwei Abenteuern erholen sich die Helden vollständig. Tote bleiben tot.
+    for (const f of this.stand.figuren) {
+      if (zustand(f.lebensenergie.aktuell) === "tot") continue;
+      for (const feld of ["lebensenergie", "astralenergie"] as const) {
+        const topf = f[feld];
+        if (topf && topf.aktuell < topf.max) zeilen.push(this.wertAendern(f.id, feld, topf.max - topf.aktuell, "Erholung nach dem Abenteuer"));
+      }
+    }
     this.stand.phase = "beendet";
     this.ereignis("alle", {
       art: "system",
-      text: `Abenteuer bestanden: ${abenteuerpunkteJeHeld} Abenteuerpunkte für jeden Helden.`,
+      text: `Abenteuer bestanden: ${punkte} Abenteuerpunkte für jeden ${figuren.length < this.stand.figuren.length ? "überlebenden " : ""}Helden. Lebens- und Astralenergie der Überlebenden sind wieder voll.`,
     });
     this.speichere();
     return `${zeilen.join("; ")}. Das Abenteuer ist abgeschlossen; erzähle einen kurzen Ausklang.`;

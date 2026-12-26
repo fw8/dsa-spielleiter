@@ -170,7 +170,14 @@ export interface Abenteuer {
    * Der Name steht auf dem Heldenbogen, darf also nichts verraten.
    */
   waffen?: Waffe[];
-  abschluss: { bedingung: string; abenteuerpunkteJeHeld: number; belohnung: string };
+  abschluss: {
+    bedingung: string;
+    /** Feste Punkte für jeden Helden. Entweder dies oder `abenteuerpunkteGruppe`. */
+    abenteuerpunkteJeHeld?: number;
+    /** Punkte für die ganze Gruppe, je nachdem, in welcher Szene (ID) das Abenteuer endet. Der Server teilt sie unter den Überlebenden auf. */
+    abenteuerpunkteGruppe?: Record<string, number>;
+    belohnung: string;
+  };
   /** Herkunft und Raster der `plan`-Angaben in den Szenen. */
   plan?: { quelle: string; raster: string; genauigkeit: string };
   handzettel?: Handzettel[];

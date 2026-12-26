@@ -118,7 +118,9 @@ Nur was in einer der beiden Listen steht, kann ein Held im Kampf führen. Der Na
 `beschreibung` (für die Spieler, muss ohne Bild genügen) und `wann` (nur für den Spielleiter). Ein Bild dazu liegt als
 `zettel-<id>.png` im Bilderordner.
 
-`abschluss` nennt Bedingung, Abenteuerpunkte und Belohnung. `luecken` sammelt alles Unklare.
+`abschluss` nennt Bedingung, Belohnung und die Abenteuerpunkte: entweder `abenteuerpunkteJeHeld` oder, wenn das Heft eine Summe
+für die Gruppe nennt, `abenteuerpunkteGruppe` mit den Punkten je Schlussszene (`{ "szenen-id": 160 }`). Die Summe teilt der
+Server unter den Überlebenden auf. `luecken` sammelt alles Unklare.
 
 ### Prüfen
 

@@ -166,14 +166,15 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Eigene Festlegungen: Diesen Wurf macht der Server, nur für Waffen der Helden mit Bruchfaktor im Abenteuer; ohne eigene Attacke wird mit der
   dafür besten Waffe pariert.
 - Schluss in zwei Schritten (seit 26.12.2026): Der erste Aufruf von `abenteuer_abschliessen` merkt nur vor (`Stand.schluss`), erst nach einer weiteren
-  Ansage eines Spielers wird abgeschlossen. So bleibt Zeit für Beute und Abschied.
+  Ansage eines Spielers wird abgeschlossen. Gruppenpunkte (`abschluss.abenteuerpunkteGruppe`, je Schlussszene) teilt der Server unter den
+  Überlebenden auf und rundet (eigene Festlegung). So bleibt Zeit für Beute und Abschied.
 - Kampfrunde: Liegt das angesagte Ziel schon am Boden, geht der Schlag auf einen anderen Gegner derselben Runde über (eigene Festlegung). Die
   Würfelkarte nennt Ziel und Vorteile (`hinweise`).
 - Hausregel `DSA_HAUSREGEL=harte-kaempfe` (seit 26.12.2026, ohne Angabe aus) in `src/regeln/hausregel.ts`: kürzere, gefährlichere Kämpfe für fünf
   Helden, ausgesucht mit der Kampfsimulation. Rechnet beim Laden eine Kopie des Abenteuers um, steht mit dem Spielbeginn im Spielstand fest.
   Gilt auch für `pnpm kampfsimulation` und `pnpm testrunde`.
 - Erholung (Regelbuch 1 S. 11 und 17, "Das Buch der Regeln" S. 48): Lebens- und Astralenergie kommen erst zwischen zwei Abenteuern zurück,
-  dann vollständig. Regeln späterer Ausgaben (1W6 je Nacht) sind nicht übernommen. Eine Spielrunde dauert 5 Minuten ("Das Buch der Regeln" S. 22).
+  dann vollständig; das bucht `abschliessen` in `spiel.ts` (Tote bleiben tot). Regeln späterer Ausgaben (1W6 je Nacht) sind nicht übernommen. Eine Spielrunde dauert 5 Minuten ("Das Buch der Regeln" S. 22).
 - Weitere Regelscans (seit 26.12.2026) in `material/regelwerk/`: "Das Buch der Regeln" (Basis-Spiel) und "Das Buch der Regeln II" (Ausbau-Spiel),
   je als PDF und als `.txt` aus automatischer Texterkennung (nur zum Suchen, Werte am Scan prüfen). Was aus `archive/` übernommen wird, immer auch
   nach `material/` kopieren; `archive/` selbst nie committen. Bisher nur zum Nachschlagen benutzt; Zauberkosten und -wirkungen weichen dort teils vom Regelbuch 1 ab.

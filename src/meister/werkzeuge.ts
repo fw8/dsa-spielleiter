@@ -274,7 +274,7 @@ export const WERKZEUGE: Werkzeug[] = [
   },
   {
     name: "abenteuer_abschliessen",
-    beschreibung: "Beendet das Abenteuer, sobald die Abschlussbedingung erfüllt ist, und verteilt die Abenteuerpunkte. Geschieht in zwei Schritten: Der erste Aufruf merkt den Schluss nur vor, damit die Spieler noch Beute teilen und handeln können; der zweite, nach ihrer Antwort, schließt ab.",
+    beschreibung: "Beendet das Abenteuer, sobald die Abschlussbedingung erfüllt ist, verteilt die Abenteuerpunkte und füllt Lebens- und Astralenergie der Überlebenden auf (nicht selbst buchen). Geschieht in zwei Schritten: Der erste Aufruf merkt den Schluss nur vor, damit die Spieler noch Beute teilen und handeln können; der zweite, nach ihrer Antwort, schließt ab.",
     felder: {},
     pflicht: [],
     aufruf: (s) => s.abschliessen(),

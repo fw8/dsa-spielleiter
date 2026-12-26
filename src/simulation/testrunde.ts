@@ -165,7 +165,7 @@ function zeile(e: Ereignis): string | undefined {
   }
 }
 
-async function frage(p: (typeof RUNDE)[number], spielerId: string, schluss: string): Promise<string> {
+async function frage(p: (typeof RUNDE)[number], spielerId: string, schluss: string, merkeGesehen = true): Promise<string> {
   const a = (ablage.spieler[spielerId] ??= { gesehen: 0, worte: 0, beitraege: 0, gepasst: 0 });
   const neu = spiel.ereignisseFuer(spielerId).filter((e) => e.id > a.gesehen);
   const sicht = spiel.spielerSicht(spielerId);
@@ -190,7 +190,7 @@ async function frage(p: (typeof RUNDE)[number], spielerId: string, schluss: stri
     antwort = n.result?.trim();
   }
   if (antwort === undefined) throw new Error(`${p.spieler}: keine Antwort`);
-  a.gesehen = neu.at(-1)?.id ?? a.gesehen;
+  if (merkeGesehen) a.gesehen = neu.at(-1)?.id ?? a.gesehen;
   merke();
   return antwort;
 }
@@ -264,7 +264,8 @@ try {
     console.log(`Zug ${ablage.gespielt}: ${beitraege} Beiträge, Spieler ${spielerzeit.toFixed(0)} s, Spielleiter ${leiterzeit.toFixed(0)} s`);
   }
   for (const [id, p] of tisch) {
-    const text = await frage(p, id, "Die Runde macht hier Pause. Verlass deine Rolle: Was war im Ablauf unklar, zäh oder widersprüchlich, wo wusstest du nicht, was du tun kannst, und kamst du genug zum Zug? Höchstens fünf Sätze, nur Konkretes.");
+    // Nicht als gesehen merken: Nach --weiter müssen die Spieler auf die letzte Erzählung noch antworten können.
+    const text = await frage(p, id, "Die Runde macht hier Pause. Verlass deine Rolle: Was war im Ablauf unklar, zäh oder widersprüchlich, wo wusstest du nicht, was du tun kannst, und kamst du genug zum Zug? Höchstens fünf Sätze, nur Konkretes.", false);
     rueckmeldungen.push(`- **${p.spieler}:** ${text.replace(/\s*\n\s*/g, " ")}`);
   }
 } catch (err) {

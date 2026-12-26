@@ -466,6 +466,40 @@ describe("Zustand", () => {
     expect(spiel.figurVon(anna.id)).toMatchObject({ abenteuerpunkte: 100, stufe: 2 });
     expect(spiel.phase).toBe("beendet");
   });
+
+  it("teilt Gruppenpunkte nach der Schlussszene unter den Überlebenden auf", () => {
+    const start = ABENTEUER.startSzeneId;
+    const mit = (abenteuerpunkteGruppe: Record<string, number>) => ({ ...ABENTEUER, abschluss: { bedingung: "", belohnung: "", abenteuerpunkteGruppe } });
+    const { spiel, anna, alrik, bela } = aufbau([], mit({ [start]: 75 }));
+    const tot = spiel.heldErschaffen(spiel.spielerAnlegen("Caro").id, { ...HELD, name: "Caro" }).figur;
+    spiel.wertAendern(tot.id, "lebensenergie", -tot.lebensenergie.max, "Treffer");
+    expect(spiel.abschliessen()).toContain("Die 38 Abenteuerpunkte je Held");
+    spiel.aktion(anna.id, "Wir ziehen heim.");
+    spiel.abschliessen();
+    expect([alrik, bela, tot].map((f) => f.abenteuerpunkte)).toEqual([38, 38, 0]);
+
+    const anderswo = ABENTEUER.szenen.find((s) => s.id !== start)!.id;
+    expect(() => aufbau([], mit({ [anderswo]: 75 })).spiel.abschliessen()).toThrow(/keine Schlussszene/);
+    expect(pruefeAbenteuer(mit({ [start]: 75 }))).toEqual([]);
+    expect(pruefeAbenteuer(mit({ nirgends: 75 }))).toEqual([expect.stringContaining("nirgends")]);
+  });
+
+  it("füllt beim Abschluss Lebens- und Astralenergie auf, Tote bleiben tot", () => {
+    const { spiel, anna, alrik, bela } = aufbau();
+    const caro = spiel.spielerAnlegen("Caro");
+    const tot = spiel.heldErschaffen(caro.id, { ...HELD, name: "Caro" }).figur;
+    alrik.astralenergie = { aktuell: 0, max: 30 };
+    spiel.wertAendern(alrik.id, "lebensenergie", -10, "Treffer");
+    spiel.wertAendern(bela.id, "lebensenergie", 3 - bela.lebensenergie.aktuell, "Treffer"); // bewusstlos
+    spiel.wertAendern(tot.id, "lebensenergie", -tot.lebensenergie.max, "Treffer");
+    spiel.abschliessen();
+    expect(alrik.lebensenergie.aktuell).toBe(22); // nur vorgemerkt, noch keine Erholung
+    spiel.aktion(anna.id, "Wir ziehen heim.");
+    expect(spiel.abschliessen()).toContain("lebensenergie 22 -> 32");
+    expect(alrik).toMatchObject({ lebensenergie: { aktuell: 32 }, astralenergie: { aktuell: 30 } });
+    expect(bela.lebensenergie.aktuell).toBe(bela.lebensenergie.max);
+    expect(tot.lebensenergie.aktuell).toBe(0);
+  });
 });
 
 /** Sprachmodell, das vorgegebene Antworten abspielt und die Anfragen mitschreibt. */

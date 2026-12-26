@@ -68,6 +68,13 @@ export function pruefeAbenteuer(a: Abenteuer): string[] {
     zettel.add(z.id);
     if (!z.beschreibung?.trim()) fehler.push(`Handzettel ${z.id}: Beschreibung fehlt, er muss auch ohne Bild verständlich sein`);
   }
+  const { abenteuerpunkteJeHeld: jeHeld, abenteuerpunkteGruppe: gruppe } = a.abschluss;
+  if ((jeHeld === undefined) === (gruppe === undefined)) fehler.push("Abschluss: genau eines von abenteuerpunkteJeHeld und abenteuerpunkteGruppe angeben");
+  if (gruppe && !Object.keys(gruppe).length) fehler.push("Abschluss: abenteuerpunkteGruppe ist leer");
+  for (const [id, punkte] of Object.entries(gruppe ?? {})) {
+    if (!szenen.has(id)) fehler.push(`Abschluss: unbekannte Szene ${id}`);
+    if (!(Number.isInteger(punkte) && punkte >= 0)) fehler.push(`Abschluss: ungültige Abenteuerpunkte für ${id}`);
+  }
   if (!szenen.has(a.startSzeneId)) fehler.push(`Startszene fehlt: ${a.startSzeneId}`);
   for (const s of a.szenen) {
     for (const g of s.ausgaenge) {
