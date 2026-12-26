@@ -119,6 +119,9 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   jedem betretenen Raum stehen (getrennte Gruppe), der Spielstand kennt aber weiter nur eine gemeinsame Szene.
   Die Aufstellung ist nur Anschauung: Regeln für Bewegung und Reichweite sind nicht gegen das Regelbuch
   geprüft und nicht umgesetzt.
+- Aufgeteilte Gruppe (seit 26.12.2026): `aufstellen` stellt Helden auch in Räume gleich neben betretenen; der Raum gilt dann als betreten (`erschliesse`),
+  die Szene bleibt. Schieben am Tisch öffnet keine Räume. Unmögliche Zuordnungen werden einzeln abgelehnt, Besiegte versperren kein Feld.
+  `zugvorgabe` erinnert an den Abgleich der Karte mit der Erzählung.
 - **Bilder sind Beiwerk** (Entscheidung 24.12.2026): Das Spiel ohne Bilder bleibt der wichtigste Betrieb. Keine Funktion darf ein
   Bild voraussetzen, alles Spielwichtige steht in Text, Karte oder Bogen; stabile Bilderzeugung ist zu aufwendig, um darauf zu bauen.
   Zurückgestellt, nicht verworfen: Bilder während des Spiels erzeugen. Noch offen: Szenenbild nur im Fließtext statt auch fest

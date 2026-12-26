@@ -934,6 +934,8 @@ describe("Vorgabe je Zug", () => {
   it("erinnert nach vier Zügen ohne Wurf an Proben, ein Wurf setzt zurück", () => {
     const { spiel, alrik } = aufbau();
     expect([0, 1, 2, 3, 4].map(() => spiel.zaehleZugOhneWurf())).toEqual([0, 1, 2, 3, 4]);
+    expect(zugvorgabe(["[Leitung] ..."])).not.toContain("aufstellen");
+    expect(zugvorgabe(["[Leitung] ..."], undefined, 0, true)).toContain("aufstellen");
     expect(zugvorgabe(["[Leitung] ..."], undefined, 3)).not.toContain("kein Spieler gewürfelt");
     expect(zugvorgabe(["[Leitung] ..."], undefined, 4)).toContain("Seit 4 Zügen hat kein Spieler gewürfelt");
     spiel.probeAnfordern(alrik.id, "mut", 0, "Test");

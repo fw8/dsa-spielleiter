@@ -10,6 +10,7 @@ import {
   type Figur,
   type NpcVorlage,
   type Waffe,
+  Szene,
 } from "../modell.js";
 import { istSchild, schutzAusInventar } from "../regeln/schutz.js";
 import { magieAnfaelligkeit, stufeAusAp, zustand, type Zustand } from "../regeln/helden.js";
@@ -1438,7 +1439,11 @@ export class Spiel {
     });
   }
 
-  /** Kurzfassung für den Kopf jeder Nachricht an den Spielleiter. */
+  /** Sieht die Runde gerade eine Karte? */
+  get hatKarte(): boolean {
+    return !!this.szene(this.stand.aktuelleSzeneId).plan?.length;
+  }
+
   get kampfstil(): Kampfstil {
     const vorgabe = process.env.DSA_KAMPFSTIL as Kampfstil;
     return this.stand.kampfstil ?? (KAMPFSTILE.includes(vorgabe) ? vorgabe : "normal");
@@ -1451,6 +1456,7 @@ export class Spiel {
     this.speichere();
   }
 
+  /** Kurzfassung für den Kopf jeder Nachricht an den Spielleiter. */
   kurzstand(): string {
     const helden = this.stand.figuren.map((f) => {
       const asp = f.astralenergie ? `, ASP ${f.astralenergie.aktuell}/${f.astralenergie.max}` : "";
@@ -1481,41 +1487,86 @@ export class Spiel {
   /**
    * Der Spielleiter stellt Helden oder NPCs der aktuellen Szene auf Felder des Plans.
    * Nur Anschauung für die Runde: Bewegung und Reichweite haben keine Regelfolgen.
+   * Was nicht geht, wird einzeln abgelehnt und verwirft die übrigen Zuordnungen nicht.
+   * Mit `nebenraeume` dürfen Helden auch einen Raum neben einem schon betretenen betreten,
+   * ohne dass die Szene wechselt: So stimmt die Karte, wenn sich die Gruppe aufteilt.
    */
-  aufstellen(zuordnungen: { id: string; feld: string }[]): string {
+  aufstellen(zuordnungen: { id: string; feld: string }[], nebenraeume = true): string {
     const szene = this.szene(this.stand.aktuelleSzeneId);
     if (!szene.plan?.length) throw new Error(`Für ${szene.id} gibt es keinen Grundriss; hier wird nichts aufgestellt.`);
-    const neu = { ...this.stand.positionen };
+    const alt = this.stand.positionen ?? {};
+    const neu = { ...alt };
+    const abgelehnt: string[] = [];
+    const gestellt = new Set<string>();
+    const raumVon = (feld: Feld, szenen: Szene[]) => szenen.find((s) => felderVon(s).some((f) => gleich(f, feld)));
+    const fuerHelden = this.abenteuer.szenen.filter((s) => this.stand.besucht.includes(s.id) || (nebenraeume && this.istNebenan(s.id)));
     for (const z of zuordnungen) {
-      const feld = parseFeld(z.feld);
-      this.pruefeStein(z.id);
-      // Helden dürfen auch in schon betretenen Nachbarräumen stehen: so lässt sich eine getrennte Gruppe zeigen.
-      const istHeld = this.stand.figuren.some((f) => f.id === z.id);
-      const erlaubt = istHeld ? this.abenteuer.szenen.filter((s) => this.stand.besucht.includes(s.id)) : [szene];
-      if (!erlaubt.some((s) => felderVon(s).some((f) => gleich(f, feld)))) {
-        throw new Error(
-          istHeld
-            ? `${feldName(feld)} liegt in keinem Raum, den die Helden schon betreten haben. Felder dieser Szene: ${bereiche(szene)}`
-            : `${feldName(feld)} gehört nicht zu ${szene.id}. Felder dieser Szene: ${bereiche(szene)}`,
-        );
+      try {
+        const feld = parseFeld(z.feld);
+        this.pruefeStein(z.id);
+        // Helden dürfen auch in anderen Räumen stehen: so lässt sich eine getrennte Gruppe zeigen.
+        const istHeld = this.stand.figuren.some((f) => f.id === z.id);
+        if (!raumVon(feld, istHeld ? fuerHelden : [szene])) {
+          throw new Error(
+            istHeld
+              ? `${feldName(feld)} liegt in keinem Raum, den die Helden schon betreten haben${nebenraeume ? " oder der gleich daneben liegt" : ""}. Felder dieser Szene: ${bereiche(szene)}`
+              : `${feldName(feld)} gehört nicht zu ${szene.id}. Felder dieser Szene: ${bereiche(szene)}`,
+          );
+        }
+        neu[z.id] = feld;
+        gestellt.add(z.id);
+      } catch (err) {
+        abgelehnt.push(err instanceof Error ? err.message : String(err));
       }
-      neu[z.id] = feld;
     }
-    // Erst am Ende prüfen: So können zwei in einem Aufruf die Plätze tauschen.
-    for (const z of zuordnungen) {
-      const dort = Object.entries(neu).find(([id, f]) => id !== z.id && gleich(f, neu[z.id]!) && this.stehtHier(id));
-      if (dort) throw new Error(`Auf ${feldName(neu[z.id]!)} steht schon ${dort[0]}.`);
+    // Erst am Ende prüfen: So können zwei in einem Aufruf die Plätze tauschen. Wer weichen muss, kann
+    // dadurch einem anderen im Weg stehen, deshalb von vorn, bis alles passt. Wer zuerst genannt ist, hat Vorrang.
+    for (let konflikt = true; konflikt; ) {
+      konflikt = false;
+      for (const id of [...gestellt].reverse()) {
+        const dort = Object.keys(neu).find((x) => x !== id && gleich(neu[x]!, neu[id]!) && this.stehtHier(x) && !this.liegt(x) && !this.liegt(id));
+        if (!dort) continue;
+        abgelehnt.push(`Auf ${feldName(neu[id]!)} steht schon ${dort}.`);
+        gestellt.delete(id);
+        if (alt[id]) neu[id] = alt[id];
+        else delete neu[id];
+        konflikt = true;
+        break;
+      }
     }
+    if (!gestellt.size && abgelehnt.length) throw new Error(abgelehnt.join(" "));
     this.stand.positionen = neu;
+    const betreten = [...gestellt].flatMap((id) => {
+      const raum = this.stand.figuren.some((f) => f.id === id) ? raumVon(neu[id]!, fuerHelden) : undefined;
+      return raum && !this.stand.besucht.includes(raum.id) ? [raum.id] : [];
+    });
+    for (const id of new Set(betreten)) this.erschliesse(id);
     this.speichere();
-    return this.aufstellungsZeilen().join("\n");
+    return [
+      ...this.aufstellungsZeilen(),
+      ...[...new Set(betreten)].map((id) => `${id} ist damit betreten und auf der Karte zu sehen; die Beschreibung liefert szene_nachschlagen.`),
+      ...(abgelehnt.length ? [`Nicht umgestellt: ${abgelehnt.join(" ")}`] : []),
+    ].join("\n");
   }
 
-  /** Jemand am Tisch schiebt einen Spielstein: Spieler nur den eigenen Helden, die Leitung jeden. */
+  /** Führt aus einem betretenen Raum ein offener oder entdeckter Ausgang dorthin? */
+  private istNebenan(szeneId: string): boolean {
+    return this.stand.besucht.some((id) =>
+      this.szene(id).ausgaenge.some((g) => g.nach === szeneId && (!g.verborgen || this.stand.entdeckt.includes(`${id}>${szeneId}`))),
+    );
+  }
+
+  /** Besiegte und Tote liegen am Boden und versperren ihr Feld nicht. */
+  private liegt(id: string): boolean {
+    const wer = this.stand.figuren.find((f) => f.id === id) ?? this.stand.npcs.find((n) => n.id === id);
+    return (wer?.lebensenergie?.aktuell ?? 1) <= 0;
+  }
+
+  /** Jemand am Tisch schiebt einen Spielstein: Spieler nur den eigenen Helden, die Leitung jeden. Neue Räume öffnet das nicht. */
   bewegen(id: string, feld: Feld, spielerId?: string): void {
     if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
     if (spielerId !== undefined && this.figurVon(spielerId)?.id !== id) throw new Error("Du kannst nur deinen eigenen Helden bewegen.");
-    this.aufstellen([{ id, feld: feldName(feld) }]);
+    this.aufstellen([{ id, feld: feldName(feld) }], false);
   }
 
   private pruefeStein(id: string): void {
@@ -1575,16 +1626,21 @@ export class Spiel {
         steine.push({ id: n.id, name: n.name, art: "npc", x: feld.x, y: feld.y, besiegt: (n.lebensenergie?.aktuell ?? 1) <= 0 });
       }
     }
-    return steine;
+    // Wer liegt, wird zuerst gezeichnet: Steht jemand auf demselben Feld, bleibt der sichtbar.
+    return steine.sort((a, b) => Number(b.besiegt) - Number(a.besiegt));
   }
 
   private aufstellungsZeilen(): string[] {
     const szene = this.szene(this.stand.aktuelleSzeneId);
     if (!szene.plan?.length) return [];
-    const steine = this.steine().map((s) => `${s.id} ${feldName(s)}`);
+    // Wer woanders steht, bekommt seinen Raum dazu: So fällt auf, wenn die Erzählung ihn längst weitergeführt hat.
+    const steine = this.steine().map((s) => {
+      const raum = this.abenteuer.szenen.find((x) => this.stand.besucht.includes(x.id) && felderVon(x).some((f) => gleich(f, s)));
+      return `${s.id} ${feldName(s)}${raum && raum.id !== szene.id ? ` (in ${raum.id})` : ""}`;
+    });
     const ausgaenge = szene.ausgaenge.flatMap((g) => {
       const u = uebergang(szene, this.szene(g.nach));
-      return u ? [`nach ${g.nach} bei ${feldName(u.innen)}`] : [];
+      return u ? [`nach ${g.nach} bei ${feldName(u.innen)} (dort ${bereiche(this.szene(g.nach))})`] : [];
     });
     return [
       `Karte: Felder dieser Szene ${bereiche(szene)}. Ausgänge: ${ausgaenge.join(", ") || "keine auf der Karte"}. Aufstellung: ${steine.join(", ") || "niemand"}`,
@@ -1782,6 +1838,11 @@ export class Spiel {
     const von = this.stand.aktuelleSzeneId;
     this.stand.aktuelleSzeneId = szeneId;
     this.stelleHeldenAuf(von === szeneId ? undefined : von, mit);
+    this.erschliesse(szeneId);
+  }
+
+  /** Zum ersten Mal in einem Raum: Er kommt auf die Karte, und wer dort wartet, ist im Spiel. */
+  private erschliesse(szeneId: string): void {
     if (this.stand.besucht.includes(szeneId)) return;
     this.bevoelkere(szeneId);
     for (const eintrag of this.szene(szeneId).npcs) {

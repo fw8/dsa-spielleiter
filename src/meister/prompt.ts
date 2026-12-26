@@ -14,7 +14,7 @@ import { waffenwerte } from "../regeln/waffen.js";
 /** Ab so vielen Zügen ohne Wurf erinnert die Vorgabe an Proben. */
 const ZUEGE_OHNE_WURF = 4;
 
-export function zugvorgabe(post: readonly string[], gelegenheit?: { name: string; heldentyp: string }, ohneWurf = 0): string {
+export function zugvorgabe(post: readonly string[], gelegenheit?: { name: string; heldentyp: string }, ohneWurf = 0, mitKarte = false): string {
   if (post.every((p) => p.startsWith("[Kampfrunde]"))) return "";
   return `<vorgabe>
 Erzähle in höchstens 120 Wörtern, auch wenn deine früheren Texte länger waren; nur ein Vorlesetext darf länger sein. Fasse zusammen, statt jede Ansage einzeln zu beantworten.
@@ -26,6 +26,10 @@ Prüfe vorher jede Ansage: Ist der Ausgang offen und hätte Scheitern Folgen (He
   }${
     gelegenheit
       ? `\nReihum bekommt jeder Held eine eigene Gelegenheit, jetzt ${gelegenheit.name} (${gelegenheit.heldentyp}): Biete, wenn es zur Lage passt, etwas an, das gerade die Stärken dieses Helden braucht, etwa Handwerk, Kraft, Wissen oder einen Zauber. Was daraus wird, entscheidet der Spieler. Passt es nicht, lass es weg.`
+      : ""
+  }${
+    mitKarte
+      ? `\nDie Runde sieht die Karte. Vergleiche vor dem Erzählen die Zeile "Karte" im Stand mit dem, was jetzt geschieht: Steht ein Held danach woanders (anderer Raum, an einer Tür, bei einer Person), stelle ihn mit aufstellen um, auch wenn sich die Gruppe auf mehrere Räume verteilt.`
       : ""
   }
 </vorgabe>`;
@@ -103,7 +107,7 @@ In Räumen mit Grundriss sieht die Runde eine Karte: die schon betretenen Räume
 - Die Aufstellung ist nur Anschauung. Für Bewegung und Reichweite gibt es hier keine Regeln: leite daraus keine Zuschläge, Verbote oder Zusatzangriffe ab.
 - Stelle auch Helden um, wenn die Erzählung sie eindeutig an einen Ort stellt, etwa vor eine Tür: Die Zeile "Karte" nennt zu jedem Ausgang das Feld davor.
 - szene_wechseln verlangt im Feld helden, wer wirklich hindurchgeht. Spricht ein Spieler nur für sich ("Ich gehe zur nächsten Tür"), geht nur sein Held; die anderen bleiben stehen, bis jemand etwas anderes ansagt. Spricht er für die Gruppe ("Wir gehen weiter"), gehen alle mit. Öffnet jemand nur eine Tür oder schaut hinein, ist es "keiner". Solange eine Tür zu ist, wechselst du die Szene nicht: Der Wechsel deckt den Raum für alle auf. Was dahinter ist, erfährst du mit szene_nachschlagen. Was du erzählst und was die Karte zeigt, muss übereinstimmen.
-- Trennt sich die Gruppe, darfst du einzelne Helden auch auf Felder schon betretener Nachbarräume stellen. Die Szene bleibt die, in der gerade gespielt wird; NPCs stehen nur in ihr.
+- Trennt sich die Gruppe, stelle jeden Helden mit aufstellen in den Raum, in dem er wirklich ist. Das geht in allen schon betretenen Räumen und in denen gleich daneben; ein neuer Raum gilt damit als betreten und wird aufgedeckt, also nur, wenn der Held wirklich hineingeht. Die Szene bleibt die, in der gerade gespielt wird; NPCs stehen nur in ihr.
 - Flieht ein NPC, holt er Hilfe oder begleitet er die Gruppe, versetze ihn mit npc_versetzen, auch wenn die Helden den Ort noch nicht betreten haben. Sonst steht er im Stand am falschen Ort.
 - Nenne in der Erzählung keine Feldnamen.
 

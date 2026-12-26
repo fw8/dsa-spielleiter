@@ -133,7 +133,7 @@ describe("Karte", () => {
     spiel.szeneWechseln("kammer");
     expect([ort(spiel, alrik.id), ort(spiel, bela.id)]).toEqual(["C4", "B4"]);
     expect(ort(spiel, "ratte_1")).toBeUndefined();
-    expect(spiel.kurzstand()).toContain(`Karte: Felder dieser Szene A4-E6. Ausgänge: nach gang bei C4, nach gruft bei C6. Aufstellung: ${alrik.id} C4, ${bela.id} B4`);
+    expect(spiel.kurzstand()).toContain(`Karte: Felder dieser Szene A4-E6. Ausgänge: nach gang bei C4 (dort C1-C3), nach gruft bei C6 (dort C7-C8). Aufstellung: ${alrik.id} C4, ${bela.id} B4`);
 
     expect(fuehreWerkzeugAus(spiel, "aufstellen", { wer: "ratte_1:E6" })).toMatchObject({ fehler: false });
     expect(ort(spiel, "ratte_1")).toBe("E6");
@@ -143,7 +143,8 @@ describe("Karte", () => {
     // Zwei tauschen in einem Aufruf die Plätze; zu zweit auf einem Feld geht weiterhin nicht.
     spiel.aufstellen([{ id: alrik.id, feld: "B4" }, { id: bela.id, feld: "C4" }]);
     expect([ort(spiel, alrik.id), ort(spiel, bela.id)]).toEqual(["B4", "C4"]);
-    expect(() => spiel.aufstellen([{ id: alrik.id, feld: "D5" }, { id: bela.id, feld: "D5" }])).toThrow(/steht schon/);
+    expect(spiel.aufstellen([{ id: alrik.id, feld: "D5" }, { id: bela.id, feld: "D5" }])).toContain("Nicht umgestellt: Auf D5 steht schon");
+    expect([ort(spiel, alrik.id), ort(spiel, bela.id)]).toEqual(["D5", "C4"]);
 
     // Zurück im Gang bleibt die Ratte in der Kammer und steht dort noch, wenn die Helden wiederkommen.
     spiel.szeneWechseln("gang");
@@ -168,6 +169,36 @@ describe("Karte", () => {
     spiel.szeneWechseln("gang", [alrik.id]);
     spiel.szeneWechseln("kammer");
     expect([ort(spiel, alrik.id), ort(spiel, bela.id)]).toEqual(["C4", "A6"]);
+  });
+
+  it("zeigt eine aufgeteilte Gruppe auch in Nebenräumen, die noch keine Szene waren", () => {
+    const { spiel, anna, alrik, bela } = aufbau();
+    spiel.szeneWechseln("gang");
+    // Spieler und Leitung öffnen durch Schieben keinen neuen Raum, der Spielleiter schon.
+    expect(() => spiel.bewegen(alrik.id, { x: 5, y: 2 }, anna.id)).toThrow(/keinem Raum/);
+    // Die Gruft liegt hinter einer unentdeckten Geheimtür: Das wird abgelehnt, der Rest gilt trotzdem.
+    const antwort = spiel.aufstellen([{ id: alrik.id, feld: "B5" }, { id: bela.id, feld: "C7" }]);
+    expect(antwort).toMatch(new RegExp(`${alrik.id} B5 \\(in kammer\\)[\\s\\S]*kammer ist damit betreten[\\s\\S]*Nicht umgestellt: C7`));
+    expect([ort(spiel, alrik.id), ort(spiel, bela.id)]).toEqual(["B5", "C2"]);
+    expect(spiel.tischSicht().szene!.id).toBe("gang");
+    expect(spiel.meisterSicht().npcs).toEqual([]); // die Ratte wartet in der Kammer
+    spiel.szeneWechseln("kammer", [bela.id]);
+    expect(ort(spiel, alrik.id)).toBe("B5");
+    expect(spiel.meisterSicht().npcs.map((n) => n.id)).toEqual(["ratte_1"]);
+  });
+
+  it("lässt Helden über Besiegte steigen und verwirft nur unmögliche Zuordnungen", () => {
+    const { spiel, alrik, bela } = aufbau();
+    spiel.szeneWechseln("gang");
+    spiel.szeneWechseln("kammer");
+    spiel.aufstellen([{ id: "ratte_1", feld: "D5" }]);
+    // Alrik darf nicht auf das Feld der Ratte und bleibt stehen; Bela, der auf Alriks Platz wollte, deshalb auch.
+    expect(() => spiel.aufstellen([{ id: alrik.id, feld: "D5" }, { id: bela.id, feld: "C4" }])).toThrow(/steht schon ratte_1.*steht schon/);
+    expect([ort(spiel, alrik.id), ort(spiel, bela.id)]).toEqual(["C4", "B4"]);
+    spiel.wertAendern("ratte_1", "lebensenergie", -10, "Treffer");
+    spiel.aufstellen([{ id: alrik.id, feld: "D5" }]);
+    expect(ort(spiel, alrik.id)).toBe("D5");
+    expect(spiel.tischSicht().karte!.steine[0]!.id).toBe("ratte_1"); // zuerst gezeichnet, liegt also unten
   });
 
   it("lässt Spieler nur den eigenen Helden schieben und stellt Gegner in der Kampfrunde dazu", () => {

@@ -40,7 +40,7 @@ export class Runde {
         const gelegenheit = angesagt ? this.spiel.naechsteGelegenheit() : undefined;
         const ohneWurf = angesagt ? this.spiel.zaehleZugOhneWurf() : 0;
         await this.meister.zug(
-          post.length ? `<stand>\n${this.spiel.kurzstand()}\n</stand>\n\n${[post.join("\n"), zugvorgabe(post, gelegenheit, ohneWurf)].filter(Boolean).join("\n\n")}` : undefined,
+          post.length ? `<stand>\n${this.spiel.kurzstand()}\n</stand>\n\n${[post.join("\n"), zugvorgabe(post, gelegenheit, ohneWurf, this.spiel.hatKarte)].filter(Boolean).join("\n\n")}` : undefined,
         );
       }
     } catch (err) {

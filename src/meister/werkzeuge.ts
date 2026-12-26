@@ -88,7 +88,7 @@ export const WERKZEUGE: Werkzeug[] = [
   {
     name: "aufstellen",
     beschreibung:
-      "Stellt Helden oder NPCs der aktuellen Szene auf Felder der Karte, die die Runde am Tisch sieht. Nimm es, wenn Gegner sichtbar auftreten oder sich jemand deutlich bewegt. Nur Anschauung, ohne Regelfolgen. Die Felder der Szene und die jetzige Aufstellung stehen im Stand unter \"Karte\". Helden stellen sich beim Betreten selbst an den Eingang, Spieler verschieben ihren Helden auch selbst.",
+      "Stellt Helden oder NPCs der aktuellen Szene auf Felder der Karte, die die Runde am Tisch sieht. Nimm es, wenn Gegner sichtbar auftreten oder sich jemand deutlich bewegt. Teilt sich die Gruppe auf, stelle Helden auch in andere betretene Räume oder in einen Raum gleich daneben, der dadurch als betreten gilt. Nur Anschauung, ohne Regelfolgen. Die Felder der Szene und die jetzige Aufstellung stehen im Stand unter \"Karte\". Helden stellen sich beim Betreten selbst an den Eingang, Spieler verschieben ihren Helden auch selbst.",
     felder: {
       wer: text('Zuordnungen als "ID:Feld", mehrere mit Komma: "goblin_1:K8, held_2:L9". Feld = Zeilenbuchstabe und Spalte.'),
     },
