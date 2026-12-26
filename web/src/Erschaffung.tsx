@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { EIGENSCHAFTEN, HELDENTYPEN, type Eigenschaft, type Heldentyp } from "../../src/modell.js";
 import { erfuelltVoraussetzungen } from "../../src/regeln/helden.js";
 import { regelwerk, type Preis } from "../../src/regeln/regelwerk.js";
@@ -11,34 +11,48 @@ const preis = (p?: Preis) =>
   p ? `${p.betrag} ${{ heller: "Heller", silbertaler: "Silbertaler", dukaten: "Dukaten" }[p.einheit]}` : "gratis";
 const w6 = (v: string) => (/^[1-6]$/.test(v) ? Number(v) : undefined);
 
-/** Würfelt einen W6 für ein Feld; wie beim Eintippen bleibt der Wert bis zum Erschaffen änderbar. */
-const W6Knopf = ({ fuer, setze }: { fuer: string; setze: (augen: string) => void }) => (
+const W6Knopf = ({ fuer, wuerfeln }: { fuer: string; wuerfeln: () => void }) => (
   <button type="button" className="wuerfelknopf" title={`${fuer} würfeln`} aria-label={`${fuer} würfeln`}
     onClick={() => {
       gibTonFrei();
-      wuerfelklang();
-      setze(String(1 + Math.floor(Math.random() * 6)));
+      wuerfeln();
     }}
   >
     🎲
   </button>
 );
 
+const LEER: Record<Eigenschaft, string> = { mut: "", klugheit: "", charisma: "", geschicklichkeit: "", koerperkraft: "" };
+
 /** Der Spieler würfelt am Tisch und trägt die Augen ein; gerechnet wird wie auf dem Server. */
 export function Erschaffung({ spielerName, anlegen, abbrechen }: { spielerName: string; anlegen: (e: HeldEingabe) => void; abbrechen?: () => void }) {
   const [name, setName] = useState("");
-  const [wuerfe, setWuerfe] = useState<Record<Eigenschaft, string>>({
-    mut: "",
-    klugheit: "",
-    charisma: "",
-    geschicklichkeit: "",
-    koerperkraft: "",
-  });
+  const [wuerfe, setWuerfe] = useState(LEER);
   const [geld, setGeld] = useState("");
   const [typ, setTyp] = useState<Heldentyp>("abenteurer");
   const [waffe, setWaffe] = useState("");
   const [ruestung, setRuestung] = useState("");
   const [schild, setSchild] = useState(false);
+
+  /**
+   * Würfelknopf: Ein leeres Feld bekommt seinen Wurf. Ein zweiter Wurf auf ein gefülltes Feld beginnt einen neuen Satz,
+   * alle anderen Felder sind wieder offen; sonst ließe sich jedes Feld einzeln bis zur 6 würfeln.
+   */
+  const letzterWurf = useRef(0);
+  const wuerfle = (feld: Eigenschaft | "geld") => {
+    // Ein versehentlicher Doppeltipp soll nicht alles löschen.
+    if (Date.now() - letzterWurf.current < 500 && (feld === "geld" ? geld : wuerfe[feld])) return;
+    letzterWurf.current = Date.now();
+    wuerfelklang();
+    const augen = String(1 + Math.floor(Math.random() * 6));
+    if (feld === "geld") {
+      if (geld) setWuerfe(LEER);
+      setGeld(augen);
+    } else {
+      if (wuerfe[feld]) setGeld("");
+      setWuerfe({ ...(wuerfe[feld] ? LEER : wuerfe), [feld]: augen });
+    }
+  };
 
   const vollstaendig = EIGENSCHAFTEN.every((e) => w6(wuerfe[e]) !== undefined);
   const werte = Object.fromEntries(EIGENSCHAFTEN.map((e) => [e, (w6(wuerfe[e]) ?? 0) + 7])) as Record<Eigenschaft, number>;
@@ -81,7 +95,7 @@ export function Erschaffung({ spielerName, anlegen, abbrechen }: { spielerName: 
       }}
     >
       <h2>Willkommen, {spielerName}</h2>
-      <p className="leise">Erschaffe deinen Helden. Würfle mit einem echten W6 und trage die Augen ein, oder tippe auf den Würfel.</p>
+      <p className="leise">Erschaffe deinen Helden. Würfle mit einem echten W6 und trage die Augen ein, oder tippe auf den Würfel. Würfelst du ein Feld damit ein zweites Mal, sind alle anderen Würfe wieder offen.</p>
       {abbrechen && <p>Dein bisheriger Held bleibt, bis du unten den neuen erschaffst.</p>}
 
       <label>
@@ -101,7 +115,7 @@ export function Erschaffung({ spielerName, anlegen, abbrechen }: { spielerName: 
               value={wuerfe[e]}
               onChange={(ev) => setWuerfe({ ...wuerfe, [e]: ev.target.value.replace(/[^1-6]/g, "").slice(-1) })}
             />
-            <W6Knopf fuer={EIGENSCHAFT_NAMEN[e]} setze={(augen) => setWuerfe((w) => ({ ...w, [e]: augen }))} />
+            <W6Knopf fuer={EIGENSCHAFT_NAMEN[e]} wuerfeln={() => wuerfle(e)} />
             <b className="wert">{w6(wuerfe[e]) !== undefined ? werte[e] : "–"}</b>
           </label>
         ))}
@@ -137,7 +151,7 @@ export function Erschaffung({ spielerName, anlegen, abbrechen }: { spielerName: 
             value={geld}
             onChange={(e) => setGeld(e.target.value.replace(/[^1-6]/g, "").slice(-1))}
           />
-          <W6Knopf fuer="Startkapital" setze={setGeld} />
+          <W6Knopf fuer="Startkapital" wuerfeln={() => wuerfle("geld")} />
           <b className="wert">{kapital ?? "–"}</b>
         </label>
         <label>
