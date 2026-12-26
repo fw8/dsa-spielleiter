@@ -3,6 +3,7 @@ import { pruefeAbenteuer } from "../abenteuer/laden.js";
 import { antwort } from "../meister/attrappe.js";
 import { ClaudeCodeMeister, type Abfrage } from "../meister/claudecode.js";
 import { systemprompt, zugvorgabe } from "../meister/prompt.js";
+import { bogenhinweise } from "../regeln/bogen.js";
 import { regelwerk } from "../regeln/regelwerk.js";
 import { Meister, type Llm, type LlmAnfrage } from "../meister/meister.js";
 import { fuehreWerkzeugAus } from "../meister/werkzeuge.js";
@@ -821,5 +822,26 @@ describe("Vorgabe je Zug", () => {
     expect(zugvorgabe(["[Alrik (held_1), gespielt von A]: Ich schleiche."])).toContain("120 Wörtern");
     expect(zugvorgabe(["[Kampfrunde] ...", "[Leitung] ..."])).toContain("Probe");
     expect(zugvorgabe(["[Kampfrunde] ..."])).toBe("");
+  });
+
+  it("nennt reihum, wer am längsten keine Gelegenheit hatte", () => {
+    const { spiel, alrik, bela } = aufbau();
+    spiel.probeAnfordern(alrik.id, "mut", 0, "Test");
+    expect(spiel.naechsteGelegenheit()?.id).toBe(bela.id);
+    expect(spiel.naechsteGelegenheit()?.id).toBe(alrik.id);
+    spiel.wertAendern(bela.id, "lebensenergie", -999, "Test");
+    expect(spiel.naechsteGelegenheit()?.id).toBe(alrik.id);
+    expect(zugvorgabe(["[Leitung] ..."], alrik)).toContain("jetzt Alrik (abenteurer)");
+  });
+});
+
+describe("Hinweise auf dem Heldenbogen", () => {
+  it("erklären Waffen, Schild und Zauber nur, wo es sie gibt", () => {
+    const { alrik } = aufbau();
+    expect(bogenhinweise(alrik)).toMatchObject({ waffen: [expect.stringContaining("angreifen")], gepaeck: [], zauber: [] });
+    const mehr = { ...alrik, heldentyp: "magier" as const, waffen: [], inventar: [{ name: "Holzschild", anzahl: 1 }] };
+    const h = bogenhinweise(mehr);
+    expect([h.waffen.length, h.gepaeck.length, h.zauber.length]).toEqual([0, 1, 1]);
+    expect(bogenhinweise({ ...mehr, astralenergie: { aktuell: 0, max: 30 } }).zauber[0]).toContain("aufgebraucht");
   });
 });

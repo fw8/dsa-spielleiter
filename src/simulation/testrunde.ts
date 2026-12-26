@@ -14,6 +14,7 @@ import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { ladeAbenteuer } from "../abenteuer/laden.js";
 import { ClaudeCodeMeister } from "../meister/claudecode.js";
 import type { Eigenschaft, Ereignis, Heldentyp } from "../modell.js";
+import { bogenhinweise } from "../regeln/bogen.js";
 import { hausregelFuer, liesHausregel, mitHausregel } from "../regeln/hausregel.js";
 import { ladeRegelwerk } from "../regeln/laden.js";
 import { zauberVon } from "../regeln/regelwerk.js";
@@ -141,7 +142,7 @@ function auftrag(p: (typeof RUNDE)[number]): string {
 
 Deine Art zu spielen: ${p.art}
 ${zauber.length ? `\nDeine Zauber, andere hast du nicht:\n${zauber.map((z) => `- ${z.formel} ${z.wirkung} Kosten: ${z.kosten}. Reichweite: ${z.reichweite}. Dauer: ${z.dauer}.`).join("\n")}\n` : ""}
-Du bekommst, was seit deinem letzten Beitrag am Tisch geschehen ist, und deinen Heldenbogen. Antworte nur mit dem, was du am Tisch sagst oder deinen Helden tun lässt: ein bis drei Sätze, Ich-Form, gesprochene Sprache, keine Überschriften. Reagiere auch auf die Mitspieler. Im Kampf sagst du an, wen du womit angreifst oder was du stattdessen tust. Mit jeder Waffe auf deinem Heldenbogen kannst du angreifen.
+Du bekommst, was seit deinem letzten Beitrag am Tisch geschehen ist, und deinen Heldenbogen. Antworte nur mit dem, was du am Tisch sagst oder deinen Helden tun lässt: ein bis drei Sätze, Ich-Form, gesprochene Sprache, keine Überschriften. Reagiere auch auf die Mitspieler. Im Kampf sagst du an, wen du womit angreifst oder was du stattdessen tust.
 
 Du weißt nur, was erzählt wurde. Kennst du das Abenteuer von irgendwoher, lass dir nichts anmerken. Du würfelst nicht selbst und erfindest keine Wurfergebnisse.
 
@@ -169,7 +170,7 @@ async function frage(p: (typeof RUNDE)[number], spielerId: string, schluss: stri
   const neu = spiel.ereignisseFuer(spielerId).filter((e) => e.id > a.gesehen);
   const sicht = spiel.spielerSicht(spielerId);
   const gruppe = sicht.gruppe.map((g) => `${g.name} (${g.heldentyp}) LE ${g.lebensenergie.aktuell}/${g.lebensenergie.max}, ${g.zustand}`).join("; ");
-  const prompt = `Seit deinem letzten Beitrag:\n${neu.map(zeile).filter(Boolean).join("\n\n") || "(nichts Neues)"}\n\nDein Heldenbogen: ${JSON.stringify(sicht.figur)}\nGruppe: ${gruppe}\n\n${schluss}`;
+  const prompt = `Seit deinem letzten Beitrag:\n${neu.map(zeile).filter(Boolean).join("\n\n") || "(nichts Neues)"}\n\nDein Heldenbogen: ${JSON.stringify(sicht.figur)}\n${sicht.figur ? Object.values(bogenhinweise(sicht.figur)).flat().join(" ") : ""}\nGruppe: ${gruppe}\n\n${schluss}`;
   const options: Options = {
     model: o.spielermodell,
     systemPrompt: auftrag(p),

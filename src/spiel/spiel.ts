@@ -136,6 +136,8 @@ interface Stand {
   handzettel?: string[];
   /** Der Spielleiter will abschließen; "bereit", sobald die Spieler danach noch einmal zu Wort kamen. */
   schluss?: "vorgemerkt" | "bereit";
+  /** Helden in der Reihenfolge ihrer letzten Gelegenheit (Probe, Zauber oder Hinweis an den Spielleiter), die jüngste zuletzt. */
+  gelegenheiten?: string[];
 }
 
 export interface OffeneAnforderung {
@@ -454,6 +456,23 @@ export class Spiel {
     return post;
   }
 
+  /** Wer am längsten nicht im Mittelpunkt stand und handeln kann; rückt damit selbst ans Ende der Reihe. */
+  naechsteGelegenheit(): Figur | undefined {
+    const rang = (f: Figur) => this.stand.gelegenheiten?.indexOf(f.id) ?? -1;
+    const dran = this.stand.figuren
+      .filter((f) => zustand(f.lebensenergie.aktuell) === "handlungsfaehig")
+      .reduce<Figur | undefined>((x, y) => (!x || rang(y) < rang(x) ? y : x), undefined);
+    if (dran) {
+      this.merkeGelegenheit(dran.id);
+      this.speichere();
+    }
+    return dran;
+  }
+
+  private merkeGelegenheit(figurId: string): void {
+    this.stand.gelegenheiten = [...(this.stand.gelegenheiten ?? []).filter((id) => id !== figurId), figurId];
+  }
+
   // ------------------------------------------------ Werkzeuge des Spielleiters
 
   erzaehle(text: string): void {
@@ -468,6 +487,7 @@ export class Spiel {
     const figur = this.figur(figurId);
     const zahl = wert === "attacke" || wert === "parade" ? figur[wert] : figur.eigenschaften[wert];
     const name = WERT_NAMEN[wert];
+    this.merkeGelegenheit(figurId);
     const erschwernis = zuschlag ? ` ${zuschlag > 0 ? "+" : "-"}${Math.abs(zuschlag)}` : "";
     this.fordereAn(figur, {
       art: "probe",
@@ -500,6 +520,7 @@ export class Spiel {
     }
     if (regel.menge && (menge === undefined || menge < 1)) throw new Error(`${zauber.id} braucht eine Menge über 0: ${regel.menge.was}.`);
     if (!regel.menge && menge !== undefined) throw new Error(`${zauber.id} hat keine Menge.`);
+    this.merkeGelegenheit(figurId);
     const wurf = regel.wurf?.replace("(stufe)", String(figur.stufe));
     const hoechstens = (notation?: string) => notation && wurfBereich(parseWurf(notation)).max;
     // Vor dem Würfeln muss der teuerste Ausgang bezahlbar sein (eigene Festlegung).

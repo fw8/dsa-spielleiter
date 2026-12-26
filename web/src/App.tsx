@@ -5,6 +5,7 @@ import { EIGENSCHAFTEN, type Ereignis, type Figur, type Heldentyp } from "../../
 import type { GruppenEintrag, LeitungSicht, OffeneAnforderung, Sicht, SpielerSicht, TischSicht } from "../../src/spiel/spiel.js";
 import { waffenwerte } from "../../src/regeln/waffen.js";
 import { parseWurf, wurfBereich } from "../../src/regeln/wuerfel.js";
+import { bogenhinweise } from "../../src/regeln/bogen.js";
 import { zauberVon } from "../../src/regeln/regelwerk.js";
 import { Erschaffung } from "./Erschaffung.js";
 import { EIGENSCHAFT_NAMEN, TYP_NAMEN, ZUSTAND_NAMEN } from "./namen.js";
@@ -320,6 +321,7 @@ function Kurzwert({ name, wert, farbe }: { name: string; wert: string | number; 
 
 function Heldenbogen({ figur }: { figur: Figur }) {
   const zauber = zauberVon(figur.heldentyp);
+  const hinweise = bogenhinweise(figur);
   return (
     <section className="bogen">
       <div className="karte">
@@ -352,7 +354,9 @@ function Heldenbogen({ figur }: { figur: Figur }) {
         ) : (
           <p className="leise">unbewaffnet</p>
         )}
-        {figur.waffen.length > 0 && <p className="leise">Mit jeder dieser Waffen kannst du angreifen. Sag einfach an, welche du nimmst.</p>}
+        {hinweise.waffen.map((h) => (
+          <p key={h} className="leise">{h}</p>
+        ))}
         <h3>Gepäck</h3>
         {figur.inventar.length ? (
           <ul>
@@ -366,11 +370,16 @@ function Heldenbogen({ figur }: { figur: Figur }) {
         ) : (
           <p className="leise">leer</p>
         )}
+        {hinweise.gepaeck.map((h) => (
+          <p key={h} className="leise">{h}</p>
+        ))}
       </div>
       {zauber.length > 0 && (
         <div className="karte">
           <h3>Zauber</h3>
-          <p className="leise">Zum Zaubern sag dem Spielleiter die Formel und das Ziel an.</p>
+          {hinweise.zauber.map((h) => (
+            <p key={h} className="leise">{h}</p>
+          ))}
           {zauber.map((z) => (
             <details key={z.id}>
               <summary>{z.formel}</summary>

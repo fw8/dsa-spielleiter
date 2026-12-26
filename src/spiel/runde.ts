@@ -33,8 +33,10 @@ export class Runde {
         (this.spiel.hatPost || this.meister.wartetAufAntwort)
       ) {
         const post = this.spiel.holePost();
+        // Nur wenn Spieler etwas angesagt haben: Nach einem bloßen Wurf bliebe die Gelegenheit ungenutzt.
+        const gelegenheit = post.some((p) => /^\[[^\]]*, gespielt von /.test(p)) ? this.spiel.naechsteGelegenheit() : undefined;
         await this.meister.zug(
-          post.length ? `<stand>\n${this.spiel.kurzstand()}\n</stand>\n\n${[post.join("\n"), zugvorgabe(post)].filter(Boolean).join("\n\n")}` : undefined,
+          post.length ? `<stand>\n${this.spiel.kurzstand()}\n</stand>\n\n${[post.join("\n"), zugvorgabe(post, gelegenheit)].filter(Boolean).join("\n\n")}` : undefined,
         );
       }
     } catch (err) {

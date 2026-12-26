@@ -150,6 +150,8 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Abgleich mit den geprüften Formeln: `node_modules/.bin/tsx material/regeln-lokal/vergleich.mts` (nur lokal).
 - Vorgabe je Zug (seit 26.12.2026): `zugvorgabe` in `src/meister/prompt.ts` hängt Textlänge und Probenregel an jede Nachricht an den Spielleiter
   (`runde.ts`), außer an reine Kampfrunden. Nur im Systemprompt wirkte beides im langen Verlauf kaum.
+  Dazu nennt sie reihum den Helden, der am längsten keine Probe, keinen Zauber und keinen solchen Hinweis hatte (`naechsteGelegenheit` in `spiel.ts`).
+- Hinweise auf dem Heldenbogen (Waffen, Schild, Zauber) stehen in `src/regeln/bogen.ts`; Handy und `testrunde` benutzen dieselben.
 - `npc_versetzen` (seit 26.12.2026) schickt NPCs in andere Szenen oder "weg", auch aus noch nicht betretenen Szenen. Am neuen Ort sieht
   die Runde sie erst nach `aufstellen`. Ist die Figur schon im Spiel, zählt ihr wirklicher Ort, nicht das Feld `aus`.
 - Text vor einem Werkzeugaufruf gilt unter 25 Wörtern als Zwischenruf und wird nicht erzählt (`istZwischenruf` in `src/meister/meister.ts`).

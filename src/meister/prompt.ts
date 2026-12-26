@@ -11,11 +11,15 @@ import { waffenwerte } from "../regeln/waffen.js";
  * Steht in jedem Zug direkt bei den Ansagen der Spieler: Im langen Verlauf verblasst, was nur im Systemprompt steht.
  * Reine Kampfrunden haben eigene, engere Erzählregeln und bekommen nichts.
  */
-export function zugvorgabe(post: readonly string[]): string {
+export function zugvorgabe(post: readonly string[], gelegenheit?: { name: string; heldentyp: string }): string {
   if (post.every((p) => p.startsWith("[Kampfrunde]"))) return "";
   return `<vorgabe>
 Erzähle in höchstens 120 Wörtern, auch wenn deine früheren Texte länger waren; nur ein Vorlesetext darf länger sein. Fasse zusammen, statt jede Ansage einzeln zu beantworten.
-Prüfe vorher jede Ansage: Ist der Ausgang offen und hätte Scheitern Folgen (Heimliches, Feindselige umstimmen, Gefahr für Leib und Leben), fordere erst die Probe an und erzähle den Ausgang nach dem Wurf. Ein guter Einfall erleichtert sie. Alles andere gelingt ohne Wurf.
+Prüfe vorher jede Ansage: Ist der Ausgang offen und hätte Scheitern Folgen (Heimliches, Feindselige umstimmen, Gefahr für Leib und Leben), fordere erst die Probe an und erzähle den Ausgang nach dem Wurf. Ein guter Einfall erleichtert sie. Alles andere gelingt ohne Wurf.${
+    gelegenheit
+      ? `\nReihum bekommt jeder Held eine eigene Gelegenheit, jetzt ${gelegenheit.name} (${gelegenheit.heldentyp}): Biete, wenn es zur Lage passt, etwas an, das gerade die Stärken dieses Helden braucht, etwa Handwerk, Kraft, Wissen oder einen Zauber. Was daraus wird, entscheidet der Spieler. Passt es nicht, lass es weg.`
+      : ""
+  }
 </vorgabe>`;
 }
 
