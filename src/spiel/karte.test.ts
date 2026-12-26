@@ -140,6 +140,11 @@ describe("Karte", () => {
     expect(fuehreWerkzeugAus(spiel, "aufstellen", { wer: "ratte_1:C4" })).toMatchObject({ fehler: true, text: expect.stringContaining("steht schon") });
     expect(fuehreWerkzeugAus(spiel, "aufstellen", { wer: "ratte_1:C3" })).toMatchObject({ fehler: true, text: expect.stringContaining("A4-E6") });
 
+    // Zwei tauschen in einem Aufruf die Plätze; zu zweit auf einem Feld geht weiterhin nicht.
+    spiel.aufstellen([{ id: alrik.id, feld: "B4" }, { id: bela.id, feld: "C4" }]);
+    expect([ort(spiel, alrik.id), ort(spiel, bela.id)]).toEqual(["B4", "C4"]);
+    expect(() => spiel.aufstellen([{ id: alrik.id, feld: "D5" }, { id: bela.id, feld: "D5" }])).toThrow(/steht schon/);
+
     // Zurück im Gang bleibt die Ratte in der Kammer und steht dort noch, wenn die Helden wiederkommen.
     spiel.szeneWechseln("gang");
     expect(ort(spiel, "ratte_1")).toBeUndefined();

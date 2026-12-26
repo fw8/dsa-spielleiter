@@ -20,8 +20,11 @@ export function mitHausregel(a: Abenteuer, regel: Hausregel | undefined): Abente
   for (const npc of neu.npcs) {
     if (!npc.werte) continue;
     const w = npc.werte;
-    const tp = parseWurf(w.trefferpunkte);
-    const bonus = tp.bonus + 2;
+    const haerter = (notation: string) => {
+      const tp = parseWurf(notation);
+      const bonus = tp.bonus + 2;
+      return `${tp.anzahl}W${tp.seiten}${bonus < 0 ? bonus : bonus > 0 ? `+${bonus}` : ""}`;
+    };
     const le = gesenkteLe(w.lebensenergie);
     npc.verhalten.push(
       `Hausregel: Die Lebensenergie ist auf ${le} statt ${w.lebensenergie} gesenkt, die übrigen Kampfwerte sind schon angepasst. Nennt die Vorlage bei dieser Figur Lebenspunkte (etwa, ab wann sie aufgibt oder flieht), gelten davon 60 Prozent.`,
@@ -31,7 +34,8 @@ export function mitHausregel(a: Abenteuer, regel: Hausregel | undefined): Abente
       lebensenergie: le,
       attacke: Math.max(w.attacke, Math.min(18, w.attacke + 4)),
       parade: Math.min(w.parade, Math.max(1, w.parade - 2)),
-      trefferpunkte: `${tp.anzahl}W${tp.seiten}${bonus < 0 ? bonus : bonus > 0 ? `+${bonus}` : ""}`,
+      trefferpunkte: haerter(w.trefferpunkte),
+      ...(w.angriffe ? { angriffe: w.angriffe.map((x) => ({ ...x, trefferpunkte: haerter(x.trefferpunkte) })) } : {}),
     };
   }
   return neu;

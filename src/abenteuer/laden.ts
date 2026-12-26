@@ -31,6 +31,17 @@ export function pruefeAbenteuer(a: Abenteuer): string[] {
       } catch {
         fehler.push(`NPC ${n.id}: ungültige Trefferpunkte "${n.werte.trefferpunkte}"`);
       }
+      const { attacken, angriffe = [] } = n.werte;
+      if (attacken !== undefined && !(Number.isInteger(attacken) && attacken >= 1)) fehler.push(`NPC ${n.id}: attacken muss eine ganze Zahl ab 1 sein`);
+      if (new Set(angriffe.map((x) => x.name)).size < angriffe.length) fehler.push(`NPC ${n.id}: Angriffsart doppelt`);
+      for (const x of angriffe) {
+        try {
+          if (!/^[^,:>]+$/.test(x.name)) throw new Error();
+          parseWurf(x.trefferpunkte);
+        } catch {
+          fehler.push(`NPC ${n.id}: ungültige Angriffsart "${x.name}" (${x.trefferpunkte})`);
+        }
+      }
     }
   }
   const waffen = new Set<string>();

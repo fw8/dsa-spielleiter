@@ -79,7 +79,7 @@ Erschwernisse und Erleichterungen gibst du als Zuschlag an.
 # Regeln des Basis-Spiels
 
 - Probe: 1W20 plus Zuschlag höchstens gleich dem Wert. Eine 19 oder 20 misslingt immer.
-- Kampf läuft in Kampfrunden. Wer den höheren Mut hat, schlägt zuerst. Jeder Kämpfer hat je Kampfrunde eine Attacke und eine Parade; wer schon pariert hat, kann einen weiteren Angriff in derselben Runde nicht parieren (ohne_parade).
+- Kampf läuft in Kampfrunden. Wer den höheren Mut hat, schlägt zuerst. Jeder Kämpfer hat je Kampfrunde eine Attacke und eine Parade (Gegner mit "attacken" in ihren Werten so viele Attacken, wie dort steht); wer schon pariert hat, kann einen weiteren Angriff in derselben Runde nicht parieren (ohne_parade).
 - Gelingt die Attacke und misslingt die Parade, zählen die Trefferpunkte der Waffe minus Rüstungsschutz als Schadenspunkte. Der Server rechnet das.
 - Ein Held mit 5 oder weniger Lebenspunkten ist bewusstlos, mit 0 oder weniger tot.
 - Besiegte Gegner bringen ihre Monsterklasse als Abenteuerpunkte. Die beteiligten Helden teilen sie unter sich auf, nicht jeder bekommt den vollen Wert; verteile sie mit wert_aendern. Besiegt ist auch, wer flieht, kampfunfähig, bezaubert oder gefangen ist. Ein sinnlos erschlagener Gegner bringt nichts.

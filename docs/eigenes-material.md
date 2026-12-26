@@ -88,7 +88,8 @@ Je Figur eine Vorlage in `npcs` mit `name`, `beschreibung`, `verhalten` und `wis
 
 - `werte` (Mut, Attacke, Parade, Rüstungsschutz, Lebensenergie, Trefferpunkte, Monsterklasse)
   nur, wenn die Vorlage sie nennt. Ohne Werte kann die Figur nicht kämpfen; der Spielleiter
-  erfindet keine.
+  erfindet keine. Greift ein Gegner je Kampfrunde mehrmals an, steht die Zahl in `attacken`. Hat er verschiedene
+  Angriffsarten mit eigenen Trefferpunkten, stehen sie in `angriffe` (`name`, `trefferpunkte`).
 - Tritt eine Figur in mehreren Szenen auf, geht sie mit, wenn sie `einmalig` ist. Ohne Angabe gilt das
   für alle Figuren ohne `werte`.
 - Verrät der wahre Name etwas, steht in `name` die harmlose Bezeichnung ("Der Fremde") und die

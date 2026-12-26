@@ -61,7 +61,7 @@ export const WERKZEUGE: Werkzeug[] = [
       "Der Normalfall im Kampf: eine ganze Kampfrunde auf einmal. Du nennst, wer wen angreift. Der Server würfelt für die Gegner, alle beteiligten Spieler würfeln gleichzeitig Attacke, Parade und Trefferpunkte, und du bekommst EIN fertig ausgewertetes Ergebnis für die ganze Runde. Fällt ein Gegner, bevor alle Helden an der Reihe waren, geht ihr Schlag von selbst auf einen anderen Gegner dieser Runde über. Reihenfolge nach Mut, eine Parade je Kämpfer und alle Schadenspunkte rechnet der Server.",
     felder: {
       helden: text('Angriffe der Helden als "Held>NPC", mehrere mit Komma: "held_1>goblin_1, held_2>goblin_1". Leer lassen, wenn kein Held angreift. Eine bestimmte Waffe: "held_1>goblin_1:Dolch".'),
-      gegner: text('Angriffe der Gegner als "NPC>Held", mehrere mit Komma: "goblin_1>held_2". Leer lassen, wenn kein Gegner angreift.'),
+      gegner: text('Angriffe der Gegner als "NPC>Held", mehrere mit Komma: "goblin_1>held_2". Steht bei einem Gegner unter werte "attacken", trag so viele Angriffe ein, auf einen oder mehrere Helden. Kennt er mehrere "angriffe", nenne die Art, jede nur einmal: "wolf_1>held_2:Biss". Leer lassen, wenn kein Gegner angreift.'),
       ohne_parade: text('Wer in dieser Runde nicht parieren kann, Helden oder NPCs, IDs mit Komma: "goblin_1, held_2". Leer lassen, wenn alle parieren können. Wer nicht angreifen kann, fehlt einfach in helden oder gegner.'),
     },
     pflicht: [],
@@ -78,7 +78,7 @@ export const WERKZEUGE: Werkzeug[] = [
           });
       return s.kampfrunde(
         paare(e.helden, "helden").map((x) => ({ figurId: x.von, npcId: x.an, waffe: x.waffe })),
-        paare(e.gegner, "gegner").map((x) => ({ npcId: x.von, figurId: x.an })),
+        paare(e.gegner, "gegner").map((x) => ({ npcId: x.von, figurId: x.an, angriff: x.waffe })),
         String(e.ohne_parade ?? "").split(",").map((x) => x.trim()).filter(Boolean),
       );
     },

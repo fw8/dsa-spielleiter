@@ -79,6 +79,13 @@ export interface GegnerWerte {
   /** Trefferpunkte-Notation, z. B. "1W6+3". */
   trefferpunkte: string;
   monsterklasse: number;
+  /** Attacken je Kampfrunde, ohne Angabe eine. */
+  attacken?: number;
+  /**
+   * Verschiedene Angriffsarten mit eigenen Trefferpunkten, z. B. Biss und Schwanzschlag. Jede geht je Kampfrunde
+   * nur einmal; ohne genannte Art gilt `trefferpunkte`.
+   */
+  angriffe?: { name: string; trefferpunkte: string }[];
 }
 
 /** Vorlage für eine Figur des Abenteuers; im Spiel entstehen daraus `Npc`-Instanzen. */

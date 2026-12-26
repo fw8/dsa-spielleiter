@@ -73,7 +73,7 @@ export interface Kampfwurf {
 interface Kampfrunde {
   helden: { figurId: string; npcId: string; waffe: Waffe }[];
   /** Die Attacken der Gegner würfelt der Server gleich zu Beginn. */
-  gegner: { npcId: string; figurId: string; attackeWurf: number }[];
+  gegner: { npcId: string; figurId: string; angriff?: string; attackeWurf: number }[];
   wuerfe: Record<string, Kampfwurf>;
   /** Helden und NPCs, die in dieser Runde nicht parieren können. */
   ohneParade?: string[];
@@ -668,12 +668,12 @@ export class Spiel {
    * Jeder beteiligte Spieler bekommt eine einzige Würfelkarte (Attacke, Parade,
    * Trefferpunkte), alle würfeln gleichzeitig, und ausgewertet wird am Stück.
    */
-  kampfrunde(helden: { figurId: string; npcId: string; waffe?: string }[], gegner: { npcId: string; figurId: string }[], ohneParade: string[] = []): string {
+  kampfrunde(helden: { figurId: string; npcId: string; waffe?: string }[], gegner: { npcId: string; figurId: string; angriff?: string }[], ohneParade: string[] = []): string {
     if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
     if (this.stand.kampf) throw new Error("Es läuft schon eine Kampfrunde; ihr Ergebnis kommt als Nachricht.");
     if (!helden.length && !gegner.length) throw new Error("Eine Kampfrunde braucht mindestens einen Angriff.");
     const doppelt = (ids: string[]) => ids.find((id, i) => ids.indexOf(id) !== i);
-    const zweimal = doppelt(helden.map((h) => h.figurId)) ?? doppelt(gegner.map((g) => g.npcId));
+    const zweimal = doppelt(helden.map((h) => h.figurId));
     if (zweimal) throw new Error(`${zweimal} hat je Kampfrunde nur eine Attacke.`);
 
     for (const id of ohneParade) if (!this.stand.figuren.some((f) => f.id === id)) this.npc(id);
@@ -693,6 +693,14 @@ export class Spiel {
       this.figur(g.figurId);
       this.werte(npc);
       if ((npc.lebensenergie?.aktuell ?? 1) <= 0) throw new Error(`${npc.name} ist besiegt.`);
+      const { attacken = 1, angriffe = [] } = this.werte(npc);
+      const eigene = gegner.filter((x) => x.npcId === g.npcId);
+      if (eigene.length > attacken) throw new Error(`${npc.id} hat je Kampfrunde nur ${attacken === 1 ? "eine Attacke" : `${attacken} Attacken`}.`);
+      if (g.angriff && !angriffe.some((x) => x.name === g.angriff)) {
+        throw new Error(`${npc.id} kennt die Angriffsart "${g.angriff}" nicht. Vorhanden: ${angriffe.map((x) => x.name).join(", ") || "keine, bitte weglassen"}`);
+      }
+      const art = doppelt(eigene.flatMap((x) => x.angriff ?? []));
+      if (art) throw new Error(`${npc.id} kann "${art}" je Kampfrunde nur einmal einsetzen.`);
     }
     // Erst nach allen Prüfungen würfeln: ein abgelehnter Aufruf verbraucht keine Würfe.
     for (const g of gegner) runde.gegner.push({ ...g, attackeWurf: this.zufall(20) });
@@ -826,7 +834,7 @@ export class Spiel {
       } else if (zug.g) {
         const npc = this.npc(zug.g.npcId);
         const figur = this.figur(zug.g.figurId);
-        const kopf = `${npc.name} -> ${figur.name}`;
+        const kopf = `${npc.name} -> ${figur.name}${zug.g.angriff ? ` (${zug.g.angriff})` : ""}`;
         if (!steht(npc)) melde(`${kopf}: kommt nicht mehr zum Schlag.`, undefined, figur.id);
         else if (zustand(figur.lebensenergie.aktuell) === "tot") melde(`${kopf}: ${figur.name} ist schon tot.`, undefined, figur.id);
         else if (!werteProbe(this.werte(npc).attacke, zug.g.attackeWurf).gelungen) melde(`${kopf}: verfehlt.`, undefined, figur.id);
@@ -838,7 +846,7 @@ export class Spiel {
             melde(`${kopf}: pariert (Wurf ${parade}).${this.pruefeBruch(figur, waffe)}`, undefined, figur.id);
           } else {
             const vorher = figur.lebensenergie.aktuell;
-            const treffer = this.npcTrifft(npc, figur);
+            const treffer = this.npcTrifft(npc, figur, zug.g.angriff);
             const halb = figur.lebensenergie.max / 2;
             const zusatz = vorher >= halb && figur.lebensenergie.aktuell < halb && kampffaehig(figur) ? ` ${figur.name} ist unter die halbe Lebensenergie gefallen.` : "";
             melde(treffer, treffer + zusatz, figur.id);
@@ -1144,7 +1152,12 @@ export class Spiel {
     });
     const npcs = this.stand.npcs
       .filter((n) => n.szeneId === this.stand.aktuelleSzeneId)
-      .map((n) => `${n.name} (${n.id})${n.lebensenergie ? `: LE ${n.lebensenergie.aktuell}` : ""}`);
+      .map((n) => {
+        const { attacken = 1, angriffe } = this.abenteuer.npcs.find((v) => v.id === n.vorlageId)?.werte ?? {};
+        const arten = angriffe?.length ? `, verschiedene Arten: ${angriffe.map((x) => x.name).join(", ")}` : "";
+        const mehrfach = attacken > 1 ? `, ${attacken} Attacken je Kampfrunde, alle ${attacken} im selben Aufruf von kampfrunde eintragen, nicht mit npc_angriff${arten}` : "";
+        return `${n.name} (${n.id})${n.lebensenergie ? `: LE ${n.lebensenergie.aktuell}` : ""}${mehrfach}`;
+      });
     return [
       `Szene: ${this.stand.aktuelleSzeneId}`,
       `Helden: ${helden.join("; ")}`,
@@ -1178,9 +1191,12 @@ export class Spiel {
             : `${feldName(feld)} gehört nicht zu ${szene.id}. Felder dieser Szene: ${bereiche(szene)}`,
         );
       }
-      const dort = Object.entries(neu).find(([id, f]) => id !== z.id && gleich(f, feld) && this.stehtHier(id));
-      if (dort) throw new Error(`Auf ${feldName(feld)} steht schon ${dort[0]}.`);
       neu[z.id] = feld;
+    }
+    // Erst am Ende prüfen: So können zwei in einem Aufruf die Plätze tauschen.
+    for (const z of zuordnungen) {
+      const dort = Object.entries(neu).find(([id, f]) => id !== z.id && gleich(f, neu[z.id]!) && this.stehtHier(id));
+      if (dort) throw new Error(`Auf ${feldName(neu[z.id]!)} steht schon ${dort[0]}.`);
     }
     this.stand.positionen = neu;
     this.speichere();
@@ -1398,8 +1414,9 @@ export class Spiel {
   }
 
   /** Der Treffer eines NPC sitzt: Trefferpunkte würfeln, Rüstung abziehen, Lebensenergie senken. */
-  private npcTrifft(npc: NpcInstanz, figur: Figur): string {
-    const tp = this.wuerfle(this.werte(npc).trefferpunkte);
+  private npcTrifft(npc: NpcInstanz, figur: Figur, angriff?: string): string {
+    const werte = this.werte(npc);
+    const tp = this.wuerfle(werte.angriffe?.find((x) => x.name === angriff)?.trefferpunkte ?? werte.trefferpunkte);
     const sp = schadenspunkte(tp, figur.ruestungsschutz);
     figur.lebensenergie.aktuell -= sp;
     const le = figur.lebensenergie.aktuell;

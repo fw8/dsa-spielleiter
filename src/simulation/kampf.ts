@@ -130,7 +130,11 @@ export function kaempfe(a: Abenteuer, b: Begegnung, helden: HeldImTest[], taktik
         npcId: (taktik === "fokus" ? ziele[0]! : ziele[i % ziele.length]!).id,
         waffe: f.waffen.reduce((x, y) => (mittlererWurf(y.trefferpunkte) > mittlererWurf(x.trefferpunkte) ? y : x)).name,
       })),
-      feinde.map((n, i) => ({ npcId: n.id, figurId: opfer[i % opfer.length]!.id })),
+      feinde.flatMap((n, i) => {
+        const w = a.npcs.find((v) => v.id === n.vorlageId)?.werte;
+        const arten = [...(w?.angriffe ?? [])].sort((x, y) => mittlererWurf(y.trefferpunkte) - mittlererWurf(x.trefferpunkte));
+        return Array.from({ length: w?.attacken ?? 1 }, (_, k) => ({ npcId: n.id, figurId: opfer[i % opfer.length]!.id, angriff: arten[k]?.name }));
+      }),
     );
     for (const w of [...spiel.offeneAnforderungen]) spiel.wuerfleFuer(w.spielerId, w.id);
     spiel.holePost();

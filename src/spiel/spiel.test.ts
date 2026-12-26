@@ -224,6 +224,23 @@ describe("Kampfrunde", () => {
     expect(() => spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }, { figurId: alrik.id, npcId: "ratte_1" }], [])).toThrow(/nur eine Attacke/);
   });
 
+  it("lässt Gegner mit mehreren Attacken mehrmals zuschlagen, der Held pariert nur einmal", () => {
+    const a = structuredClone(ABENTEUER);
+    Object.assign(a.npcs[0]!.werte!, { attacken: 2, angriffe: [{ name: "Biss", trefferpunkte: "2W6" }, { name: "Schwanz", trefferpunkte: "1W6" }] });
+    expect(pruefeAbenteuer(a)).toEqual([]);
+    const { spiel, anna, alrik } = aufbau([5, 5, 3], a); // zwei Attacken, dann 1W6 des Schwanzschlags
+    spiel.szeneWechseln("keller");
+    expect(spiel.kurzstand()).toContain("2 Attacken je Kampfrunde, alle 2 im selben Aufruf von kampfrunde eintragen, nicht mit npc_angriff, verschiedene Arten: Biss, Schwanz");
+    const g = (...arten: (string | undefined)[]) => arten.map((angriff) => ({ npcId: "ratte_1", figurId: alrik.id, angriff }));
+    expect(() => spiel.kampfrunde([], g("Biss", "Schwanz", undefined))).toThrow(/nur 2 Attacken/);
+    expect(() => spiel.kampfrunde([], g("Biss", "Biss"))).toThrow(/nur einmal/);
+    expect(() => spiel.kampfrunde([], g("Tritt"))).toThrow(/Vorhanden: Biss, Schwanz/);
+    spiel.kampfrunde([], g("Biss", "Schwanz"));
+    const [karte] = spiel.spielerSicht(anna.id).anforderungen;
+    spiel.kampfwurfEintragen(anna.id, karte!.id, { parade: 1 });
+    expect(spiel.holePost()[0]).toMatch(/\(Biss\): pariert[^]*trifft Alrik: 3 Trefferpunkte, 2 Schadenspunkte/);
+  });
+
   it("lässt Wehrlose nicht parieren, Helden wie Gegner", () => {
     const { spiel, anna, ben, alrik, bela } = aufbau([5, 4]); // nur Attacke und Trefferpunkte der Ratte, keine Parade
     spiel.szeneWechseln("keller");
