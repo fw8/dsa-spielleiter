@@ -165,6 +165,10 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   nichts verraten. Bruch nach "Das Buch der Regeln" S. 35 der PDF: nach einem parierten Schlag 2W6, bis zum Bruchfaktor zerbricht die Waffe.
   Eigene Festlegungen: Diesen Wurf macht der Server, nur für Waffen der Helden mit Bruchfaktor im Abenteuer; ohne eigene Attacke wird mit der
   dafür besten Waffe pariert.
+- Ausrüstung (seit 26.12.2026): `ausruestung_abnehmen` nimmt allen oder einzelnen Helden Waffen, Schilde und Geld auf einmal ab, `Stand.verwahrt`
+  merkt sich Besitzer und Ort (steht in jedem Stand an den Spielleiter), `ausruestung_zurueckgeben` gibt jedem sein Eigentum zurück. Der
+  Rüstungsschutz folgt dem Inventar (`src/regeln/schutz.ts`): beste erlaubte Rüstung der Liste plus höchstens ein Schild, gebucht wird nur der
+  Unterschied. Gegenstände auf "...schild" zählen als Schild.
 - Schluss in zwei Schritten (seit 26.12.2026): Der erste Aufruf von `abenteuer_abschliessen` merkt nur vor (`Stand.schluss`), erst nach einer weiteren
   Ansage eines Spielers wird abgeschlossen. Gruppenpunkte (`abschluss.abenteuerpunkteGruppe`, je Schlussszene) teilt der Server unter den
   Überlebenden auf und rundet (eigene Festlegung). So bleibt Zeit für Beute und Abschied.

@@ -896,3 +896,64 @@ describe("Hinweise auf dem Heldenbogen", () => {
     expect(bogenhinweise({ ...mehr, astralenergie: { aktuell: 0, max: 30 } }).zauber[0]).toContain("aufgebraucht");
   });
 });
+
+describe("Ausrüstung abnehmen und zurückgeben", () => {
+  const ruf = (spiel: Spiel, name: string, eingabe: object) => fuehreWerkzeugAus(spiel, name, eingabe);
+
+  it("nimmt allen auf einmal ab, bucht den Rüstungsschutz mit und gibt jedem sein Eigentum zurück", () => {
+    const { spiel, speicher, anna, ben, alrik, bela } = aufbau();
+    expect(spiel.inventarAendern(alrik.id, "Rundschild", 1)).toContain("Rüstungsschutz 1 -> 2 (schon gebucht)");
+    spiel.inventarAendern(alrik.id, "Seil", 1);
+    spiel.waffeAendern(bela.id, "Faustkeil", "geben");
+    const vorher = structuredClone([alrik, bela]);
+
+    const { text, fehler } = ruf(spiel, "ausruestung_abnehmen", { helden: "alle", ort: "Wachstube", behalten: `${bela.id}:faustkeil`, auch: "Seil" });
+    expect(fehler).toBe(false);
+    expect(text).toContain("Alrik: Übungsklinge, Rundschild, Seil, 20 Silbertaler");
+    expect(alrik).toMatchObject({ waffen: [], silbertaler: 0, ruestungsschutz: 1 });
+    expect(alrik.inventar.map((g) => g.name)).not.toContain("Rundschild");
+    expect(bela.waffen.map((w) => w.name)).toEqual(["Faustkeil"]);
+    expect(spiel.kurzstand()).toContain("Alrik: Übungsklinge, Rundschild, Seil, 20 Silbertaler (Wachstube)");
+
+    // Jeder Spieler sieht nur seine eigene Liste, der Ort bleibt geheim.
+    const zeilen = (id: string) => spiel.ereignisseFuer(id).flatMap((e) => (e.art === "system" && e.text.startsWith("Dir abgenommen") ? [e.text] : []));
+    expect(zeilen(anna.id)).toHaveLength(1);
+    expect(zeilen(ben.id)[0]).toContain("Du hast noch: Faustkeil");
+    expect(JSON.stringify([spiel.spielerSicht(anna.id), zeilen(anna.id)])).not.toContain("Wachstube");
+
+    // Übersteht einen Neustart; erst nur das Geld, dann der Rest.
+    const neu = new Spiel(ABENTEUER, speicher);
+    expect(ruf(neu, "ausruestung_zurueckgeben", { helden: "alle", nur: "Silbertaler" }).text).toContain("Alrik: 20 Silbertaler");
+    expect(neu.figurVon(anna.id)!.waffen).toEqual([]);
+    expect(ruf(neu, "ausruestung_zurueckgeben", { helden: "alle", ort: "wachstube" }).text).toContain("nichts mehr verwahrt");
+    const [a, b] = [neu.figurVon(anna.id)!, neu.figurVon(ben.id)!];
+    expect(a).toMatchObject({ waffen: vorher[0]!.waffen, silbertaler: vorher[0]!.silbertaler, ruestungsschutz: 2 });
+    expect(a.inventar).toEqual(expect.arrayContaining(vorher[0]!.inventar));
+    expect(b.waffen).toHaveLength(vorher[1]!.waffen.length);
+    expect(ruf(neu, "ausruestung_zurueckgeben", { helden: "alle" }).fehler).toBe(true);
+  });
+
+  it("ändert bei einem Fehler gar nichts", () => {
+    const { spiel, alrik, bela } = aufbau();
+    const vorher = structuredClone([alrik, bela]);
+    for (const e of [{ behalten: `${bela.id}:Zauberstab` }, { behalten: "Dolch" }, { auch: "Kanone" }, { helden: "held_99" }]) {
+      expect(ruf(spiel, "ausruestung_abnehmen", { helden: "alle", ort: "Turm", ...e }).fehler).toBe(true);
+    }
+    expect([alrik, bela]).toEqual(vorher);
+    expect(spiel.kurzstand()).not.toContain("Verwahrt");
+  });
+
+  it("zählt nur die beste erlaubte Rüstung und einen Schild", () => {
+    const { spiel, alrik } = aufbau();
+    spiel.inventarAendern(alrik.id, "Rundschild", 1);
+    spiel.inventarAendern(alrik.id, "Alter Holzschild", 1);
+    expect(alrik.ruestungsschutz).toBe(2);
+    spiel.inventarAendern(alrik.id, "Prunkharnisch", 1);
+    expect(alrik.ruestungsschutz).toBe(4);
+    spiel.inventarAendern(alrik.id, "Turnierpanzer", 1); // nur für Krieger
+    expect(alrik.ruestungsschutz).toBe(4);
+    spiel.wertAendern(alrik.id, "ruestungsschutz", 1, "Korrektur von Hand");
+    spiel.inventarAendern(alrik.id, "Prunkharnisch", -1);
+    expect(alrik.ruestungsschutz).toBe(3);
+  });
+});

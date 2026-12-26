@@ -16,6 +16,7 @@ export interface Werkzeug {
 const text = (description: string): Schema => ({ type: "string", description });
 const zahl = (description: string): Schema => ({ type: "integer", description });
 const schalter = (description: string): Schema => ({ type: "boolean", description });
+const liste = (e: string | undefined) => (e ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const HELD = text("ID des Helden, z. B. held_3");
 const NPC = text("ID des NPC aus der Meistersicht, z. B. goblin_1");
 
@@ -152,7 +153,7 @@ export const WERKZEUGE: Werkzeug[] = [
   {
     name: "inventar_aendern",
     beschreibung:
-      "Gibt einem Helden Gegenstände oder nimmt sie ihm. Nicht für Waffen: Die stehen eigens auf dem Heldenbogen (waffe_uebergeben, waffe_aendern), nur damit kann ein Held angreifen.",
+      "Gibt einem Helden Gegenstände oder nimmt sie ihm. Nicht für Waffen: Die stehen eigens auf dem Heldenbogen (waffe_uebergeben, waffe_aendern), nur damit kann ein Held angreifen. Bei Schilden und Rüstungen der Rüstungsliste bucht der Server den Rüstungsschutz mit (die beste Rüstung und ein Schild zählen); ändere ihn dann nicht noch einmal mit wert_aendern.",
     felder: {
       held: HELD,
       gegenstand: text("Name des Gegenstands"),
@@ -161,6 +162,41 @@ export const WERKZEUGE: Werkzeug[] = [
     },
     pflicht: ["held", "gegenstand", "anzahl"],
     aufruf: (s, e) => s.inventarAendern(e.held, e.gegenstand, e.anzahl, e.notiz),
+  },
+  {
+    name: "ausruestung_abnehmen",
+    beschreibung:
+      "Nimmt mehreren Helden auf einmal die Ausrüstung ab, etwa bei Gefangennahme, Durchsuchung oder wenn sie alles abgeben müssen: Waffen, Schilde und Geld, den Rüstungsschutz bucht der Server mit. Er merkt sich, wem was gehört; was verwahrt ist, steht in jedem Stand. Nimm nichts davon zusätzlich einzeln weg.",
+    felder: {
+      helden: text('IDs der Helden mit Komma, oder "alle"'),
+      ort: text("Wo die Sachen bleiben, kurz; die Spieler sehen das nicht"),
+      behalten: text('Was einem Helden bleibt, etwa gut versteckt: "held_2:Dolch, held_4:Silbertaler". Leer lassen, wenn alles weg ist.'),
+      auch: text('Weitere Gegenstände aus dem Inventar, die abgenommen werden, mit Komma: "Seil, Fackel". Rüstung und Kleidung nur, wenn sie wirklich ausgezogen wird.'),
+    },
+    pflicht: ["helden", "ort"],
+    aufruf: (s, e) =>
+      s.ausruestungAbnehmen(
+        liste(e.helden),
+        e.ort,
+        liste(e.behalten).map((x) => {
+          const m = /^([^:\s]+)\s*:\s*(.+)$/.exec(x);
+          if (!m) throw new Error(`behalten: "${x}" ist nicht in der Form "held_2:Dolch".`);
+          return { figurId: m[1]!, name: m[2]! };
+        }),
+        liste(e.auch),
+      ),
+  },
+  {
+    name: "ausruestung_zurueckgeben",
+    beschreibung:
+      "Die Helden bekommen Ausrüstung zurück, die ihnen mit ausruestung_abnehmen abgenommen wurde, jeder genau sein Eigentum. Der Rüstungsschutz wird mitgebucht.",
+    felder: {
+      helden: text('IDs der Helden mit Komma, oder "alle"'),
+      ort: text("Nur Sachen von diesem Ort, so geschrieben wie im Stand; weglassen für alle Orte"),
+      nur: text('Nur diese Dinge, mit Komma: "Beil, Silbertaler". Weglassen für alles.'),
+    },
+    pflicht: ["helden"],
+    aufruf: (s, e) => s.ausruestungZurueckgeben(liste(e.helden), e.ort?.trim() || undefined, liste(e.nur)),
   },
   {
     name: "waffe_uebergeben",

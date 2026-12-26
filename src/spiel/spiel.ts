@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { spielersicht } from "../abenteuer/laden.js";
 import {
+  type Gegenstand,
   EIGENSCHAFTEN,
   type Abenteuer,
   type Eigenschaft,
@@ -10,6 +11,7 @@ import {
   type NpcVorlage,
   type Waffe,
 } from "../modell.js";
+import { istSchild, schutzAusInventar } from "../regeln/schutz.js";
 import { magieAnfaelligkeit, stufeAusAp, zustand, type Zustand } from "../regeln/helden.js";
 import { rechne } from "../regeln/formel.js";
 import { brauchtZiel, regelwerk, zauberVon, type ZauberDaten, type ZauberRegel } from "../regeln/regelwerk.js";
@@ -112,6 +114,24 @@ export type Kampfstil = (typeof KAMPFSTILE)[number];
 
 type Phase = "vorbereitung" | "spiel" | "beendet";
 
+interface Verwahrung {
+  figurId: string;
+  ort: string;
+  waffen: Waffe[];
+  inventar: Gegenstand[];
+  silbertaler: number;
+}
+
+const GELD = "Silbertaler";
+const gleichnamig = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+const aufzaehlung = (v: Pick<Verwahrung, "waffen" | "inventar" | "silbertaler">) =>
+  [
+    ...v.waffen.map((w) => w.name),
+    ...v.inventar.map((g) => (g.anzahl > 1 ? `${g.anzahl} ${g.name}` : g.name)),
+    ...(v.silbertaler ? [`${v.silbertaler} ${GELD}`] : []),
+  ].join(", ");
+
 interface Stand {
   phase: Phase;
   spieler: Spieler[];
@@ -136,6 +156,8 @@ interface Stand {
   handzettel?: string[];
   /** Der Spielleiter will abschließen; "bereit", sobald die Spieler danach noch einmal zu Wort kamen. */
   schluss?: "vorgemerkt" | "bereit";
+  /** Den Helden abgenommene Ausrüstung, die sie zurückbekommen können. */
+  verwahrt?: Verwahrung[];
   /** Helden in der Reihenfolge ihrer letzten Gelegenheit (Probe, Zauber oder Hinweis an den Spielleiter), die jüngste zuletzt. */
   gelegenheiten?: string[];
 }
@@ -914,6 +936,7 @@ export class Spiel {
 
   inventarAendern(figurId: string, gegenstand: string, anzahl: number, notiz?: string): string {
     const figur = this.figur(figurId);
+    const schutz = schutzAusInventar(figur);
     const eintrag = figur.inventar.find((g) => g.name === gegenstand);
     const neu = (eintrag?.anzahl ?? 0) + anzahl;
     if (neu < 0) throw new Error(`${figur.name} hat nur ${eintrag?.anzahl ?? 0}x ${gegenstand}.`);
@@ -929,8 +952,111 @@ export class Spiel {
       alt: eintrag ? neu - anzahl : 0,
       neu,
     });
+    const zusatz = this.gleicheSchutzAn(figur, schutz);
     this.speichere();
-    return `${figur.name}: ${gegenstand} x${neu}`;
+    return `${figur.name}: ${gegenstand} x${neu}${zusatz}`;
+  }
+
+  /** Bucht die Änderung des Rüstungsschutzes, nachdem sich das Inventar geändert hat. Korrekturen von Hand bleiben erhalten. */
+  private gleicheSchutzAn(figur: Figur, vorher: number): string {
+    const alt = figur.ruestungsschutz;
+    const neu = Math.max(0, alt + schutzAusInventar(figur) - vorher);
+    if (neu === alt) return "";
+    figur.ruestungsschutz = neu;
+    this.ereignis([figur.spielerId], { art: "wert_geaendert", zielId: figur.id, feld: "ruestungsschutz", alt, neu, grund: "Rüstung oder Schild" });
+    return `, Rüstungsschutz ${alt} -> ${neu} (schon gebucht)`;
+  }
+
+  /**
+   * Nimmt mehreren Helden auf einmal Waffen, Schilde und Geld ab und merkt sich, wem was gehört.
+   * `behalten`: was einem Helden bleibt. `auch`: weitere Gegenstände, die jedem abgenommen werden, der sie hat.
+   */
+  ausruestungAbnehmen(figurIds: string[], ort: string, behalten: { figurId: string; name: string }[] = [], auch: string[] = []): string {
+    const figuren = this.figurenAus(figurIds);
+    if (!ort.trim()) throw new Error("Gib an, wo die Sachen bleiben.");
+    // Erst alles prüfen, dann ändern: Ein Fehler darf nichts halb abnehmen.
+    for (const b of behalten) {
+      const f = this.figur(b.figurId);
+      const hat = [GELD, ...f.waffen.map((w) => w.name), ...f.inventar.map((g) => g.name)];
+      if (!hat.some((n) => gleichnamig(n, b.name))) throw new Error(`${f.name} hat kein "${b.name}". Vorhanden: ${hat.join(", ")}`);
+    }
+    for (const name of auch) {
+      if (!figuren.some((f) => f.inventar.some((g) => gleichnamig(g.name, name)))) throw new Error(`Keiner dieser Helden hat "${name}" im Inventar.`);
+    }
+    const zeilen = figuren.map((f) => {
+      const bleibt = (name: string) => behalten.some((b) => b.figurId === f.id && gleichnamig(b.name, name));
+      const weg = (name: string) => !bleibt(name) && (istSchild(name) || auch.some((n) => gleichnamig(n, name)));
+      const v: Verwahrung = {
+        figurId: f.id,
+        ort: ort.trim(),
+        waffen: f.waffen.filter((w) => !bleibt(w.name)),
+        inventar: f.inventar.filter((g) => weg(g.name)),
+        silbertaler: bleibt(GELD) ? 0 : f.silbertaler,
+      };
+      const liste = aufzaehlung(v);
+      if (!liste) return `${f.name}: nichts abzunehmen`;
+      const schutz = schutzAusInventar(f);
+      f.waffen = f.waffen.filter((w) => bleibt(w.name));
+      f.inventar = f.inventar.filter((g) => !weg(g.name));
+      f.silbertaler -= v.silbertaler;
+      (this.stand.verwahrt ??= []).push(v);
+      const rest = aufzaehlung(f) || "nichts";
+      this.ereignis([f.spielerId], { art: "system", text: `Dir abgenommen: ${liste}. Du hast noch: ${rest}.` });
+      return `${f.name}: ${liste}; behält ${rest}${this.gleicheSchutzAn(f, schutz)}`;
+    });
+    this.speichere();
+    return `Verwahrt (${ort.trim()}):\n${zeilen.join("\n")}\nDie Spieler sehen ihre Liste am Handy. Zurück geht es mit ausruestung_zurueckgeben.`;
+  }
+
+  /** Gibt Helden ihre verwahrten Sachen zurück, wahlweise nur von einem Ort oder nur bestimmte Dinge. */
+  ausruestungZurueckgeben(figurIds: string[], ort?: string, nur: string[] = []): string {
+    const figuren = this.figurenAus(figurIds);
+    const alle = this.stand.verwahrt ?? [];
+    const orte = [...new Set(alle.map((v) => v.ort))];
+    if (ort && !orte.some((o) => gleichnamig(o, ort))) throw new Error(`Bei "${ort}" ist nichts verwahrt. Orte: ${orte.join(", ") || "keine"}`);
+    const dabei = (name: string) => !nur.length || nur.some((n) => gleichnamig(n, name));
+    const zeilen: string[] = [];
+    for (const f of figuren) {
+      const zurueck: Pick<Verwahrung, "waffen" | "inventar" | "silbertaler"> = { waffen: [], inventar: [], silbertaler: 0 };
+      for (const v of alle) {
+        if (v.figurId !== f.id || (ort && !gleichnamig(v.ort, ort))) continue;
+        zurueck.waffen.push(...v.waffen.filter((w) => dabei(w.name)));
+        zurueck.inventar.push(...v.inventar.filter((g) => dabei(g.name)));
+        v.waffen = v.waffen.filter((w) => !dabei(w.name));
+        v.inventar = v.inventar.filter((g) => !dabei(g.name));
+        if (dabei(GELD)) {
+          zurueck.silbertaler += v.silbertaler;
+          v.silbertaler = 0;
+        }
+      }
+      const liste = aufzaehlung(zurueck);
+      if (!liste) continue;
+      const schutz = schutzAusInventar(f);
+      f.waffen.push(...zurueck.waffen);
+      for (const g of zurueck.inventar) {
+        const vorhanden = f.inventar.find((x) => x.name === g.name);
+        if (vorhanden) vorhanden.anzahl += g.anzahl;
+        else f.inventar.push(g);
+      }
+      f.silbertaler += zurueck.silbertaler;
+      this.ereignis([f.spielerId], { art: "system", text: `Du hast zurück: ${liste}.` });
+      zeilen.push(`${f.name}: ${liste}${this.gleicheSchutzAn(f, schutz)}`);
+    }
+    if (!zeilen.length) throw new Error(`Davon ist nichts verwahrt. ${this.verwahrtZeile() ?? "Es ist gar nichts verwahrt."}`);
+    this.stand.verwahrt = alle.filter((v) => aufzaehlung(v));
+    this.speichere();
+    return `Zurückgegeben:\n${zeilen.join("\n")}\n${this.verwahrtZeile() ?? "Es ist nichts mehr verwahrt."}`;
+  }
+
+  private figurenAus(ids: string[]): Figur[] {
+    if (!ids.length) throw new Error("Nenne mindestens einen Helden oder alle.");
+    if (ids.length === 1 && gleichnamig(ids[0]!, "alle")) return this.stand.figuren;
+    return [...new Set(ids)].map((id) => this.figur(id));
+  }
+
+  private verwahrtZeile(): string | undefined {
+    if (!this.stand.verwahrt?.length) return undefined;
+    return `Verwahrte Ausrüstung: ${this.stand.verwahrt.map((v) => `${this.stand.figuren.find((f) => f.id === v.figurId)?.name ?? v.figurId}: ${aufzaehlung(v)} (${v.ort})`).join("; ")}`;
   }
 
   /** Ein Held gibt einem anderen eine seiner Waffen. */
@@ -1182,6 +1308,7 @@ export class Spiel {
       `Helden: ${helden.join("; ")}`,
       `NPCs hier: ${npcs.join("; ") || "keine"}`,
       ...this.aufstellungsZeilen(),
+      ...(this.stand.verwahrt?.length ? [this.verwahrtZeile()!] : []),
       ...(this.abenteuer.handzettel?.length ? [`Gezeigte Handzettel: ${this.stand.handzettel?.join(", ") || "keine"}`] : []),
       `Erzählstufe: ${this.kampfstil}`,
     ].join("\n");

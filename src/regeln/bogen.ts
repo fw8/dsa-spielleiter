@@ -1,5 +1,6 @@
 import type { Figur } from "../modell.js";
 import { zauberVon } from "./regelwerk.js";
+import { istSchild } from "./schutz.js";
 
 /** Kurze Hinweise unter dem Heldenbogen: Was darf mein Held mit dem, was dort steht? */
 export function bogenhinweise(figur: Figur): { waffen: string[]; gepaeck: string[]; zauber: string[] } {
@@ -10,7 +11,7 @@ export function bogenhinweise(figur: Figur): { waffen: string[]; gepaeck: string
   }
   return {
     waffen,
-    gepaeck: figur.inventar.some((g) => /schild$/i.test(g.name))
+    gepaeck: figur.inventar.some((g) => istSchild(g.name))
       ? ["Ein Schild schützt dich von selbst, über deinen Rüstungsschutz. Zum Angreifen brauchst du eine Waffe."]
       : [],
     zauber: zauberVon(figur.heldentyp).length
