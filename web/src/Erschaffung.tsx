@@ -4,6 +4,7 @@ import { erfuelltVoraussetzungen } from "../../src/regeln/helden.js";
 import { regelwerk, type Preis } from "../../src/regeln/regelwerk.js";
 import { parseWurf } from "../../src/regeln/wuerfel.js";
 import type { HeldEingabe } from "../../src/spiel/heldenerschaffung.js";
+import { schlageNamenVor } from "../../src/spiel/heldennamen.js";
 import { gibTonFrei, wuerfelklang } from "./klang.js";
 import { EIGENSCHAFT_NAMEN, TYP_NAMEN } from "./namen.js";
 
@@ -102,6 +103,9 @@ export function Erschaffung({ spielerName, anlegen, abbrechen }: { spielerName: 
         Name des Helden
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="off" />
       </label>
+      <button type="button" onClick={() => setName(schlageNamenVor(typ, name))}>
+        Namen vorschlagen
+      </button>
 
       <fieldset>
         <legend>Eigenschaften: je ein W6, dazu kommen 7</legend>
