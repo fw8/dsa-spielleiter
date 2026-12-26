@@ -5,3 +5,4 @@ node_modules/
 *.sqlite
 web/dist/
 *.sqlite-*
+.DS_Store
