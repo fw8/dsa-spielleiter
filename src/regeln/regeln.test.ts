@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { schadenspunkte, werteAngriff } from "./kampf.js";
-import { regelwerk } from "./regelwerk.js";
+import { regelwerk, setzeRegelwerk, zauberVon } from "./regelwerk.js";
 import {
   apFuerStufe,
   eigenschaftswert,
@@ -161,5 +161,18 @@ describe("Helden", () => {
   it("liest die Spanne der Trefferpunkte aus der Waffenliste", () => {
     const haumesser = regelwerk().waffen.find((w) => w.name === "Haumesser")!;
     expect(wurfBereich(parseWurf(haumesser.trefferpunkte))).toEqual({ min: 4, max: 9 });
+  });
+
+  it("nennt je Heldentyp nur die Zauber, die er beherrscht", () => {
+    const vorher = regelwerk();
+    const [z] = vorher.zauber;
+    setzeRegelwerk({ ...vorher, zauber: [z!, { ...z!, id: "nur_magier", nurMagier: true }] });
+    try {
+      expect(zauberVon("magier")).toHaveLength(2);
+      expect(zauberVon("elf").map((x) => x.id)).toEqual([z!.id]);
+      expect(zauberVon("krieger")).toEqual([]);
+    } finally {
+      setzeRegelwerk(vorher);
+    }
   });
 });

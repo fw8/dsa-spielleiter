@@ -4,6 +4,7 @@ import { Plan } from "./Plan.js";
 import { EIGENSCHAFTEN, type Ereignis, type Figur, type Heldentyp } from "../../src/modell.js";
 import type { GruppenEintrag, LeitungSicht, OffeneAnforderung, Sicht, SpielerSicht, TischSicht } from "../../src/spiel/spiel.js";
 import { parseWurf, wurfBereich } from "../../src/regeln/wuerfel.js";
+import { zauberVon } from "../../src/regeln/regelwerk.js";
 import { Erschaffung } from "./Erschaffung.js";
 import { EIGENSCHAFT_NAMEN, TYP_NAMEN, ZUSTAND_NAMEN } from "./namen.js";
 import { gibTonFrei, wuerfelklang } from "./klang.js";
@@ -304,6 +305,7 @@ function Kurzwert({ name, wert, farbe }: { name: string; wert: string | number; 
 }
 
 function Heldenbogen({ figur }: { figur: Figur }) {
+  const zauber = zauberVon(figur.heldentyp);
   return (
     <section className="bogen">
       <div className="karte">
@@ -350,6 +352,21 @@ function Heldenbogen({ figur }: { figur: Figur }) {
           <p className="leise">leer</p>
         )}
       </div>
+      {zauber.length > 0 && (
+        <div className="karte">
+          <h3>Zauber</h3>
+          <p className="leise">Zum Zaubern sag dem Spielleiter die Formel und das Ziel an.</p>
+          {zauber.map((z) => (
+            <details key={z.id}>
+              <summary>{z.formel}</summary>
+              <p>{z.wirkung}</p>
+              <p className="leise">
+                Kosten: {z.kosten} · Reichweite: {z.reichweite} · Dauer: {z.dauer}
+              </p>
+            </details>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

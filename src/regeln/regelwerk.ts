@@ -86,6 +86,12 @@ export function setzeRegelwerk(r: Regelwerk): void {
   geladen = r;
 }
 
+/** Die Zauber, die ein Heldentyp beherrscht: Magier alle, Elfen alle außer den reinen Magierzaubern. */
+export function zauberVon(typ: Heldentyp): ZauberDaten[] {
+  if (typ !== "magier" && typ !== "elf") return [];
+  return regelwerk().zauber.filter((z) => typ === "magier" || !z.nurMagier);
+}
+
 /** Listet, was an den Regeldaten fehlt oder nicht stimmen kann. */
 export function pruefeRegelwerk(r: Regelwerk): string[] {
   const fehler: string[] = [];
