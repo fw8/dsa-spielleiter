@@ -772,6 +772,45 @@ describe("Zaubern", () => {
     expect(spiel.holePost()[0]).toMatch(/gelungen, 4 Astralpunkte.*döst ein/);
   });
 
+  it("warnt vor einem Zauber mit kaum Aussicht und zaubert erst nach der nächsten Ansage am Tisch", () => {
+    const { spiel, ben, mira } = mitMagier();
+    mira.eigenschaften.klugheit = 6; // 2W6 + 5 < 1W6 + 6 gelingt in 20 von 216 Fällen
+    expect(spiel.zaubern(mira.id, "schlummerwort", "ratte_1", undefined, true)).toMatch(/Noch nicht gezaubert.*Kosten: 4 von 28.*Aussicht: kaum/);
+    for (let i = 0; i < 2; i++) expect(spiel.zaubern(mira.id, "schlummerwort", "ratte_1")).toMatch(/nichts ist abgezogen.*Aussicht: kaum/);
+    expect(spiel.offeneAnforderungen).toEqual([]);
+    expect(mira.astralenergie?.aktuell).toBe(28);
+    spiel.aktion(ben.id, "Wir bleiben dabei, Mira soll zaubern.");
+    spiel.zaubern(mira.id, "schlummerwort", "ratte_1");
+    expect(spiel.offeneAnforderungen[0]?.text).toMatch(/Aussicht: kaum/);
+  });
+
+  it("hängt Kosten und Aussicht an die Nachricht, wenn ein Zauberkundiger seinen Zauber nennt", () => {
+    const { spiel, cora, ben } = mitMagier();
+    spiel.aktion(cora.id, "Was kostet mich Schlummerwort gegen die Ratte?");
+    expect(spiel.holePost()[0]).toMatch(/schlummerwort gegen .* in keller: kostet 4 Astralpunkte \(vorhanden: 28\), Aussicht: gut/);
+    spiel.aktion(cora.id, "Ich sehe mich um.");
+    spiel.aktion(ben.id, "Kann Mira nicht Schlummerwort sprechen?");
+    expect(spiel.holePost().join()).not.toContain("zauberauskunft");
+    expect(JSON.stringify(spiel.ereignisseFuer(ben.id))).not.toContain("zauberauskunft");
+  });
+
+  it("warnt nach der Auskunft in der Nachricht nicht ein zweites Mal", () => {
+    const { spiel, cora, mira } = mitMagier();
+    mira.eigenschaften.klugheit = 6;
+    spiel.aktion(cora.id, "Schlummerwort auf die Ratte!"); // Der Spielleiter warnt selbst, ohne Werkzeug
+    spiel.aktion(cora.id, "Ja, trotzdem Schlummerwort!");
+    spiel.zaubern(mira.id, "schlummerwort", "ratte_1");
+    expect(spiel.offeneAnforderungen).toHaveLength(1);
+  });
+
+  it("nennt Kosten und Aussicht, ohne zu zaubern", () => {
+    const { spiel, mira } = mitMagier();
+    expect(spiel.zaubern(mira.id, "schlummerwort", "ratte_1", undefined, true)).toMatch(/Aussicht: gut/); // 2W6 + 5 < 1W6 + 12
+    expect(spiel.zaubern(mira.id, "funkenstoss", "ratte_1", undefined, true)).toMatch(/Kosten: 3 bis 13 \(je nach Wurf\) von 28.*gelingt sicher/);
+    expect(spiel.offeneAnforderungen).toEqual([]);
+    expect(mira.astralenergie?.aktuell).toBe(28);
+  });
+
   it("verbucht Schaden ohne Rüstungsschutz und verrät der Runde nichts über das Opfer", () => {
     const { spiel, ben, mira, wuerfle } = mitMagier();
     spiel.zaubern(mira.id, "funkenstoss", "ratte_1");

@@ -23,6 +23,19 @@ export function wurfBereich(w: Wurf): { min: number; max: number } {
   return { min: w.anzahl + w.bonus, max: w.anzahl * w.seiten + w.bonus };
 }
 
+/** Wahrscheinlichkeit jedes möglichen Ergebnisses (inklusive Bonus). */
+export function augenverteilung(w: Wurf): Map<number, number> {
+  let verteilung = new Map([[w.bonus, 1]]);
+  for (let i = 0; i < w.anzahl; i++) {
+    const naechste = new Map<number, number>();
+    for (const [summe, p] of verteilung) {
+      for (let auge = 1; auge <= w.seiten; auge++) naechste.set(summe + auge, (naechste.get(summe + auge) ?? 0) + p / w.seiten);
+    }
+    verteilung = naechste;
+  }
+  return verteilung;
+}
+
 /** Kann `ergebnis` (inklusive Bonus) mit diesem Wurf erzielt worden sein? */
 export function istMoeglichesErgebnis(w: Wurf, ergebnis: number): boolean {
   const { min, max } = wurfBereich(w);

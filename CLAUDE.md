@@ -148,6 +148,10 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Spielleiter Würfelregeln aus. Astralpunkte sind auch beim Misslingen weg ("Das Buch der Regeln" S. 51). Eigene Festlegung, weil das Regelbuch schweigt: Der
   teuerste Ausgang muss vorher bezahlbar sein. Laufende Wirkungen (Dauer, Rüstungsschutz) führt der Spielleiter selbst.
   Abgleich mit den geprüften Formeln: `node_modules/.bin/tsx material/regeln-lokal/vergleich.mts` (nur lokal).
+- Zauberaussicht (seit 26.12.2026, eigene Festlegung): Der Server rechnet vor jedem Zauber die Chance aus und nennt sie nur grob (keine, kaum unter 25 %,
+  ungewiss unter 60 %, gut), auch auf der Würfelkarte. Bei "kaum" oder "keine" zaubert er erst nach der nächsten Ansage eines Spielers
+  (`Stand.zauberwarnungen`, je Held, Zauber und Gegnerart einmal). `zaubern` mit `nur_pruefen` nennt Kosten und Aussicht ohne zu zaubern.
+  Das nutzte der Spielleiter in der Testrunde nie; nennt ein Zauberkundiger seinen Zauber, hängt `zauberauskunft` beides deshalb an seine Nachricht.
 - Vorgabe je Zug (seit 26.12.2026): `zugvorgabe` in `src/meister/prompt.ts` hängt Textlänge und Probenregel an jede Nachricht an den Spielleiter
   (`runde.ts`), außer an reine Kampfrunden. Nur im Systemprompt wirkte beides im langen Verlauf kaum.
   Dazu nennt sie reihum den Helden, der am längsten keine Probe, keinen Zauber und keinen solchen Hinweis hatte (`naechsteGelegenheit` in `spiel.ts`).

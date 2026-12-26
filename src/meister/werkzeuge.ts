@@ -46,15 +46,16 @@ export const WERKZEUGE: Werkzeug[] = [
   {
     name: "zaubern",
     beschreibung:
-      "Ein Held spricht einen Zauber. Der Server kennt die Regel: Er lässt den Spieler nötigenfalls würfeln, würfelt für das Opfer, entscheidet über das Gelingen, zieht die Astralpunkte ab und verbucht Schaden oder Heilung. Muss der Spieler würfeln, kommt das Ergebnis mit der nächsten Nachricht. Ziehe danach nichts noch einmal mit wert_aendern ab.",
+      "Ein Held spricht einen Zauber. Der Server kennt die Regel: Er lässt den Spieler nötigenfalls würfeln, würfelt für das Opfer, entscheidet über das Gelingen, zieht die Astralpunkte ab und verbucht Schaden oder Heilung. Muss der Spieler würfeln, kommt das Ergebnis mit der nächsten Nachricht. Ziehe danach nichts noch einmal mit wert_aendern ab. Fragt ein Spieler nur nach Kosten oder Aussicht, nimm nur_pruefen. Hat ein Zauber kaum Aussicht, sagt der Server es zuerst und zaubert erst nach der nächsten Ansage des Spielers.",
     felder: {
       held: HELD,
       zauber: text("ID des Zaubers aus der Zauberliste deines Auftrags"),
       ziel: text("ID des Helden oder NPC, auf den der Zauber wirkt; weglassen, wenn er kein Opfer hat"),
       menge: zahl("Nur bei Zaubern, zu denen die Zauberliste eine Menge nennt"),
+      nur_pruefen: schalter("true: nur Kosten und Aussicht erfahren, ohne zu zaubern"),
     },
     pflicht: ["held", "zauber"],
-    aufruf: (s, e) => s.zaubern(e.held, e.zauber, e.ziel, e.menge),
+    aufruf: (s, e) => s.zaubern(e.held, e.zauber, e.ziel, e.menge, e.nur_pruefen),
   },
   {
     name: "kampfrunde",

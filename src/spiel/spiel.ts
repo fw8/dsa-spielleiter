@@ -18,7 +18,7 @@ import { brauchtZiel, regelwerk, zauberVon, type ZauberDaten, type ZauberRegel }
 import { schadenspunkte, werteAngriff } from "../regeln/kampf.js";
 import { werteProbe } from "../regeln/probe.js";
 import { angriffshinweis, besteZurParade, waffenwerte } from "../regeln/waffen.js";
-import { istMoeglichesErgebnis, parseWurf, wurfBereich } from "../regeln/wuerfel.js";
+import { augenverteilung, istMoeglichesErgebnis, parseWurf, wurfBereich } from "../regeln/wuerfel.js";
 import { erschaffeHeld, type HeldEingabe } from "./heldenerschaffung.js";
 import type { Speicher } from "./speicher.js";
 
@@ -114,6 +114,9 @@ export type Kampfstil = (typeof KAMPFSTILE)[number];
 
 type Phase = "vorbereitung" | "spiel" | "beendet";
 
+/** Unter dieser Wahrscheinlichkeit warnt der Server vor einem Zauber. */
+const KAUM_AUSSICHT = 0.25;
+
 interface Verwahrung {
   figurId: string;
   ort: string;
@@ -162,6 +165,8 @@ interface Stand {
   gelegenheiten?: string[];
   /** Züge mit Ansagen der Spieler, seit zuletzt ein Spieler würfeln musste. */
   zuegeOhneWurf?: number;
+  /** Zauber mit kaum Aussicht, vor denen gewarnt wurde: Schlüssel aus Held, Zauber und Art des Opfers. */
+  zauberwarnungen?: Record<string, "gewarnt" | "bestaetigt">;
 }
 
 export interface OffeneAnforderung {
@@ -345,8 +350,10 @@ export class Spiel {
     const figur = this.figurVon(spielerId);
     if (!figur) throw new Error("Erst einen Helden erschaffen.");
     this.ereignis("alle", { art: "aktion", spielerId, name: figur.name, text });
-    this.stand.posteingang.push(`[${figur.name} (${figur.id}), gespielt von ${spieler.name}]: ${text}`);
     if (this.stand.schluss) this.stand.schluss = "bereit";
+    const warnungen = this.stand.zauberwarnungen ?? {};
+    for (const k of Object.keys(warnungen)) warnungen[k] = "bestaetigt";
+    this.stand.posteingang.push(`[${figur.name} (${figur.id}), gespielt von ${spieler.name}]: ${text}${this.zauberauskunft(figur, text)}`);
     this.speichere();
   }
 
@@ -541,9 +548,11 @@ export class Spiel {
 
   /**
    * Ein Held zaubert nach der Regel, die zum Zauber hinterlegt ist. Muss der Spieler würfeln,
-   * kommt das Ergebnis als Nachricht, sonst wirkt der Zauber sofort.
+   * kommt das Ergebnis als Nachricht, sonst wirkt der Zauber sofort. Hat der Zauber kaum Aussicht,
+   * wird der Spieler erst gewarnt; gezaubert wird nach seiner nächsten Ansage (eigene Festlegung).
+   * `nurPruefen` nennt Kosten und Aussicht, ohne zu zaubern.
    */
-  zaubern(figurId: string, zauberId: string, zielId?: string, menge?: number): string {
+  zaubern(figurId: string, zauberId: string, zielId?: string, menge?: number, nurPruefen = false): string {
     const figur = this.figur(figurId);
     if (zustand(figur.lebensenergie.aktuell) !== "handlungsfaehig") throw new Error(`${figur.name} ist nicht handlungsfähig.`);
     const { zauber, regel } = this.zauberregel(figur, zauberId);
@@ -552,7 +561,6 @@ export class Spiel {
     }
     if (regel.menge && (menge === undefined || menge < 1)) throw new Error(`${zauber.id} braucht eine Menge über 0: ${regel.menge.was}.`);
     if (!regel.menge && menge !== undefined) throw new Error(`${zauber.id} hat keine Menge.`);
-    this.merkeGelegenheit(figurId);
     const wurf = regel.wurf?.replace("(stufe)", String(figur.stufe));
     const hoechstens = (notation?: string) => notation && wurfBereich(parseWurf(notation)).max;
     // Vor dem Würfeln muss der teuerste Ausgang bezahlbar sein (eigene Festlegung).
@@ -563,14 +571,84 @@ export class Spiel {
     const kosten = Math.ceil(rechne(regel.kosten, werte));
     const asp = figur.astralenergie?.aktuell ?? 0;
     if (asp < Math.max(1, kosten)) throw new Error(`${figur.name} hat nur ${asp} Astralpunkte, nötig sind ${wurf ? "bis zu " : ""}${Math.max(1, kosten)}.`);
+    const aussicht = this.zauberaussicht(figur, regel, zielId, menge, wurf);
+    const auskunft = `Kosten: ${aussicht.kosten} von ${asp} Astralpunkten, auch wenn er misslingt. ${aussicht.wort ? `Aussicht: ${aussicht.wort}.` : "Er gelingt sicher."}`;
+    if (nurPruefen) return `Noch nicht gezaubert. ${zauber.formel} ${auskunft} Sag das dem Spieler in eigenen Worten, ohne Zahlen über das Opfer.`;
+    if (aussicht.chance < KAUM_AUSSICHT) {
+      const schluessel = this.warnschluessel(figurId, zauberId, zielId);
+      const warnungen = (this.stand.zauberwarnungen ??= {});
+      if (warnungen[schluessel] !== "bestaetigt") {
+        warnungen[schluessel] = "gewarnt";
+        this.speichere();
+        return `Noch nicht gezaubert, nichts ist abgezogen. ${auskunft} Lass ${figur.name} spüren, wie es steht, ohne Zahlen über das Opfer, und frag, ob es trotzdem sein soll oder etwas anderes. Bleibt der Spieler in seiner nächsten Ansage dabei, rufe zaubern noch einmal auf.`;
+      }
+    }
+    this.merkeGelegenheit(figurId);
     if (wurf) {
-      this.fordereAn(figur, { art: "zauber", zauberId, zielId, menge, wuerfel: wurf, text: `${zauber.formel} Würfle ${wurf}` });
+      this.fordereAn(figur, { art: "zauber", zauberId, zielId, menge, wuerfel: wurf, text: `${zauber.formel} Würfle ${wurf}${aussicht.wort ? ` (Aussicht: ${aussicht.wort})` : ""}` });
       return `Wurf ${wurf} von ${figur.name} angefordert. Ob der Zauber gelingt, kommt als Nachricht; Astralpunkte und Wirkung rechnet der Server ab.`;
     }
     const r = this.werteZauberAus(figur, zauberId, zielId, menge);
     this.ereignis("alle", { art: "wurf", figurId, text: r.oeffentlich });
     this.speichere();
     return r.fuerMeister;
+  }
+
+  private warnschluessel(figurId: string, zauberId: string, zielId?: string): string {
+    const art = this.stand.npcs.find((n) => n.id === zielId)?.vorlageId ?? zielId ?? "";
+    return `${figurId}|${zauberId}|${art}`;
+  }
+
+  /**
+   * Nennt ein Zauberkundiger einen seiner Zauber, stehen Kosten und Aussicht gleich in der Nachricht:
+   * Von selbst sieht der Spielleiter nicht nach und verspricht sonst zu viel.
+   */
+  private zauberauskunft(figur: Figur, text: string): string {
+    const asp = figur.astralenergie?.aktuell;
+    if (asp === undefined) return "";
+    const klein = text.toLowerCase();
+    const zeilen: string[] = [];
+    for (const z of zauberVon(figur.heldentyp)) {
+      const { regel } = z;
+      if (!regel || regel.menge || !klein.includes(z.formel.split(/[^\p{L}]/u)[0]!.toLowerCase())) continue;
+      const zeile = (zielId?: string) => {
+        const { wort, kosten, chance } = this.zauberaussicht({ ...figur, astralenergie: { aktuell: Infinity, max: Infinity } }, regel, zielId, undefined, regel.wurf?.replace("(stufe)", String(figur.stufe)));
+        // Mit dieser Auskunft gilt der Spieler als gewarnt; seine nächste Ansage genügt dann.
+        if (chance < KAUM_AUSSICHT) (this.stand.zauberwarnungen ??= {})[this.warnschluessel(figur.id, z.id, zielId)] ??= "gewarnt";
+        return `kostet ${kosten} Astralpunkte (vorhanden: ${asp}), ${wort ? `Aussicht: ${wort}` : "gelingt sicher"}`;
+      };
+      if (!brauchtZiel(regel)) {
+        zeilen.push(`${z.id}: ${zeile()}.`);
+        continue;
+      }
+      const jeArt = new Map(
+        this.stand.npcs
+          .filter((n) => this.stand.besucht.includes(n.szeneId) && (n.lebensenergie?.aktuell ?? 0) > 0)
+          .map((n) => [`${n.vorlageId} ${n.szeneId}`, n]),
+      );
+      for (const n of jeArt.values()) zeilen.push(`${z.id} gegen ${n.name} in ${n.szeneId}: ${zeile(n.id)}.`);
+    }
+    if (!zeilen.length) return "";
+    return `\n<zauberauskunft>\n${zeilen.join("\n")}\nFragt der Spieler danach oder bietest du den Zauber an, nenne beides, die Aussicht in eigenen Worten (keine, kaum, ungewiss, gut). Versprich keine Wirkung, die noch vom Wurf abhängt.\n</zauberauskunft>`;
+  }
+
+  /** Geht alle Würfe durch: Wie wahrscheinlich gelingt der Zauber, und was kostet er? `wort` fehlt, wenn er sicher gelingt. */
+  private zauberaussicht(figur: Figur, regel: ZauberRegel, zielId?: string, menge?: number, wurf?: string) {
+    const eigene = wurf ? augenverteilung(parseWurf(wurf)) : new Map([[undefined, 1]]);
+    const andere = regel.gegenwurf ? augenverteilung(parseWurf(regel.gegenwurf)) : new Map([[undefined, 1]]);
+    const asp = figur.astralenergie?.aktuell ?? 0;
+    let chance = 0;
+    const kosten: number[] = [];
+    for (const [w, p] of eigene) {
+      for (const [g, q] of andere) {
+        const werte = this.zauberwerte(figur, regel, zielId, menge, w, g);
+        if (regel.gelingt === undefined || rechne(regel.gelingt, werte) > 0) chance += p * q;
+        kosten.push(Math.min(asp, Math.max(0, Math.ceil(rechne(regel.kosten, werte)))));
+      }
+    }
+    const [min, max] = [Math.min(...kosten), Math.max(...kosten)];
+    const wort = chance > 0.999 ? undefined : chance <= 0 ? "keine" : chance < KAUM_AUSSICHT ? "kaum" : chance < 0.6 ? "ungewiss" : "gut";
+    return { chance, wort, kosten: min === max ? `${min}` : `${min} bis ${max} (je nach Wurf)` };
   }
 
   private zauberregel(figur: Figur, zauberId: string): { zauber: ZauberDaten; regel: ZauberRegel } {
