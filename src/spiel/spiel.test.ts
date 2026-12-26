@@ -884,6 +884,10 @@ describe("Vorgabe je Zug", () => {
     expect(spiel.naechsteGelegenheit()?.id).toBe(alrik.id);
     expect(zugvorgabe(["[Leitung] ..."], alrik)).toContain("jetzt Alrik (abenteurer)");
   });
+
+  it("lässt einen Spieler für die ganze Gruppe sprechen", () => {
+    expect(zugvorgabe(["[Alrik (held_1), gespielt von Anna]: Wir gehen weiter."])).toContain('Bei "wir" oder "alle" handelt die ganze Gruppe');
+  });
 });
 
 describe("Hinweise auf dem Heldenbogen", () => {

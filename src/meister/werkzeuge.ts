@@ -231,7 +231,7 @@ export const WERKZEUGE: Werkzeug[] = [
       "Die Gruppe geht durch einen Ausgang der aktuellen Szene, oder jemand schaut tatsächlich hinein. Deckt den Ort für alle Spieler auf, mit Karte und Bild. Nie bei verschlossener Tür, beim Lauschen oder Klopfen: Brauchst du dafür nur Angaben, nimm szene_nachschlagen. Liefert die Meistersicht der neuen Szene mit allen Geheimnissen und NPCs. Auf der Karte ziehen nur die Helden um, die du in helden nennst.",
     felder: {
       nach: text("ID der Zielszene laut Ausgang"),
-      helden: text('Wer wirklich hindurchgeht. IDs mit Komma: "held_1, held_3". Meist ist das nur der Held, dessen Spieler gerade gehandelt hat; die anderen bleiben, wo sie sind, solange ihre Spieler nichts anderes sagen. "alle" nur, wenn ausdrücklich die ganze Gruppe geht. "keiner", wenn jemand nur hineinschaut, hineinleuchtet oder eine Tür öffnet, ohne einzutreten.'),
+      helden: text('Wer wirklich hindurchgeht. IDs mit Komma: "held_1, held_3". Sagt ein Spieler "ich", ist das nur sein Held; die anderen bleiben, wo sie sind. Sagt er "wir" oder spricht er sonst für die Gruppe, ist es "alle", auch wenn die anderen Spieler selbst nichts schreiben. "keiner", wenn jemand nur hineinschaut, hineinleuchtet oder eine Tür öffnet, ohne einzutreten.'),
     },
     pflicht: ["nach", "helden"],
     aufruf: (s, e) => {

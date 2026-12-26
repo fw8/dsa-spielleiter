@@ -154,6 +154,9 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
 - Hinweise auf dem Heldenbogen (Waffen, Schild, Zauber) stehen in `src/regeln/bogen.ts`; Handy und `testrunde` benutzen dieselben.
 - `npc_versetzen` (seit 26.12.2026) schickt NPCs in andere Szenen oder "weg", auch aus noch nicht betretenen Szenen. Am neuen Ort sieht
   die Runde sie erst nach `aufstellen`. Ist die Figur schon im Spiel, zählt ihr wirklicher Ort, nicht das Feld `aus`.
+- Sprechen für die Gruppe (Vorgabe des Nutzers, 26.12.2026): Die Runde bespricht sich am Tisch, ein Spieler darf mit "wir" für alle ansagen, auch im
+  Kampf. Keine Regel im Prompt darf verlangen, dass jeder Spieler selbst schreibt. Wer selbst etwas anderes ansagt, ist ausgenommen; "ich" gilt nur
+  für den eigenen Helden. Steht im Systemprompt, in `zugvorgabe` und bei `szene_wechseln`.
 - Text vor einem Werkzeugaufruf gilt unter 25 Wörtern als Zwischenruf und wird nicht erzählt (`istZwischenruf` in `src/meister/meister.ts`).
 - Mehrere Attacken je Runde (seit 26.12.2026): `werte.attacken` und `werte.angriffe` (Arten mit eigenen Trefferpunkten, je Runde einmal) in
   `src/modell.ts`, nur eintragen, wo das Heft sie nennt. Pariert wird weiter höchstens einmal je Runde.
