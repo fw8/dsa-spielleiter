@@ -79,6 +79,7 @@ function aufbau(wuerfe: number[] = [], abenteuer = ABENTEUER) {
   const alrik = spiel.heldErschaffen(anna.id, HELD).figur;
   const bela = spiel.heldErschaffen(ben.id, { ...HELD, name: "Bela" }).figur;
   spiel.starten();
+  spiel.abwartenSetzen(false); // das Warten auf alle Spieler hat eigene Tests
   spiel.holePost();
   return { speicher, spiel, anna, ben, alrik, bela };
 }
@@ -1007,5 +1008,81 @@ describe("Ausrüstung abnehmen und zurückgeben", () => {
     spiel.wertAendern(alrik.id, "ruestungsschutz", 1, "Korrektur von Hand");
     spiel.inventarAendern(alrik.id, "Prunkharnisch", -1);
     expect(alrik.ruestungsschutz).toBe(3);
+  });
+});
+
+describe("Abwarten, bis alle reagiert haben", () => {
+  const los = () => {
+    const a = aufbau();
+    a.spiel.abwartenSetzen(true);
+    const eingaben: (string | undefined)[] = [];
+    const meister = { wartetAufAntwort: false, zug: async (e?: string) => void eingaben.push(e) };
+    return { ...a, eingaben, meister, runde: new Runde(a.spiel, meister) };
+  };
+
+  it("sammelt die Ansagen und übergibt sie gemeinsam", async () => {
+    const { spiel, anna, ben, runde, eingaben } = los();
+    spiel.aktion(anna.id, "Ich lausche.");
+    await runde.anstossen();
+    expect(eingaben).toEqual([]);
+    expect(spiel.tischSicht().reaktionen.map((x) => x.art)).toEqual(["gesagt", "offen"]);
+    spiel.aktion(ben.id, "Ich halte die Fackel.");
+    await runde.anstossen();
+    expect(eingaben).toHaveLength(1);
+    expect(eingaben[0]).toMatch(/Ich lausche[\s\S]*Ich halte die Fackel/);
+    expect(eingaben[0]).not.toContain("Ohne eigene Ansage");
+    expect(spiel.tischSicht().reaktionen.map((x) => x.art)).toEqual(["offen", "offen"]);
+  });
+
+  it("nimmt \"keine Reaktion\" als Antwort, auch wenn alle passen", async () => {
+    const { spiel, anna, ben, runde, eingaben } = los();
+    spiel.keineReaktion(ben.id);
+    await runde.anstossen();
+    expect(eingaben).toEqual([]);
+    spiel.aktion(anna.id, "Ich lausche.");
+    await runde.anstossen();
+    expect(eingaben[0]).toContain("[Ohne eigene Ansage] Bela");
+    spiel.keineReaktion(anna.id);
+    spiel.keineReaktion(ben.id);
+    await runde.anstossen();
+    expect(eingaben[1]).toContain("[Ohne eigene Ansage] Alrik, Bela");
+    expect(eingaben).toHaveLength(2);
+  });
+
+  it("wartet nicht, wenn einer für alle spricht oder der Tisch weiterwill", async () => {
+    const { spiel, anna, runde, eingaben } = los();
+    spiel.aktion(anna.id, "Wir folgen der Alten.", true);
+    await runde.anstossen();
+    expect(eingaben[0]).toMatch(/, für die ganze Gruppe\]: Wir folgen/);
+    spiel.nichtWarten();
+    await runde.anstossen();
+    expect(eingaben).toHaveLength(2);
+    await runde.anstossen();
+    expect(eingaben).toHaveLength(2);
+  });
+
+  it("wartet nicht auf Bewusstlose und nicht nach Würfen", async () => {
+    const { spiel, anna, alrik, bela, runde, eingaben } = los();
+    spiel.probeAnfordern(alrik.id, "mut", 0, "Test");
+    spiel.wurfEintragen(anna.id, spiel.offeneAnforderungen[0]!.id, 4);
+    await runde.anstossen();
+    expect(eingaben[0]).toContain("[Wurf]");
+    expect(eingaben[0]).not.toContain("Ohne eigene Ansage");
+    spiel.wertAendern(bela.id, "lebensenergie", 3 - bela.lebensenergie.aktuell, "Test");
+    spiel.aktion(anna.id, "Ich helfe Bela.");
+    await runde.anstossen();
+    expect(eingaben).toHaveLength(2);
+  });
+
+  it("wiederholt einen gescheiterten Zug, ohne halb gesammelte Ansagen mitzunehmen", async () => {
+    const { spiel, anna, ben, runde, eingaben, meister } = los();
+    meister.wartetAufAntwort = true;
+    meister.zug = async (e) => { eingaben.push(e); meister.wartetAufAntwort = false; };
+    spiel.aktion(anna.id, "Ich lausche.");
+    await runde.anstossen();
+    expect(eingaben).toEqual([undefined]);
+    spiel.keineReaktion(ben.id);
+    await runde.anstossen();
+    expect(eingaben[1]).toContain("Ich lausche.");
   });
 });

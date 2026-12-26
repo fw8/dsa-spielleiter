@@ -162,6 +162,9 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
 - Sprechen für die Gruppe (Vorgabe des Nutzers, 26.12.2026): Die Runde bespricht sich am Tisch, ein Spieler darf mit "wir" für alle ansagen, auch im
   Kampf. Keine Regel im Prompt darf verlangen, dass jeder Spieler selbst schreibt. Wer selbst etwas anderes ansagt, ist ausgenommen; "ich" gilt nur
   für den eigenen Helden. Steht im Systemprompt, in `zugvorgabe` und bei `szene_wechseln`.
+- Abwarten (seit 26.12.2026): Der Spielleiter bekommt Ansagen erst, wenn jeder handlungsfähige Held reagiert hat (`meisterIstDran` in `spiel.ts`):
+  Ansage, Knopf "Abwarten", oder einer sendet "Für alle". Würfe, Kampfrunden und Leitung gehen sofort durch. Der Tisch kann weitermachen, ohne zu
+  warten, und das Abwarten abschalten. `testrunde` läuft ohne.
 - Text vor einem Werkzeugaufruf gilt unter 25 Wörtern als Zwischenruf und wird nicht erzählt (`istZwischenruf` in `src/meister/meister.ts`).
 - Mehrere Attacken je Runde (seit 26.12.2026): `werte.attacken` und `werte.angriffe` (Arten mit eigenen Trefferpunkten, je Runde einmal) in
   `src/modell.ts`, nur eintragen, wo das Heft sie nennt. Pariert wird weiter höchstens einmal je Runde.

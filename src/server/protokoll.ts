@@ -24,7 +24,10 @@ export type VomServer =
 
 /** Nachrichten einer Ansicht an den Server. */
 export type VomClient =
-  | { typ: "aktion"; text: string }
+  /** `fuerAlle`: gilt für die ganze Gruppe, der Spielleiter wartet nicht auf die anderen. */
+  | { typ: "aktion"; text: string; fuerAlle?: boolean }
+  /** Der Spieler will gerade nichts tun. */
+  | { typ: "keine_reaktion" }
   | { typ: "wurf"; anforderungId: number; ergebnis: number }
   /** Der Server würfelt den offenen Wurf für den Spieler; das Ergebnis zählt sofort. */
   | { typ: "wuerfle_fuer_mich"; anforderungId: number }
@@ -40,6 +43,10 @@ export type VomClient =
   | { typ: "anforderung_abbrechen"; anforderungId: number }
   /** Erzählstufe für Kampfrunden; darf auch die Tischansicht setzen. */
   | { typ: "kampfstil"; stil: "knapp" | "normal" | "episch" }
+  /** Auf die Reaktion aller Spieler warten oder nicht; Tischansicht und Leitung. */
+  | { typ: "abwarten"; an: boolean }
+  /** Der Spielleiter macht weiter, ohne auf die Übrigen zu warten; Tischansicht und Leitung. */
+  | { typ: "nicht_warten" }
   /** Zeigt (oder verbirgt) den Link eines Spielers als QR-Code auf der Tischansicht. */
   | { typ: "qr_zeigen"; spielerId: string; an: boolean }
   | { typ: "erneut" };

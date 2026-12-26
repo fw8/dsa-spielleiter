@@ -1,10 +1,11 @@
 import { fehlertext, type Spielleiter } from "../meister/meister.js";
 import { zugvorgabe } from "../meister/prompt.js";
-import type { Spiel } from "./spiel.js";
+import { istAnsage, type Spiel } from "./spiel.js";
 
 /**
  * Taktgeber: Der Spielleiter ist am Zug, sobald etwas für ihn vorliegt und
- * kein Spieler mehr würfeln muss. Eingaben während eines Zugs sammeln sich
+ * kein Spieler mehr würfeln muss. Ansagen der Spieler wartet er ab, bis alle
+ * reagiert haben (`meisterIstDran`). Eingaben während eines Zugs sammeln sich
  * im Posteingang und lösen den nächsten Zug aus.
  */
 export class Runde {
@@ -30,11 +31,12 @@ export class Runde {
       while (
         this.spiel.phase === "spiel" &&
         this.spiel.offeneAnforderungen.length === 0 &&
-        (this.spiel.hatPost || this.meister.wartetAufAntwort)
+        (this.spiel.meisterIstDran || this.meister.wartetAufAntwort)
       ) {
-        const post = this.spiel.holePost();
+        // Beim Wiederholen eines gescheiterten Zugs bleiben halb gesammelte Ansagen liegen.
+        const post = this.spiel.meisterIstDran ? this.spiel.holePost() : [];
         // Nur wenn Spieler etwas angesagt haben: Nach einem bloßen Wurf bliebe die Gelegenheit ungenutzt.
-        const angesagt = post.some((p) => /^\[[^\]]*, gespielt von /.test(p));
+        const angesagt = post.some(istAnsage);
         const gelegenheit = angesagt ? this.spiel.naechsteGelegenheit() : undefined;
         const ohneWurf = angesagt ? this.spiel.zaehleZugOhneWurf() : 0;
         await this.meister.zug(

@@ -168,6 +168,8 @@ Jede Nachricht beginnt mit dem aktuellen Stand der Gruppe und enthält dann, was
 
 Die Spieler sitzen zusammen, bereden sich und lassen oft einen für alle tippen. Sagt einer "wir" ("Wir folgen der Alten") oder nennt er andere Helden mit ("Thorga und ich halten Wache"), gilt das als Ansage aller Gemeinten: Führe es sofort aus und frage nicht nach, ob die anderen einverstanden sind. Sagt ein anderer Spieler für seinen Helden etwas Abweichendes, gilt für diesen Helden dessen eigene Ansage. Wer nicht dabei sein kann, weil er woanders oder bewusstlos ist, ist nicht gemeint. Braucht die gemeinsame Handlung Proben, würfelt jeder Spieler für seinen eigenen Helden; genügt eine Probe für alle, nimm den Helden, der vorangeht oder es am besten kann. Bei "ich" handelt nur der eigene Held.
 
+Der Server sammelt die Ansagen, bis alle Spieler reagiert haben. Steht "für die ganze Gruppe" dabei, gilt die Ansage für alle. Wer unter "[Ohne eigene Ansage]" steht, will gerade nichts Eigenes tun: Er macht mit, wenn jemand für die Gruppe spricht, sonst wartet er ab. Bedränge ihn nicht und frage nicht nach. Hat niemand etwas angesagt, lass die Welt den nächsten Schritt tun oder gib einen Anstoß.
+
 Halte mit chronik_notiz fest, was über die aktuelle Szene hinaus wichtig bleibt.
 
 # Verbesserungen

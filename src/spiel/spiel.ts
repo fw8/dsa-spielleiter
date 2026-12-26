@@ -150,6 +150,12 @@ interface Stand {
   anforderungen: Anforderung[];
   /** Was der Spielleiter beim nächsten Zug erfährt. */
   posteingang: string[];
+  /** Nur false schaltet ab, dass der Spielleiter auf die Reaktion aller Spieler wartet. */
+  abwarten?: boolean;
+  /** Wer seit dem letzten Zug des Spielleiters reagiert hat (Schlüssel: Spieler-ID). */
+  reaktionen?: Record<string, "gesagt" | "keine">;
+  /** Der nächste Zug beginnt, ohne auf die übrigen Spieler zu warten. */
+  freigabe?: boolean;
   zaehler: number;
   kampf?: Kampfrunde;
   kampfstil?: Kampfstil;
@@ -168,6 +174,9 @@ interface Stand {
   /** Zauber mit kaum Aussicht, vor denen gewarnt wurde: Schlüssel aus Held, Zauber und Art des Opfers. */
   zauberwarnungen?: Record<string, "gewarnt" | "bestaetigt">;
 }
+
+/** Ansage eines Spielers im Posteingang, im Unterschied zu Würfen und Meldungen des Servers. */
+export const istAnsage = (post: string): boolean => /^\[[^\]]*, gespielt von /.test(post);
 
 export interface OffeneAnforderung {
   id: number;
@@ -189,8 +198,18 @@ export interface GruppenEintrag {
   lebensenergie: { aktuell: number; max: number };
 }
 
+export interface Reaktion {
+  figurId: string;
+  name: string;
+  art: "offen" | "gesagt" | "keine";
+}
+
 interface SichtBasis {
   phase: Phase;
+  /** Wartet der Spielleiter, bis alle Spieler reagiert haben? */
+  abwarten: boolean;
+  /** Stand der Reaktionen aller handlungsfähigen Helden; leer, wenn nicht abgewartet wird oder noch jemand würfeln muss. */
+  reaktionen: Reaktion[];
   kampfstil: Kampfstil;
   abenteuer: string;
   gruppe: GruppenEintrag[];
@@ -268,6 +287,48 @@ export class Spiel {
   get hatPost(): boolean {
     return this.stand.posteingang.length > 0;
   }
+  get abwarten(): boolean {
+    return this.stand.abwarten !== false;
+  }
+
+  /**
+   * Ist der Spielleiter dran? Würfe, Kampfrunden und Nachrichten der Leitung gehen sofort an ihn. Ansagen der Spieler
+   * sammeln sich, bis jeder handlungsfähige Held reagiert hat oder jemand für alle spricht.
+   */
+  get meisterIstDran(): boolean {
+    const post = this.stand.posteingang;
+    if (this.stand.freigabe) return true;
+    if (!this.abwarten || post.some((p) => !istAnsage(p))) return post.length > 0;
+    const hatReaktion = post.length > 0 || Object.keys(this.stand.reaktionen ?? {}).length > 0;
+    return hatReaktion && this.reaktionen().every((x) => x.art !== "offen");
+  }
+
+  private reaktionen(): Reaktion[] {
+    return this.stand.figuren
+      .filter((f) => zustand(f.lebensenergie.aktuell) === "handlungsfaehig")
+      .map((f) => ({ figurId: f.id, name: f.name, art: this.stand.reaktionen?.[f.spielerId] ?? "offen" }));
+  }
+
+  abwartenSetzen(an: boolean): void {
+    this.stand.abwarten = an;
+    this.speichere();
+  }
+
+  /** Der Spieler will gerade nichts tun; auf ihn wird nicht länger gewartet. */
+  keineReaktion(spielerId: string): void {
+    if (this.stand.phase !== "spiel") throw new Error("Das Spiel läuft gerade nicht.");
+    if (!this.figurVon(spielerId)) throw new Error("Erst einen Helden erschaffen.");
+    if (this.stand.anforderungen.length) throw new Error("Erst wird noch gewürfelt.");
+    this.stand.reaktionen = { [spielerId]: "keine", ...this.stand.reaktionen };
+    this.speichere();
+  }
+
+  /** Der Tisch wartet nicht auf die Übrigen. */
+  nichtWarten(): void {
+    if (this.stand.phase !== "spiel") throw new Error("Das Spiel läuft gerade nicht.");
+    this.stand.freigabe = true;
+    this.speichere();
+  }
   spielerMitToken(token: string): Spieler | undefined {
     return this.stand.spieler.find((s) => s.token === token);
   }
@@ -342,18 +403,21 @@ export class Spiel {
 
   // ------------------------------------------------------- Eingaben der Spieler
 
-  aktion(spielerId: string, text: string): void {
+  /** `fuerAlle`: Die Ansage gilt für die ganze Gruppe, auf die anderen Spieler wird nicht gewartet. */
+  aktion(spielerId: string, text: string, fuerAlle = false): void {
     text = text.trim();
     if (!text) return;
     if (this.stand.phase !== "spiel") throw new Error("Das Spiel läuft gerade nicht.");
     const spieler = this.spieler(spielerId);
     const figur = this.figurVon(spielerId);
     if (!figur) throw new Error("Erst einen Helden erschaffen.");
-    this.ereignis("alle", { art: "aktion", spielerId, name: figur.name, text });
+    this.ereignis("alle", { art: "aktion", spielerId, name: fuerAlle ? `${figur.name} (für alle)` : figur.name, text });
+    this.stand.reaktionen = { ...this.stand.reaktionen, [spielerId]: "gesagt" };
+    if (fuerAlle) this.stand.freigabe = true;
     if (this.stand.schluss) this.stand.schluss = "bereit";
     const warnungen = this.stand.zauberwarnungen ?? {};
     for (const k of Object.keys(warnungen)) warnungen[k] = "bestaetigt";
-    this.stand.posteingang.push(`[${figur.name} (${figur.id}), gespielt von ${spieler.name}]: ${text}${this.zauberauskunft(figur, text)}`);
+    this.stand.posteingang.push(`[${figur.name} (${figur.id}), gespielt von ${spieler.name}${fuerAlle ? ", für die ganze Gruppe" : ""}]: ${text}${this.zauberauskunft(figur, text)}`);
     this.speichere();
   }
 
@@ -482,7 +546,14 @@ export class Spiel {
   /** Übergibt dem Spielleiter alles, was seit seinem letzten Zug geschehen ist. */
   holePost(): string[] {
     const post = this.stand.posteingang;
+    // Bei reinen Würfen und Kampfrunden hat niemand auf eine Ansage gewartet.
+    const stumm = this.reaktionen().filter((x) => x.art !== "gesagt").map((x) => x.name);
+    if (this.abwarten && stumm.length && (this.stand.freigabe || Object.keys(this.stand.reaktionen ?? {}).length) && post.every(istAnsage)) {
+      post.push(`[Ohne eigene Ansage] ${stumm.join(", ")}`);
+    }
     this.stand.posteingang = [];
+    this.stand.reaktionen = {};
+    this.stand.freigabe = false;
     this.speichere();
     return post;
   }
@@ -1597,6 +1668,8 @@ export class Spiel {
       phase: this.stand.phase,
       abenteuer: this.abenteuer.titel,
       kampfstil: this.kampfstil,
+      abwarten: this.abwarten,
+      reaktionen: this.abwarten && this.stand.phase === "spiel" && !this.stand.anforderungen.length ? this.reaktionen() : [],
       gruppe: this.stand.figuren.map((f) => ({
         figurId: f.id,
         name: f.name,

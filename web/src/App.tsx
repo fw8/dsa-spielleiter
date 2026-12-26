@@ -53,11 +53,12 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
       </main>
     );
   }
-  const abschicken = () => {
+  const abschicken = (fuerAlle = false) => {
     if (!text.trim()) return;
-    v.sende({ typ: "aktion", text });
+    v.sende({ typ: "aktion", text, fuerAlle });
     setText("");
   };
+  const meine = sicht.reaktionen.find((x) => x.figurId === figur.id)?.art;
 
   return (
     <main className="spieler">
@@ -140,6 +141,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
             <Wurfkarte key={`${a.id}-${a.wuerfel}`} a={a} wuerfeln={() => v.sende({ typ: "wuerfle_fuer_mich", anforderungId: a.id })} eintragen={(ergebnis) => v.sende({ typ: "wurf", anforderungId: a.id, ergebnis })} />
           ),
         )}
+        {reiter === "geschehen" && <Wartestand v={v} sicht={sicht} />}
         {reiter === "geschehen" && sicht.phase === "spiel" && (
           <form
             className="eingabe"
@@ -160,13 +162,39 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
                 }
               }}
             />
-            <button className="haupt" disabled={!text.trim()}>
-              Senden
-            </button>
+            <div className="eingabeknoepfe">
+              <button className="haupt" disabled={!text.trim()}>
+                Senden
+              </button>
+              {sicht.abwarten && (
+                <>
+                  <button type="button" disabled={!text.trim()} title="Gilt für die ganze Gruppe, der Meister antwortet sofort" onClick={() => abschicken(true)}>
+                    Für alle senden
+                  </button>
+                  <button type="button" disabled={meine !== "offen" || v.beschaeftigt} onClick={() => v.sende({ typ: "keine_reaktion" })}>
+                    Abwarten
+                  </button>
+                </>
+              )}
+            </div>
           </form>
         )}
       </div>
     </main>
+  );
+}
+
+/** Zeigt, wer schon reagiert hat und auf wen der Meister noch wartet. */
+function Wartestand({ v, sicht }: { v: Verbindung; sicht: Sicht }) {
+  if (!sicht.reaktionen.length || v.beschaeftigt) return null;
+  return (
+    <ul className="wartestand" aria-label="Wer schon reagiert hat">
+      {sicht.reaktionen.map((x) => (
+        <li key={x.figurId} className={x.art} aria-label={`${x.name}: ${{ offen: "überlegt noch", gesagt: "hat angesagt", keine: "wartet ab" }[x.art]}`}>
+          {{ offen: "…", gesagt: "✓", keine: "–" }[x.art]} {x.name}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -808,6 +836,15 @@ function TischAnsicht({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
           </figure>
         ))}
         <div className="karte bedienung">
+          <Wartestand v={v} sicht={sicht} />
+          {sicht.abwarten && sicht.phase === "spiel" && (
+            <button disabled={v.beschaeftigt || sicht.anforderungen.length > 0} onClick={() => v.sende({ typ: "nicht_warten" })}>
+              Weiter, ohne zu warten
+            </button>
+          )}
+          <button className={sicht.abwarten ? "aktiv" : ""} aria-pressed={sicht.abwarten} onClick={() => v.sende({ typ: "abwarten", an: !sicht.abwarten })}>
+            {sicht.abwarten ? "Meister wartet auf alle" : "Meister antwortet sofort"}
+          </button>
           <span className="leise">Kampf erzählen</span>
           <div className="stufen" role="group" aria-label="Erzählstufe im Kampf" title="Wie ausführlich der Meister Kampfrunden erzählt">
             {(["knapp", "normal", "episch"] as const).map((stil) => (

@@ -205,10 +205,16 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     if (typeof n !== "object" || n === null) throw new Error("Ungültige Nachricht.");
     // Die Erzählstufe ist kein Geheimnis und keine Regel: Tisch und Leitung dürfen sie umstellen.
     if (n.typ === "kampfstil" && v.rolle !== "spieler") return spiel.kampfstilSetzen(n.stil);
+    if (n.typ === "abwarten" && v.rolle !== "spieler") return spiel.abwartenSetzen(n.an === true);
+    // Ein Tipp, während der Meister noch erzählt, gälte sonst schon für die nächste Frage.
+    if ((n.typ === "nicht_warten" || n.typ === "keine_reaktion") && runde.beschaeftigt) throw new Error("Der Meister ist noch dran.");
+    if (n.typ === "nicht_warten" && v.rolle !== "spieler") return spiel.nichtWarten();
     if (v.rolle === "spieler" && v.spielerId) {
       switch (n.typ) {
         case "aktion":
-          return spiel.aktion(v.spielerId, text(n.text, 2000));
+          return spiel.aktion(v.spielerId, text(n.text, 2000), n.fuerAlle === true);
+        case "keine_reaktion":
+          return spiel.keineReaktion(v.spielerId);
         case "bewegen": {
           const figur = spiel.figurVon(v.spielerId);
           if (!figur) throw new Error("Du hast noch keinen Helden.");

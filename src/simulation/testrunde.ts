@@ -133,6 +133,8 @@ async function* gemessen(name: string, params: { prompt: string; options: Option
 }
 
 const meister = new ClaudeCodeMeister(abenteuer, spiel, speicher, (p) => gemessen("Spielleiter", p));
+// Die simulierten Spieler sind ohnehin reihum dran, wer passt, meldet sich nicht.
+spiel.abwartenSetzen(false);
 const runde = new Runde(spiel, meister);
 const claude = process.env.DSA_CLAUDE_PFAD ?? execFileSync("which", ["claude"], { encoding: "utf8" }).trim();
 
