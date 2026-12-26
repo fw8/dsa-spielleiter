@@ -32,6 +32,7 @@ Vorgehen:
      die Wahrheit in `wissen` oder `meister`.
 4. Figuren. Je Figur eine Vorlage mit `beschreibung`, `verhalten` und `wissen`; Kampfwerte genau wie
    angegeben, auch wenn sie von der Waffenliste abweichen (Abweichung in `luecken` notieren).
+   Waffen, die Helden finden oder erbeuten können, kommen mit ihren Werten in `waffen`, unter einem Namen, der nichts verrät.
 5. Grundriss (optional). Gibt es einen Plan, lies die Lage jedes Raums als Rechtecke im Meterraster
    ab (`plan`, x = Spalte ab 1, y = Zeile ab 1, Norden oben) und gleiche sie mit den Maßen im Text ab.
    Trage Herkunft und Genauigkeit im Feld `plan` des Abenteuers ein. Ohne Plan bleibt `plan` weg.

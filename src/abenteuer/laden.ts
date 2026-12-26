@@ -33,6 +33,23 @@ export function pruefeAbenteuer(a: Abenteuer): string[] {
       }
     }
   }
+  const waffen = new Set<string>();
+  for (const w of a.waffen ?? []) {
+    if (!w.name?.trim()) fehler.push("Waffe ohne Namen");
+    if (waffen.has(w.name)) fehler.push(`Waffe doppelt: ${w.name}`);
+    waffen.add(w.name);
+    try {
+      parseWurf(w.trefferpunkte);
+    } catch {
+      fehler.push(`Waffe ${w.name}: ungültige Trefferpunkte "${w.trefferpunkte}"`);
+    }
+    for (const feld of ["attacke", "parade"] as const) {
+      if (w[feld] !== undefined && !Number.isInteger(w[feld])) fehler.push(`Waffe ${w.name}: ${feld} muss eine ganze Zahl sein`);
+    }
+    if (w.bruchfaktor !== undefined && !(Number.isInteger(w.bruchfaktor) && w.bruchfaktor >= 2 && w.bruchfaktor <= 12)) {
+      fehler.push(`Waffe ${w.name}: Bruchfaktor muss zwischen 2 und 12 liegen (2W6)`);
+    }
+  }
   const zettel = new Set<string>();
   for (const z of a.handzettel ?? []) {
     if (!/^[\w-]+$/.test(z.id)) fehler.push(`Handzettel: ungültige ID "${z.id}"`);

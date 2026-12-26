@@ -15,6 +15,7 @@ import { rechne } from "../regeln/formel.js";
 import { brauchtZiel, regelwerk, zauberVon, type ZauberDaten, type ZauberRegel } from "../regeln/regelwerk.js";
 import { schadenspunkte, werteAngriff } from "../regeln/kampf.js";
 import { werteProbe } from "../regeln/probe.js";
+import { besteZurParade, waffenwerte } from "../regeln/waffen.js";
 import { istMoeglichesErgebnis, parseWurf, wurfBereich } from "../regeln/wuerfel.js";
 import { erschaffeHeld, type HeldEingabe } from "./heldenerschaffung.js";
 import type { Speicher } from "./speicher.js";
@@ -373,7 +374,7 @@ export class Spiel {
           if (!a.ohneParade) a.paradeWurf = this.zufall(20);
         }
         const r = werteAngriff({
-          attacke: figur.attacke,
+          attacke: figur.attacke + (a.waffe.attacke ?? 0),
           attackeWurf: a.attackeWurf as number,
           parade: a.ohneParade ? undefined : werte.parade,
           paradeWurf: a.paradeWurf,
@@ -382,9 +383,9 @@ export class Spiel {
           ruestungsschutz: werte.ruestungsschutz,
         });
         if (r.ausgang === "verfehlt") {
-          fertig(`${figur.name} greift ${npc.name} an (Attacke ${figur.attacke}, Wurf ${ergebnis}) und verfehlt.`);
+          fertig(`${figur.name} greift ${npc.name} an (Attacke ${figur.attacke + (a.waffe.attacke ?? 0)}, Wurf ${ergebnis}) und verfehlt.`);
         } else if (r.ausgang === "pariert") {
-          fertig(`${figur.name} greift ${npc.name} an (Wurf ${a.attackeWurf}): ${npc.name} pariert.`);
+          fertig(`${figur.name} greift ${npc.name} an (Wurf ${a.attackeWurf}): ${npc.name} pariert.${this.pruefeBruch(figur, a.waffe)}`);
         } else if (r.ausgang === "trefferpunkte_fehlen") {
           a.wuerfel = a.waffe.trefferpunkte;
           a.text = `Treffer! Würfle die Trefferpunkte für ${a.waffe.name} (${a.waffe.trefferpunkte}).`;
@@ -405,9 +406,11 @@ export class Spiel {
       }
       case "parade": {
         const npc = this.npc(a.npcId);
-        const p = werteProbe(figur.parade, ergebnis);
+        const waffe = besteZurParade(figur.waffen);
+        const parade = figur.parade + (waffe?.parade ?? 0);
+        const p = werteProbe(parade, ergebnis);
         if (p.gelungen) {
-          fertig(`${figur.name} pariert den Angriff von ${npc.name} (Parade ${figur.parade}, Wurf ${ergebnis}).`);
+          fertig(`${figur.name} pariert den Angriff von ${npc.name} (Parade ${parade}, Wurf ${ergebnis}).${this.pruefeBruch(figur, waffe)}`);
         } else {
           const treffer = this.npcTrifft(npc, figur);
           fertig(`${figur.name} kann nicht parieren (Wurf ${ergebnis}). ${treffer}`);
@@ -693,6 +696,7 @@ export class Spiel {
         attacke: angriff && { npcId: angriff.npcId, waffe: angriff.waffe },
         parade: bedroht,
         hinweise: [
+          ...this.waffenHinweis(figur, angriff?.waffe, bedroht),
           ...(angriff && ohneParade.includes(angriff.npcId)
             ? [`${this.npc(angriff.npcId).name} kann in dieser Runde nicht parieren: Gelingt deine Attacke, sitzt der Treffer.`]
             : []),
@@ -776,11 +780,13 @@ export class Spiel {
         const werte = this.werte(npc);
         const wurf = runde.wuerfe[figur.id] ?? {};
         const kopf = `${figur.name} -> ${npc.name}${npc === angesagt ? "" : ` (${angesagt.name} lag schon am Boden)`}`;
+        const waffe = zug.h.waffe;
         if (!kampffaehig(figur)) melde(`${kopf}: kommt nicht mehr zum Schlag.`, undefined, figur.id);
+        else if (!figur.waffen.some((w) => w.name === waffe.name)) melde(`${kopf}: kein Schlag, ${waffe.name} ist zerbrochen.`, undefined, figur.id);
         else if (!steht(npc)) melde(`${kopf}: ${npc.name} liegt schon am Boden.`, undefined, figur.id);
-        else if (!werteProbe(figur.attacke, wurf.attacke ?? 20).gelungen) melde(`${kopf}: verfehlt (Wurf ${wurf.attacke}).`, undefined, figur.id);
+        else if (!werteProbe(figur.attacke + (waffe.attacke ?? 0), wurf.attacke ?? 20).gelungen) melde(`${kopf}: verfehlt (Wurf ${wurf.attacke}).`, undefined, figur.id);
         else if (!hatPariert.has(npc.id) && hatPariert.add(npc.id) && werteProbe(werte.parade, this.zufall(20)).gelungen) {
-          melde(`${kopf}: pariert.`, undefined, figur.id);
+          melde(`${kopf}: pariert.${this.pruefeBruch(figur, waffe)}`, undefined, figur.id);
         } else {
           const tp = (wurf.trefferpunkte ?? 0) + parseWurf(zug.h.waffe.trefferpunkte).bonus;
           const sp = schadenspunkte(tp, werte.ruestungsschutz);
@@ -805,8 +811,10 @@ export class Spiel {
         else if (!werteProbe(this.werte(npc).attacke, zug.g.attackeWurf).gelungen) melde(`${kopf}: verfehlt.`, undefined, figur.id);
         else {
           const parade = runde.wuerfe[figur.id]?.parade;
-          if (kampffaehig(figur) && parade !== undefined && !hatPariert.has(figur.id) && hatPariert.add(figur.id) && werteProbe(figur.parade, parade).gelungen) {
-            melde(`${kopf}: pariert (Wurf ${parade}).`, undefined, figur.id);
+          const angriffswaffe = runde.helden.find((h) => h.figurId === figur.id)?.waffe.name;
+          const waffe = figur.waffen.find((w) => w.name === angriffswaffe) ?? besteZurParade(figur.waffen);
+          if (kampffaehig(figur) && parade !== undefined && !hatPariert.has(figur.id) && hatPariert.add(figur.id) && werteProbe(figur.parade + (waffe?.parade ?? 0), parade).gelungen) {
+            melde(`${kopf}: pariert (Wurf ${parade}).${this.pruefeBruch(figur, waffe)}`, undefined, figur.id);
           } else {
             const vorher = figur.lebensenergie.aktuell;
             const treffer = this.npcTrifft(npc, figur);
@@ -910,10 +918,10 @@ export class Spiel {
     this.ereignis([von.spielerId], { art: "wert_geaendert", zielId: von.id, feld: `Waffe: ${waffe.name}`, alt: "getragen", neu: `an ${an.name} gegeben` });
     this.ereignis([an.spielerId], { art: "wert_geaendert", zielId: an.id, feld: `Waffe: ${waffe.name}`, alt: "-", neu: `von ${von.name} erhalten` });
     this.speichere();
-    return `${waffe.name} (${waffe.trefferpunkte}) ist jetzt bei ${an.name}. ${von.name} führt noch: ${von.waffen.map((w) => w.name).join(", ") || "keine Waffe"}.`;
+    return `${waffe.name} (${waffenwerte(waffe)}) ist jetzt bei ${an.name}. ${von.name} führt noch: ${von.waffen.map((w) => w.name).join(", ") || "keine Waffe"}.`;
   }
 
-  /** Ein Held bekommt eine Waffe aus der Waffenliste des Regelbuchs (Fund, Kauf, Beute) oder verliert eine. */
+  /** Ein Held bekommt eine Waffe des Abenteuers oder der Waffenliste des Regelbuchs (Fund, Kauf, Beute) oder verliert eine. */
   waffeAendern(figurId: string, waffenName: string, aktion: "geben" | "nehmen"): string {
     const figur = this.figur(figurId);
     if (aktion === "nehmen") {
@@ -921,10 +929,12 @@ export class Spiel {
       if (i < 0) throw new Error(`${figur.name} führt keine Waffe "${waffenName}".`);
       figur.waffen.splice(i, 1);
     } else {
-      const WAFFEN = regelwerk().waffen;
-      const daten = WAFFEN.find((w) => w.name === waffenName);
-      if (!daten) throw new Error(`"${waffenName}" steht nicht in der Waffenliste. Bekannt: ${WAFFEN.map((w) => w.name).join(", ")}`);
-      const waffe = { name: daten.name, trefferpunkte: daten.trefferpunkte };
+      const eigene = this.abenteuer.waffen ?? [];
+      const allgemeine = regelwerk().waffen;
+      const eigen = eigene.find((w) => w.name === waffenName);
+      const daten = eigen ?? allgemeine.find((w) => w.name === waffenName);
+      if (!daten) throw new Error(`"${waffenName}" steht nicht in der Waffenliste. Bekannt: ${[...new Set([...eigene, ...allgemeine].map((w) => w.name))].join(", ")}`);
+      const waffe: Waffe = eigen ? { ...eigen } : { name: daten.name, trefferpunkte: daten.trefferpunkte };
       this.pruefeWaffe(figur, waffe);
       figur.waffen.push(waffe);
     }
@@ -936,7 +946,7 @@ export class Spiel {
       neu: aktion === "geben" ? "erhalten" : "abgegeben",
     });
     this.speichere();
-    return `${figur.name} führt jetzt: ${figur.waffen.map((w) => `${w.name} (${w.trefferpunkte})`).join(", ") || "keine Waffe"}.`;
+    return `${figur.name} führt jetzt: ${figur.waffen.map((w) => `${w.name} (${waffenwerte(w)})`).join(", ") || "keine Waffe"}.`;
   }
 
   /** Nachricht der Runde an den Spielleiter, etwa nach einer Korrektur von Hand. */
@@ -985,22 +995,31 @@ export class Spiel {
 
   /**
    * Ein NPC geht in eine andere Szene oder verlässt das Abenteuer (`nach` = "weg"). Die Spieler erfahren
-   * davon nichts. `aus` nennt eine noch nicht betretene Szene; dort genügt die ID der Vorlage.
+   * davon nichts. `aus` nennt eine noch nicht betretene Szene; dort genügt die ID der Vorlage. Ist die Figur schon
+   * im Spiel, zählt ihr wirklicher Ort, auch wenn `aus` etwas anderes sagt.
    */
   npcVersetzen(npcId: string, nach: string, aus?: string): string {
     if (nach !== "weg") this.szene(nach);
-    let npc: NpcInstanz;
-    if (aus) {
-      this.szene(aus);
-      const passt = (n: NpcInstanz) => n.szeneId === aus && (n.id === npcId || n.vorlageId === npcId);
-      if (!this.abenteuer.szenen.find((s) => s.id === aus)?.npcs.some((n) => n.vorlageId === npcId) && !this.stand.npcs.some(passt)) {
-        throw new Error(`${npcId} ist nicht in ${aus}.`);
+    let npc = this.stand.npcs.find((n) => n.id === npcId);
+    if (!npc && aus) {
+      const dortErwartet = this.szene(aus).npcs.map((n) => n.vorlageId);
+      // "goblin_1" aus einer noch nicht betretenen Szene meint die Vorlage "goblin".
+      const vorlageId = dortErwartet.includes(npcId) ? npcId : npcId.replace(/_\d+$/, "");
+      const passt = (n: NpcInstanz) => n.szeneId === aus && n.vorlageId === vorlageId;
+      if (!dortErwartet.includes(vorlageId) && !this.stand.npcs.some(passt)) {
+        const wo = this.stand.npcs.filter((n) => n.vorlageId === vorlageId).map((n) => `${n.id} in ${n.szeneId}`);
+        throw new Error(`${npcId} ist nicht in ${aus}.${wo.length ? ` Im Spiel: ${wo.join(", ")}.` : ""}`);
       }
       this.bevoelkere(aus);
       const lebt = (n: NpcInstanz) => (n.lebensenergie?.aktuell ?? 1) > 0;
       const dort = this.stand.npcs.filter(passt);
-      npc = dort.find((n) => lebt(n) && !n.bedingung) ?? dort.find(lebt) ?? this.npc(npcId);
-    } else npc = this.npc(npcId);
+      npc = dort.find((n) => lebt(n) && !n.bedingung) ?? dort.find(lebt);
+      if (!npc) {
+        const wo = this.stand.npcs.filter((n) => n.vorlageId === vorlageId).map((n) => `${n.id} in ${n.szeneId}`);
+        throw new Error(`In ${aus} ist niemand mehr davon. Im Spiel: ${wo.join(", ") || "keiner"}. Nimm die genaue ID.`);
+      }
+    }
+    npc ??= this.npc(npcId);
     if (npc.szeneId === nach) throw new Error(`${npc.name} ist schon in ${nach}.`);
     if (this.stand.kampf && [...this.stand.kampf.helden, ...this.stand.kampf.gegner].some((k) => k.npcId === npc.id)) {
       throw new Error(`${npc.name} steckt in der laufenden Kampfrunde; versetze die Figur nach deren Ergebnis.`);
@@ -1096,7 +1115,7 @@ export class Spiel {
   kurzstand(): string {
     const helden = this.stand.figuren.map((f) => {
       const asp = f.astralenergie ? `, ASP ${f.astralenergie.aktuell}/${f.astralenergie.max}` : "";
-      const waffen = f.waffen.map((w) => w.name).join(", ") || "unbewaffnet";
+      const waffen = f.waffen.map((w) => (waffenwerte(w) === w.trefferpunkte ? w.name : `${w.name} (${waffenwerte(w)})`)).join(", ") || "unbewaffnet";
       return `${f.name} (${f.id}): LE ${f.lebensenergie.aktuell}/${f.lebensenergie.max}${asp}, ${zustand(f.lebensenergie.aktuell)}, Waffen: ${waffen}`;
     });
     const npcs = this.stand.npcs
@@ -1362,6 +1381,29 @@ export class Spiel {
     const le = figur.lebensenergie.aktuell;
     const folge = { handlungsfaehig: "", bewusstlos: ` ${figur.name} wird bewusstlos.`, tot: ` ${figur.name} stirbt.` }[zustand(le)];
     return `${npc.name} trifft ${figur.name}: ${tp} Trefferpunkte, ${sp} Schadenspunkte, noch ${le} Lebenspunkte.${folge}`;
+  }
+
+  /**
+   * Nach einem parierten Schlag kann die Waffe des Helden zerbrechen ("Das Buch der Regeln", Waffentabelle).
+   * Der Server würfelt das selbst, damit die Kampfrunde nicht auf einen weiteren Wurf wartet. Nur Waffen, für die das
+   * Abenteuer einen Bruchfaktor nennt. Liefert den Zusatz für die Meldung.
+   */
+  private pruefeBruch(figur: Figur, waffe: Waffe | undefined): string {
+    if (!waffe?.bruchfaktor || this.zufall(6) + this.zufall(6) > waffe.bruchfaktor) return "";
+    const i = figur.waffen.findIndex((w) => w.name === waffe.name);
+    if (i >= 0) figur.waffen.splice(i, 1);
+    this.ereignis([figur.spielerId], { art: "wert_geaendert", zielId: figur.id, feld: `Waffe: ${waffe.name}`, alt: "getragen", neu: "zerbrochen" });
+    return ` Dabei ZERBRICHT ${waffe.name} von ${figur.name}.`;
+  }
+
+  /** Sagt dem Spieler auf der Würfelkarte, mit welchen Werten er in dieser Runde würfelt. */
+  private waffenHinweis(figur: Figur, angriff: Waffe | undefined, pariert: boolean): string[] {
+    const waffe = angriff ?? besteZurParade(figur.waffen);
+    const werte = [
+      angriff?.attacke && `Attacke ${figur.attacke + angriff.attacke} statt ${figur.attacke}`,
+      pariert && waffe?.parade && `Parade ${figur.parade + waffe.parade} statt ${figur.parade}`,
+    ].filter(Boolean);
+    return waffe && werte.length ? [`${waffe.name}: ${werte.join(", ")}.`] : [];
   }
 
   private pruefeWaffe(figur: Figur, waffe: Waffe): void {

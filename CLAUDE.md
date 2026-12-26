@@ -149,10 +149,15 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   teuerste Ausgang muss vorher bezahlbar sein. Laufende Wirkungen (Dauer, Rüstungsschutz) führt der Spielleiter selbst.
   Abgleich mit den geprüften Formeln: `node_modules/.bin/tsx material/regeln-lokal/vergleich.mts` (nur lokal).
 - `npc_versetzen` (seit 26.12.2026) schickt NPCs in andere Szenen oder "weg", auch aus noch nicht betretenen Szenen. Am neuen Ort sieht
-  die Runde sie erst nach `aufstellen`.
+  die Runde sie erst nach `aufstellen`. Ist die Figur schon im Spiel, zählt ihr wirklicher Ort, nicht das Feld `aus`.
 - Text vor einem Werkzeugaufruf gilt unter 25 Wörtern als Zwischenruf und wird nicht erzählt (`istZwischenruf` in `src/meister/meister.ts`).
 - `kampfrunde` kennt `ohne_parade` für Wehrlose. Figuren ohne Kampfwerte (oder mit `einmalig`) gibt es nur einmal, sie gehen in die nächste
   Szene mit.
+- Waffen des Abenteuers (seit 26.12.2026): Feld `waffen` im Abenteuer für alles, was nicht in der Waffenliste steht oder davon abweicht:
+  Trefferpunkte, Zuschlag auf Attacke und Parade, Bruchfaktor. Gleichnamige gehen der Liste vor. Der Name steht auf dem Heldenbogen, darf also
+  nichts verraten. Bruch nach "Das Buch der Regeln" S. 35 der PDF: nach einem parierten Schlag 2W6, bis zum Bruchfaktor zerbricht die Waffe.
+  Eigene Festlegungen: Diesen Wurf macht der Server, nur für Waffen der Helden mit Bruchfaktor im Abenteuer; ohne eigene Attacke wird mit der
+  dafür besten Waffe pariert.
 - Schluss in zwei Schritten (seit 26.12.2026): Der erste Aufruf von `abenteuer_abschliessen` merkt nur vor (`Stand.schluss`), erst nach einer weiteren
   Ansage eines Spielers wird abgeschlossen. So bleibt Zeit für Beute und Abschied.
 - Kampfrunde: Liegt das angesagte Ziel schon am Boden, geht der Schlag auf einen anderen Gegner derselben Runde über (eigene Festlegung). Die

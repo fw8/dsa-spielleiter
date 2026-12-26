@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Plan } from "./Plan.js";
 import { EIGENSCHAFTEN, type Ereignis, type Figur, type Heldentyp } from "../../src/modell.js";
 import type { GruppenEintrag, LeitungSicht, OffeneAnforderung, Sicht, SpielerSicht, TischSicht } from "../../src/spiel/spiel.js";
+import { waffenwerte } from "../../src/regeln/waffen.js";
 import { parseWurf, wurfBereich } from "../../src/regeln/wuerfel.js";
 import { zauberVon } from "../../src/regeln/regelwerk.js";
 import { Erschaffung } from "./Erschaffung.js";
@@ -85,7 +86,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
           <Kurzwert name="PA" wert={figur.parade} />
           <Kurzwert name="RS" wert={figur.ruestungsschutz} />
           <span className="kurzwaffe">
-            {figur.waffen.length ? figur.waffen.map((w) => `${w.name} ${w.trefferpunkte}`).join(", ") : "unbewaffnet"}
+            {figur.waffen.length ? figur.waffen.map((w) => `${w.name} ${waffenwerte(w)}`).join(", ") : "unbewaffnet"}
           </span>
         </div>
       </header>
@@ -344,7 +345,7 @@ function Heldenbogen({ figur }: { figur: Figur }) {
           <ul>
             {figur.waffen.map((w) => (
               <li key={w.name}>
-                {w.name} <span className="leise">{w.trefferpunkte}</span>
+                {w.name} <span className="leise">{waffenwerte(w)}</span>
               </li>
             ))}
           </ul>

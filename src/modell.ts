@@ -19,6 +19,11 @@ export interface Waffe {
   name: string;
   /** Trefferpunkte-Notation, z. B. "1W6+4". */
   trefferpunkte: string;
+  /** Zuschlag auf Attacke und Parade, solange der Held diese Waffe benutzt; negativ ist ein Abzug. */
+  attacke?: number;
+  parade?: number;
+  /** Nach jedem parierten Schlag 2W6: Bei höchstens dieser Augenzahl zerbricht die Waffe ("Das Buch der Regeln"). */
+  bruchfaktor?: number;
 }
 
 export interface Gegenstand {
@@ -153,6 +158,11 @@ export interface Abenteuer {
   startSzeneId: string;
   szenen: Szene[];
   npcs: NpcVorlage[];
+  /**
+   * Waffen dieses Abenteuers, die nicht in der Waffenliste des Regelwerks stehen oder davon abweichen.
+   * Der Name steht auf dem Heldenbogen, darf also nichts verraten.
+   */
+  waffen?: Waffe[];
   abschluss: { bedingung: string; abenteuerpunkteJeHeld: number; belohnung: string };
   /** Herkunft und Raster der `plan`-Angaben in den Szenen. */
   plan?: { quelle: string; raster: string; genauigkeit: string };

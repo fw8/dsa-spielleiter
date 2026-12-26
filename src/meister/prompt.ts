@@ -1,5 +1,6 @@
 import type { Abenteuer } from "../modell.js";
 import { regelwerk } from "../regeln/regelwerk.js";
+import { waffenwerte } from "../regeln/waffen.js";
 
 /**
  * Der feste Teil des Auftrags an den Spielleiter. Er ändert sich während eines
@@ -15,6 +16,11 @@ export function systemprompt(a: Abenteuer): string {
     (z) => `- ${z.id}: ${z.formel} ${z.wirkung} Kosten: ${z.kosten}. Reichweite: ${z.reichweite}. Dauer: ${z.dauer}.${z.nurMagier ? " Nur Magier." : ""}${z.regel?.menge ? ` Menge: ${z.regel.menge.was}.` : ""}${z.regel ? "" : " Ohne hinterlegte Regel."}`,
   ).join("\n");
   const szenen = a.szenen.map((s) => `- ${s.id}: ${s.titel}`).join("\n");
+
+  const eigeneWaffen = a.waffen?.length
+    ? `
+Waffen dieses Abenteuers, mit eigenen Werten (gehen gleichnamigen aus der Liste vor): ${a.waffen.map((w) => `${w.name} (${waffenwerte(w)})`).join("; ")}. Abzüge auf Attacke und Parade und das Zerbrechen rechnet der Server.`
+    : "";
 
   const handzettel = a.handzettel?.length
     ? `
@@ -94,7 +100,8 @@ Beispiel ohne Treffer: "Stahl kreischt auf Stahl, doch keiner findet eine Lücke
 Heldentypen und ihre Startwerte:
 ${typen}
 
-Waffenliste (nur diese kann ein Held mit waffe_aendern bekommen): ${waffen.map((w) => w.name).join(", ")}.
+Waffenliste: ${waffen.map((w) => w.name).join(", ")}.${eigeneWaffen}
+Nur diese Waffen kann ein Held mit waffe_aendern bekommen; was er als Waffe führt, gehört dorthin und nicht ins Inventar. Für behelfsmäßige Waffen nimm die ähnlichste.
 
 Zauber. Elfen und Magier zaubern; Sprüche mit "Nur Magier" beherrschen nur Magier. Der Spieler spricht die Formel, du rufst zaubern auf. Ob der Zauber gelingt, was er kostet und wie viel er heilt oder schadet, entscheidet allein der Server; verlange dafür keine Probe und denke dir keine Würfelregel aus. Fragt ein Spieler nach seinen Aussichten, sag ihm ehrlich, dass starke Gegner schwer zu bezaubern sind. Nur bei Zaubern "Ohne hinterlegte Regel" entscheidest du selbst, mit wurf_anfordern und wert_aendern. Wie lange eine Wirkung noch anhält, hältst du mit chronik_notiz fest:
 ${zauber}

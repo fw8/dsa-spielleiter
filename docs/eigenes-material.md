@@ -109,6 +109,10 @@ Je Figur eine Vorlage in `npcs` mit `name`, `beschreibung`, `verhalten` und `wis
 ### Rahmen
 
 `hintergrund` darf erzählt werden, `meisterwissen` ist die Wahrheit hinter dem Abenteuer.
+`waffen` (optional) sammelt die Waffen des Abenteuers, die nicht in der Waffenliste stehen oder davon abweichen:
+`name`, `trefferpunkte`, dazu bei Bedarf `attacke` und `parade` (Zuschlag, negativ ist ein Abzug) und `bruchfaktor`.
+Nur was in einer der beiden Listen steht, kann ein Held im Kampf führen. Der Name steht auf dem Heldenbogen.
+
 `handzettel` (optional) sammelt, was die Spieler selbst ansehen sollen, etwa Briefe oder Zeichnungen: `id`, `titel`,
 `beschreibung` (für die Spieler, muss ohne Bild genügen) und `wann` (nur für den Spielleiter). Ein Bild dazu liegt als
 `zettel-<id>.png` im Bilderordner.

@@ -172,7 +172,7 @@ export const WERKZEUGE: Werkzeug[] = [
   {
     name: "waffe_aendern",
     beschreibung:
-      "Ein Held bekommt eine Waffe (Fund, Kauf, Beute) oder verliert eine (zerbrochen, verloren, verkauft). Bekommen kann er nur Waffen der Waffenliste aus deinem Auftrag.",
+      "Ein Held bekommt eine Waffe (Fund, Kauf, Beute) oder verliert eine (zerbrochen, verloren, verkauft). Bekommen kann er nur Waffen aus deinem Auftrag: die Waffen des Abenteuers mit ihren eigenen Werten und die Waffenliste. Nimm den Namen genau so, wie er dort steht. Zerbricht eine Waffe im Kampf, streicht der Server sie selbst.",
     felder: {
       held: HELD,
       waffe: text("Name der Waffe"),
@@ -217,9 +217,9 @@ export const WERKZEUGE: Werkzeug[] = [
     beschreibung:
       "Versetzt einen NPC in eine andere Szene oder nimmt ihn aus dem Abenteuer: Er flieht, holt Hilfe, begleitet die Gruppe. Die Spieler sehen davon nichts, erzähle selbst, was sie mitbekommen. Am neuen Ort zeigst du ihn mit aufstellen. Auch für Orte, die die Helden noch nicht betreten haben: dann mit aus.",
     felder: {
-      npc: text("ID des NPC, z. B. goblin_1; zusammen mit aus genügt die ID der Vorlage"),
+      npc: text("ID des NPC, z. B. goblin_1. Wo er gerade ist, weiß der Server. Zusammen mit aus genügt die ID der Vorlage"),
       nach: text('ID der Zielszene oder "weg"'),
-      aus: text("Nur bei einer noch nicht betretenen Szene: ihre ID"),
+      aus: text("Nur, wenn der NPC noch nicht im Spiel ist, weil seine Szene noch nicht betreten wurde: die ID dieser Szene"),
     },
     pflicht: ["npc", "nach"],
     aufruf: (s, e) => s.npcVersetzen(e.npc, e.nach, e.aus),

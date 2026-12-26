@@ -66,9 +66,9 @@ const HELD: HeldEingabe = {
 };
 
 /** Spiel mit zwei Spielern; `wuerfe` sind die nächsten Würfe des Servers. */
-function aufbau(wuerfe: number[] = []) {
+function aufbau(wuerfe: number[] = [], abenteuer = ABENTEUER) {
   const speicher = new Speicher();
-  const spiel = new Spiel(ABENTEUER, speicher, () => {
+  const spiel = new Spiel(abenteuer, speicher, () => {
     const w = wuerfe.shift();
     if (w === undefined) throw new Error("Unerwarteter Serverwurf");
     return w;
@@ -294,6 +294,76 @@ describe("Würfel-Knopf", () => {
     spiel.wuerfleFuer(anna.id, spiel.offeneAnforderungen[0]!.id);
     expect(spiel.offeneAnforderungen).toEqual([]);
     expect(spiel.holePost()[0]).toMatch(/Alrik -> Riesenratte 1: Treffer[\s\S]*Riesenratte 1 trifft Alrik/);
+  });
+});
+
+describe("Waffen des Abenteuers", () => {
+  const MIT_WAFFEN: Abenteuer = {
+    ...ABENTEUER,
+    waffen: [
+      { name: "Schwere Hacke", trefferpunkte: "1W6+4", attacke: -3, parade: -2 },
+      { name: "Rostklinge", trefferpunkte: "1W6+4", bruchfaktor: 6 },
+    ],
+  };
+  const start = (wuerfe: number[], waffe: string) => {
+    const a = aufbau(wuerfe, MIT_WAFFEN);
+    a.spiel.szeneWechseln("keller");
+    a.spiel.waffeAendern(a.alrik.id, "Übungsklinge", "nehmen");
+    a.spiel.waffeAendern(a.alrik.id, waffe, "geben");
+    a.spiel.holePost();
+    return a;
+  };
+
+  it("bringen ihre Werte mit und stehen im Auftrag und im Stand", () => {
+    const { spiel, anna, alrik } = start([], "Schwere Hacke");
+    expect(spiel.figurVon(anna.id)!.waffen).toEqual([MIT_WAFFEN.waffen![0]]);
+    expect(spiel.kurzstand()).toContain("Schwere Hacke (1W6+4, AT −3, PA −2)");
+    expect(systemprompt(MIT_WAFFEN)).toContain("Rostklinge (1W6+4, kann zerbrechen)");
+    expect(() => spiel.waffeAendern(alrik.id, "Zweihänder", "geben")).toThrow(/Schwere Hacke/);
+    expect(pruefeAbenteuer({ ...MIT_WAFFEN, waffen: [{ name: "X", trefferpunkte: "viel", bruchfaktor: 1 }] })).toHaveLength(2);
+  });
+
+  it("senken Attacke und Parade in der Kampfrunde", () => {
+    // Serverwürfe: Attacke der Ratte 1 (trifft), Trefferpunkte der Ratte 3
+    const { spiel, anna, alrik } = start([1, 3], "Schwere Hacke");
+    const { attacke, parade } = spiel.figurVon(anna.id)!;
+    spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }], [{ npcId: "ratte_1", figurId: alrik.id }]);
+    const a = spiel.spielerSicht(anna.id).anforderungen[0]!;
+    expect(a.kampf!.hinweise).toEqual([`Schwere Hacke: Attacke ${attacke - 3} statt ${attacke}, Parade ${parade - 2} statt ${parade}.`]);
+    // Beide Würfe reichten ohne den Abzug gerade noch.
+    spiel.kampfwurfEintragen(anna.id, a.id, { attacke, parade, trefferpunkte: 4 });
+    expect(spiel.holePost()[0]).toMatch(/verfehlt[\s\S]*Riesenratte 1 trifft Alrik/);
+  });
+
+  it("zerbrechen nach einem parierten Schlag bis zum Bruchfaktor, sonst nicht", () => {
+    // Serverwürfe: Parade der Ratte 1 (gelingt), 2W6 = 7: hält. Zweite Runde: Parade 1, 2W6 = 6: zerbricht.
+    const { spiel, anna, alrik } = start([1, 3, 4, 1, 3, 3], "Rostklinge");
+    for (const bricht of [false, true]) {
+      spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }], []);
+      spiel.kampfwurfEintragen(anna.id, spiel.offeneAnforderungen[0]!.id, { attacke: 2, trefferpunkte: 4 });
+      expect(spiel.holePost()[0]!.includes("ZERBRICHT Rostklinge")).toBe(bricht);
+      expect(spiel.figurVon(anna.id)!.waffen).toHaveLength(bricht ? 0 : 1);
+    }
+  });
+
+  it("schlagen nicht mehr zu, wenn sie vorher bei der eigenen Parade zerbrochen sind", () => {
+    // Serverwürfe: Attacke der Ratte 1 (trifft), 2W6 = 2: zerbricht
+    const { spiel, anna, alrik } = start([1, 1, 1], "Rostklinge");
+    spiel.figurVon(anna.id)!.eigenschaften.mut = 1;
+    spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }], [{ npcId: "ratte_1", figurId: alrik.id }]);
+    spiel.kampfwurfEintragen(anna.id, spiel.offeneAnforderungen[0]!.id, { attacke: 2, parade: 2, trefferpunkte: 4 });
+    expect(spiel.holePost()[0]).toMatch(/pariert \(Wurf 2\)\. Dabei ZERBRICHT Rostklinge von Alrik[\s\S]*kein Schlag, Rostklinge ist zerbrochen/);
+  });
+});
+
+describe("Versetzte Figuren", () => {
+  it("finden zurück, auch wenn der Spielleiter ihren alten Ort nennt", () => {
+    const { spiel } = aufbau();
+    spiel.npcVersetzen("ratte_1", "stube", "keller"); // noch nicht im Spiel, trotzdem mit Nummer
+    expect(spiel.npcVersetzen("ratte_1", "keller", "keller")).toContain("ist jetzt in keller");
+    spiel.szeneWechseln("keller");
+    expect(spiel.meisterSicht().npcs.map((n) => n.id).sort()).toEqual(["ratte_1", "ratte_2"]);
+    expect(() => spiel.npcVersetzen("ratte_9", "stube", "stube")).toThrow(/ratte_1 in keller/);
   });
 });
 
