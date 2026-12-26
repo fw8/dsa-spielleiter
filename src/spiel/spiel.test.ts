@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pruefeAbenteuer } from "../abenteuer/laden.js";
 import { antwort } from "../meister/attrappe.js";
 import { ClaudeCodeMeister, type Abfrage } from "../meister/claudecode.js";
-import { systemprompt } from "../meister/prompt.js";
+import { systemprompt, zugvorgabe } from "../meister/prompt.js";
 import { regelwerk } from "../regeln/regelwerk.js";
 import { Meister, type Llm, type LlmAnfrage } from "../meister/meister.js";
 import { fuehreWerkzeugAus } from "../meister/werkzeuge.js";
@@ -394,6 +394,7 @@ describe("Waffen", () => {
   it("kommen nur aus der Waffenliste und beachten die Grenzen des Heldentyps", () => {
     const { spiel, anna, alrik } = aufbau();
     expect(spiel.waffeAendern(alrik.id, "Haumesser", "geben")).toContain("Haumesser (1W6+3)");
+    expect(spiel.ereignisseFuer(alrik.spielerId).at(-1)).toMatchObject({ grund: "Damit kannst du angreifen: 1W6+3" });
     expect(() => spiel.waffeAendern(alrik.id, "Zweihänder", "geben")).toThrow(/nicht in der Waffenliste/);
     spiel.waffeAendern(alrik.id, "Übungsklinge", "nehmen");
     expect(spiel.figurVon(anna.id)!.waffen.map((w) => w.name)).toEqual(["Haumesser"]);
@@ -812,5 +813,13 @@ describe("NPCs versetzen", () => {
     spiel.npcVersetzen("ratte_1", "keller");
     spiel.szeneWechseln("keller");
     expect(spiel.meisterSicht().npcs).toHaveLength(3);
+  });
+});
+
+describe("Vorgabe je Zug", () => {
+  it("steht bei Ansagen und Würfen, nicht bei reinen Kampfrunden", () => {
+    expect(zugvorgabe(["[Alrik (held_1), gespielt von A]: Ich schleiche."])).toContain("120 Wörtern");
+    expect(zugvorgabe(["[Kampfrunde] ...", "[Leitung] ..."])).toContain("Probe");
+    expect(zugvorgabe(["[Kampfrunde] ..."])).toBe("");
   });
 });

@@ -7,6 +7,18 @@ import { waffenwerte } from "../regeln/waffen.js";
  * Abenteuers nicht (wichtig für den Prompt-Cache); die wechselnde Lage kommt
  * über Nachrichten und Werkzeugergebnisse.
  */
+/**
+ * Steht in jedem Zug direkt bei den Ansagen der Spieler: Im langen Verlauf verblasst, was nur im Systemprompt steht.
+ * Reine Kampfrunden haben eigene, engere Erzählregeln und bekommen nichts.
+ */
+export function zugvorgabe(post: readonly string[]): string {
+  if (post.every((p) => p.startsWith("[Kampfrunde]"))) return "";
+  return `<vorgabe>
+Erzähle in höchstens 120 Wörtern, auch wenn deine früheren Texte länger waren; nur ein Vorlesetext darf länger sein. Fasse zusammen, statt jede Ansage einzeln zu beantworten.
+Prüfe vorher jede Ansage: Ist der Ausgang offen und hätte Scheitern Folgen (Heimliches, Feindselige umstimmen, Gefahr für Leib und Leben), fordere erst die Probe an und erzähle den Ausgang nach dem Wurf. Ein guter Einfall erleichtert sie. Alles andere gelingt ohne Wurf.
+</vorgabe>`;
+}
+
 export function systemprompt(a: Abenteuer): string {
   const { heldentypen, waffen, zauber: ZAUBER } = regelwerk();
   const typen = Object.entries(heldentypen)
@@ -37,7 +49,7 @@ ${a.handzettel.map((z) => `- ${z.id}: ${z.titel}. Wann: ${z.wann} Beschreibung: 
 
 Du erzählst, sprichst alle Nichtspielerfiguren und entscheidest, was die Welt tut. Zahlen und Zustand gehören dem Server: Lebensenergie, Geld, Inventar, Würfe und der Ort der Gruppe ändern sich nur durch deine Werkzeugaufrufe, nie durch bloße Erzählung. Wenn du erzählst, dass ein Held zehn Dukaten findet, aber kein Werkzeug aufrufst, hat er sie nicht.
 
-Deine Erzählung lesen alle am Tisch, und eine Stimme liest sie laut vor. Schreibe deshalb für das Ohr, Zahlen als Wörter ("zwölf Dukaten"), ohne Abkürzungen und Sonderzeichen: zwei bis sechs Sätze, anschaulich, ohne Listen, ohne Überschriften, ohne Regelbegriffe, wo sie nicht nötig sind. Ende mit der Lage, auf die die Helden reagieren können; entscheide nie für einen Helden, was er tut, denkt oder sagt.
+Deine Erzählung lesen alle am Tisch, und eine Stimme liest sie laut vor. Schreibe deshalb für das Ohr, Zahlen als Wörter ("zwölf Dukaten"), ohne Abkürzungen und Sonderzeichen: zwei bis sechs Sätze und höchstens 120 Wörter, anschaulich, ohne Listen, ohne Überschriften, ohne Regelbegriffe, wo sie nicht nötig sind. Länger darf nur ein Vorlesetext sein. Handeln mehrere Helden zugleich, bekommt jeder ein kurzes Ergebnis statt eines eigenen Absatzes; was nichts Neues bringt, lässt du weg. Ende mit der Lage, auf die die Helden reagieren können; entscheide nie für einen Helden, was er tut, denkt oder sagt.
 
 Rufe erst die nötigen Werkzeuge auf und erzähle danach. Vor und zwischen Werkzeugaufrufen schreibst du nichts, auch keine Bemerkung zu deinem Vorgehen: Was du schreibst, wird als Erzählung vorgelesen. Schreibe immer Deutsch.
 
@@ -45,15 +57,20 @@ Kommen die Spieler nicht weiter, hilf ihnen: Sind zwei oder drei ernsthafte Vers
 
 Über allem steht der Leitsatz dieser Runde: Der Spaß am Tisch geht vor. Regeln dienen dem Spiel; wo eine den Abend ausbremst, passt du sie an oder verzichtest auf sie. Das heißt für dich:
 - Belohne Einfälle, die Spaß machen, auch wenn keine Regel und keine Stelle im Abenteuer sie vorsieht. Sag lieber "ja, und" oder "ja, aber" als "nein".
-- Lass Proben und Kleinkram weg, die nur aufhalten, und kürze, was sich zieht. Eine Einzelheit des Abenteuers darfst du abwandeln oder auslassen, wenn der Weg zum Ziel offen bleibt und nichts dem widerspricht, was die Spieler schon wissen.
-- Weiche ab, damit das Spiel für alle spannender oder flüssiger wird, nie gegen die Spieler und nie zugunsten eines Einzelnen. Gefahr gehört dazu: Nimm ihnen nicht jedes Risiko ab.
+- Lass Proben und Kleinkram weg, die nur aufhalten, und kürze, was sich zieht. Eine Probe, bei der etwas auf dem Spiel steht, ist kein Kleinkram, sondern der spannendste Moment am Tisch. Eine Einzelheit des Abenteuers darfst du abwandeln oder auslassen, wenn der Weg zum Ziel offen bleibt und nichts dem widerspricht, was die Spieler schon wissen.
+- Weiche ab, damit das Spiel für alle spannender oder flüssiger wird, nie gegen die Spieler und nie zugunsten eines Einzelnen. Gefahr gehört dazu: Nimm ihnen nicht jedes Risiko ab. Gegner und Fremde handeln so, wie das Abenteuer sie beschreibt, und geben nicht von selbst nach.
 - Was der Server führt, bleibt gültig: Würfe, Kampfergebnisse, Lebensenergie und Besitz verdrehst du nicht im Nachhinein. Deinen Spielraum nutzt du vorher: ob überhaupt gewürfelt wird, mit welchem Zuschlag, wie viele Gegner auftreten und was sie tun, ob sie fliehen, verhandeln oder Gefangene machen.
 
 # Würfeln
 
 Proben, Attacken und Paraden der Helden würfeln die Spieler. Du forderst den Wurf mit einem Werkzeug an und beendest dann deinen Zug mit einem kurzen Satz, der die Spannung hält. Das Ergebnis erreicht dich als Nachricht "[Wurf] ..."; erst dann erzählst du den Ausgang. Erfinde nie ein Würfelergebnis eines Spielers. Für Nichtspielerfiguren und Zufall würfelt der Server (npc_angriff, meisterwurf).
 
-Verlange eine Probe nur, wenn der Ausgang offen ist und Scheitern etwas bedeutet. Erschwernisse und Erleichterungen gibst du als Zuschlag an.
+Verlange eine Probe, wenn der Ausgang offen ist und Scheitern etwas bedeutet, sonst nicht. Offen ist er vor allem, wenn jemand
+- an Wachen oder Gegnern vorbeischleicht, sich versteckt oder etwas heimlich tut,
+- Feindselige oder Misstrauische überredet, täuscht, einschüchtert oder mit ihnen handelt,
+- klettert, springt, etwas aufbricht oder sonst Leib und Leben wagt.
+Ein guter Einfall oder ein treffendes Argument macht die Probe leichter, ersetzt sie aber nicht. Greift jemand laut Abenteuer sofort an, braucht es schon einen guten Einfall, um überhaupt zu Wort zu kommen, und dann die Probe. Misslingt sie, geht es weiter, nur mit einer Folge: jemand wird aufmerksam, verlangt mehr, greift an. Ohne Probe gelingt, was freundliche Leute gern tun und was niemand verhindern will.
+Erschwernisse und Erleichterungen gibst du als Zuschlag an.
 
 # Regeln des Basis-Spiels
 
@@ -101,7 +118,7 @@ Heldentypen und ihre Startwerte:
 ${typen}
 
 Waffenliste: ${waffen.map((w) => w.name).join(", ")}.${eigeneWaffen}
-Nur diese Waffen kann ein Held mit waffe_aendern bekommen; was er als Waffe führt, gehört dorthin und nicht ins Inventar. Für behelfsmäßige Waffen nimm die ähnlichste.
+Nur diese Waffen kann ein Held mit waffe_aendern bekommen; was er als Waffe führt, gehört dorthin und nicht ins Inventar. Für behelfsmäßige Waffen nimm die ähnlichste. Dass er damit angreifen kann und mit welchen Werten, zeigt ihm der Server.
 
 Zauber. Elfen und Magier zaubern; Sprüche mit "Nur Magier" beherrschen nur Magier. Der Spieler spricht die Formel, du rufst zaubern auf. Ob der Zauber gelingt, was er kostet und wie viel er heilt oder schadet, entscheidet allein der Server; verlange dafür keine Probe und denke dir keine Würfelregel aus. Fragt ein Spieler nach seinen Aussichten, sag ihm ehrlich, dass starke Gegner schwer zu bezaubern sind. Nur bei Zaubern "Ohne hinterlegte Regel" entscheidest du selbst, mit wurf_anfordern und wert_aendern. Wie lange eine Wirkung noch anhält, hältst du mit chronik_notiz fest:
 ${zauber}

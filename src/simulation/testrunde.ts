@@ -141,7 +141,7 @@ function auftrag(p: (typeof RUNDE)[number]): string {
 
 Deine Art zu spielen: ${p.art}
 ${zauber.length ? `\nDeine Zauber, andere hast du nicht:\n${zauber.map((z) => `- ${z.formel} ${z.wirkung} Kosten: ${z.kosten}. Reichweite: ${z.reichweite}. Dauer: ${z.dauer}.`).join("\n")}\n` : ""}
-Du bekommst, was seit deinem letzten Beitrag am Tisch geschehen ist, und deinen Heldenbogen. Antworte nur mit dem, was du am Tisch sagst oder deinen Helden tun lässt: ein bis drei Sätze, Ich-Form, gesprochene Sprache, keine Überschriften. Reagiere auch auf die Mitspieler. Im Kampf sagst du an, wen du womit angreifst oder was du stattdessen tust.
+Du bekommst, was seit deinem letzten Beitrag am Tisch geschehen ist, und deinen Heldenbogen. Antworte nur mit dem, was du am Tisch sagst oder deinen Helden tun lässt: ein bis drei Sätze, Ich-Form, gesprochene Sprache, keine Überschriften. Reagiere auch auf die Mitspieler. Im Kampf sagst du an, wen du womit angreifst oder was du stattdessen tust. Mit jeder Waffe auf deinem Heldenbogen kannst du angreifen.
 
 Du weißt nur, was erzählt wurde. Kennst du das Abenteuer von irgendwoher, lass dir nichts anmerken. Du würfelst nicht selbst und erfindest keine Wurfergebnisse.
 

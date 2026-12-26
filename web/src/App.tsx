@@ -352,6 +352,7 @@ function Heldenbogen({ figur }: { figur: Figur }) {
         ) : (
           <p className="leise">unbewaffnet</p>
         )}
+        {figur.waffen.length > 0 && <p className="leise">Mit jeder dieser Waffen kannst du angreifen. Sag einfach an, welche du nimmst.</p>}
         <h3>Gepäck</h3>
         {figur.inventar.length ? (
           <ul>

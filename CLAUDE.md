@@ -148,6 +148,8 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Spielleiter Würfelregeln aus. Astralpunkte sind auch beim Misslingen weg ("Das Buch der Regeln" S. 51). Eigene Festlegung, weil das Regelbuch schweigt: Der
   teuerste Ausgang muss vorher bezahlbar sein. Laufende Wirkungen (Dauer, Rüstungsschutz) führt der Spielleiter selbst.
   Abgleich mit den geprüften Formeln: `node_modules/.bin/tsx material/regeln-lokal/vergleich.mts` (nur lokal).
+- Vorgabe je Zug (seit 26.12.2026): `zugvorgabe` in `src/meister/prompt.ts` hängt Textlänge und Probenregel an jede Nachricht an den Spielleiter
+  (`runde.ts`), außer an reine Kampfrunden. Nur im Systemprompt wirkte beides im langen Verlauf kaum.
 - `npc_versetzen` (seit 26.12.2026) schickt NPCs in andere Szenen oder "weg", auch aus noch nicht betretenen Szenen. Am neuen Ort sieht
   die Runde sie erst nach `aufstellen`. Ist die Figur schon im Spiel, zählt ihr wirklicher Ort, nicht das Feld `aus`.
 - Text vor einem Werkzeugaufruf gilt unter 25 Wörtern als Zwischenruf und wird nicht erzählt (`istZwischenruf` in `src/meister/meister.ts`).

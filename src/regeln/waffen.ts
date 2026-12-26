@@ -14,6 +14,9 @@ export function waffenwerte(w: Waffe): string {
     .join(", ");
 }
 
+/** Was der Spieler liest, wenn sein Held eine Waffe bekommt. */
+export const angriffshinweis = (w: Waffe) => `Damit kannst du angreifen: ${waffenwerte(w)}`;
+
 /** Ohne eigene Attacke in dieser Runde pariert ein Held mit der Waffe, die dafür am besten taugt (eigene Festlegung). */
 export function besteZurParade(waffen: readonly Waffe[]): Waffe | undefined {
   return waffen.reduce<Waffe | undefined>((x, y) => (!x || (y.parade ?? 0) > (x.parade ?? 0) ? y : x), undefined);

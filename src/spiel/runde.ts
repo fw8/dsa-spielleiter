@@ -1,4 +1,5 @@
 import { fehlertext, type Spielleiter } from "../meister/meister.js";
+import { zugvorgabe } from "../meister/prompt.js";
 import type { Spiel } from "./spiel.js";
 
 /**
@@ -33,7 +34,7 @@ export class Runde {
       ) {
         const post = this.spiel.holePost();
         await this.meister.zug(
-          post.length ? `<stand>\n${this.spiel.kurzstand()}\n</stand>\n\n${post.join("\n")}` : undefined,
+          post.length ? `<stand>\n${this.spiel.kurzstand()}\n</stand>\n\n${[post.join("\n"), zugvorgabe(post)].filter(Boolean).join("\n\n")}` : undefined,
         );
       }
     } catch (err) {

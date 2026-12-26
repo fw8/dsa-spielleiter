@@ -15,7 +15,7 @@ import { rechne } from "../regeln/formel.js";
 import { brauchtZiel, regelwerk, zauberVon, type ZauberDaten, type ZauberRegel } from "../regeln/regelwerk.js";
 import { schadenspunkte, werteAngriff } from "../regeln/kampf.js";
 import { werteProbe } from "../regeln/probe.js";
-import { besteZurParade, waffenwerte } from "../regeln/waffen.js";
+import { angriffshinweis, besteZurParade, waffenwerte } from "../regeln/waffen.js";
 import { istMoeglichesErgebnis, parseWurf, wurfBereich } from "../regeln/wuerfel.js";
 import { erschaffeHeld, type HeldEingabe } from "./heldenerschaffung.js";
 import type { Speicher } from "./speicher.js";
@@ -916,7 +916,7 @@ export class Spiel {
     von.waffen.splice(von.waffen.indexOf(waffe), 1);
     an.waffen.push(waffe);
     this.ereignis([von.spielerId], { art: "wert_geaendert", zielId: von.id, feld: `Waffe: ${waffe.name}`, alt: "getragen", neu: `an ${an.name} gegeben` });
-    this.ereignis([an.spielerId], { art: "wert_geaendert", zielId: an.id, feld: `Waffe: ${waffe.name}`, alt: "-", neu: `von ${von.name} erhalten` });
+    this.ereignis([an.spielerId], { art: "wert_geaendert", zielId: an.id, feld: `Waffe: ${waffe.name}`, alt: "-", neu: `von ${von.name} erhalten`, grund: angriffshinweis(waffe) });
     this.speichere();
     return `${waffe.name} (${waffenwerte(waffe)}) ist jetzt bei ${an.name}. ${von.name} führt noch: ${von.waffen.map((w) => w.name).join(", ") || "keine Waffe"}.`;
   }
@@ -924,6 +924,7 @@ export class Spiel {
   /** Ein Held bekommt eine Waffe des Abenteuers oder der Waffenliste des Regelbuchs (Fund, Kauf, Beute) oder verliert eine. */
   waffeAendern(figurId: string, waffenName: string, aktion: "geben" | "nehmen"): string {
     const figur = this.figur(figurId);
+    let grund: string | undefined;
     if (aktion === "nehmen") {
       const i = figur.waffen.findIndex((w) => w.name === waffenName);
       if (i < 0) throw new Error(`${figur.name} führt keine Waffe "${waffenName}".`);
@@ -937,6 +938,7 @@ export class Spiel {
       const waffe: Waffe = eigen ? { ...eigen } : { name: daten.name, trefferpunkte: daten.trefferpunkte };
       this.pruefeWaffe(figur, waffe);
       figur.waffen.push(waffe);
+      grund = angriffshinweis(waffe);
     }
     this.ereignis([figur.spielerId], {
       art: "wert_geaendert",
@@ -944,6 +946,7 @@ export class Spiel {
       feld: `Waffe: ${waffenName}`,
       alt: aktion === "geben" ? "-" : "getragen",
       neu: aktion === "geben" ? "erhalten" : "abgegeben",
+      grund,
     });
     this.speichere();
     return `${figur.name} führt jetzt: ${figur.waffen.map((w) => `${w.name} (${waffenwerte(w)})`).join(", ") || "keine Waffe"}.`;
