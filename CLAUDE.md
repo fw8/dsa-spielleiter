@@ -134,6 +134,14 @@ ausgewertet (`src/regeln/`).
   Werkzeugaufrufe schreibt der Server selbst als `werkzeugfehler` mit. Tabelle `verbesserung` in der Spieldatenbank, für niemanden am
   Tisch sichtbar. Lesen mit `pnpm verbesserungen [datei.sqlite] [--alles]`. Vor Weiterentwicklungen dort nachsehen. Der Nutzer spielt
   selbst mit: beim Berichten daraus nichts Geheimes aus dem Abenteuer verraten.
+- Zauberliste (seit 26.12.2026): Magier und Elfen sehen ihre Zauber am Handy im Reiter "Held" (`zauberVon` in `src/regeln/regelwerk.ts`).
+- Simulation (seit 26.12.2026) in `src/simulation/`, zwei getrennte Werkzeuge:
+  - `kampf.ts`/`kampfsimulation.ts`: Balance ohne Sprachmodell. Rechnet jede Begegnung vielfach mit neu gewürfelten Helden, gekämpft wird
+    mit `Spiel.kampfrunde`. `material/aufbereitet/simulation.json` (Format `SimulationsPlan`) nennt Aufgabeschwellen, Reihenfolge und
+    Hausregel-`varianten`; das Abenteuer selbst bleibt unverändert. Zauber, Flucht der Helden und Heilung sind nicht gerechnet.
+  - `testrunde.ts`: der echte Spielleiter mit fünf simulierten Spielern (je eine eigene Claude-Code-Sitzung ohne Werkzeuge, in einem leeren
+    Ordner, sieht nur die Ereignisse des eigenen Handys). Eigener Spielstand, Bericht und Mitschrift in `material/testrunden/<zeit>/`.
+  - Die Konsole beider Werkzeuge ist spoilerfrei, die Berichtsdateien sind es nicht.
 - Offen: Zauber nur über allgemeine Werkzeuge (kein eigenes Zauber-Werkzeug), Einzelangriffe
   außerhalb von `kampfrunde` führen nicht Buch über Paraden,
   Dukaten/Heller werden nicht umgerechnet, Stufenanstieg ohne Steigerungen, kein
@@ -152,5 +160,7 @@ ausgewertet (`src/regeln/`).
   einen schon laufenden Sprachserver.
 - `DSA_DB` (Standard `spiel.sqlite`) und `DSA_ABENTEUER` wählen Spielstand und Abenteuer, `DSA_BILDER` den Bilderordner.
 - `pnpm verbesserungen` zeigt, was der Spielleiter im Spiel vermisst hat.
+- `pnpm kampfsimulation [--anzahl 1000] [--helden 3,4,5] [--namen]` rechnet die Kämpfe durch (`--namen` verrät die Begegnungen).
+- `pnpm testrunde [--zuege 10] [--spielermodell claude-haiku-5-5] [--weiter <ordner>]` spielt mit simulierten Spielern.
 - `pnpm test`
 - `pnpm typecheck`
