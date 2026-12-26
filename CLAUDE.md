@@ -120,7 +120,10 @@ ausgewertet (`src/regeln/`).
   oben in der Seitenleiste, darunter die Figuren der Szene; im Text steht das Bild einmal dort, wo die Gruppe den Ort zum
   ersten Mal betritt (auch am Handy). Tipp auf ein Bild zeigt es groß. Erzeugt sind die Bilder vorab mit `mflux`
   (FLUX.2 klein 4B, etwa 20 s je Bild auf dem M4 Pro) aus `prompts.json` im Bilderordner; Skripte `material/bilder/erzeuge.py`
-  und `blatt.py`. Jedes Bild ist gegen die Szenenbeschreibung durchgesehen; Verborgenes kommt in keinem Prompt vor.
+  und `blatt.py`, Verfahren und Erfahrungen in `material/bilder/LIESMICH.md`. Jedes Bild ist gegen die Szenenbeschreibung durchgesehen; Verborgenes kommt in keinem Prompt vor.
+- `szene_wechseln` deckt einen Ort für alle auf (Verlauf, Karte, Bild). Was hinter einer verschlossenen Tür ist, liest der Spielleiter mit
+  `szene_nachschlagen`, das ändert nichts.
+- Probezug mit dem echten Spielleiter an einer Kopie des Spielstands: `node_modules/.bin/tsx material/probezug.mts "<Nachricht>"` (nur lokal).
 - Handzettel (seit 24.12.2026): Vorlagen, die Spieler selbst ansehen sollen (Zeichnung, Brief, Gemälde), stehen im Abenteuer unter
   `handzettel` mit Pflichtfeld `beschreibung` (muss ohne Bild genügen). Der Spielleiter legt sie mit `handzettel_zeigen` vor; danach im
   Text und unter "Zum Nachsehen" (Tisch: Seitenleiste, Handy: Reiter Held). Bild optional als `zettel-<id>.png` im Bilderordner; hier
