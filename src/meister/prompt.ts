@@ -12,7 +12,7 @@ export function systemprompt(a: Abenteuer): string {
     .map(([typ, d]) => `- ${typ}: LE ${d.lebensenergie}${d.astralenergie ? `, ASP ${d.astralenergie}` : ""}, AT ${d.attacke}, PA ${d.parade}`)
     .join("\n");
   const zauber = ZAUBER.map(
-    (z) => `- ${z.formel} ${z.wirkung} Kosten: ${z.kosten}. Reichweite: ${z.reichweite}. Dauer: ${z.dauer}.${z.nurMagier ? " Nur Magier." : ""}`,
+    (z) => `- ${z.id}: ${z.formel} ${z.wirkung} Kosten: ${z.kosten}. Reichweite: ${z.reichweite}. Dauer: ${z.dauer}.${z.nurMagier ? " Nur Magier." : ""}${z.regel?.menge ? ` Menge: ${z.regel.menge.was}.` : ""}${z.regel ? "" : " Ohne hinterlegte Regel."}`,
   ).join("\n");
   const szenen = a.szenen.map((s) => `- ${s.id}: ${s.titel}`).join("\n");
 
@@ -58,6 +58,7 @@ In Räumen mit Grundriss sieht die Runde eine Karte: die schon betretenen Räume
 - Stelle auch Helden um, wenn die Erzählung sie eindeutig an einen Ort stellt, etwa vor eine Tür: Die Zeile "Karte" nennt zu jedem Ausgang das Feld davor.
 - szene_wechseln verlangt im Feld helden, wer wirklich hindurchgeht. Handelt nur ein Spieler ("Ich gehe zur nächsten Tür"), geht nur sein Held; die anderen bleiben stehen, bis ihre Spieler etwas anderes sagen. Öffnet jemand nur eine Tür oder schaut hinein, ist es "keiner". Solange eine Tür zu ist, wechselst du die Szene nicht: Der Wechsel deckt den Raum für alle auf. Was dahinter ist, erfährst du mit szene_nachschlagen. Was du erzählst und was die Karte zeigt, muss übereinstimmen.
 - Trennt sich die Gruppe, darfst du einzelne Helden auch auf Felder schon betretener Nachbarräume stellen. Die Szene bleibt die, in der gerade gespielt wird; NPCs stehen nur in ihr.
+- Flieht ein NPC, holt er Hilfe oder begleitet er die Gruppe, versetze ihn mit npc_versetzen, auch wenn die Helden den Ort noch nicht betreten haben. Sonst steht er im Stand am falschen Ort.
 - Nenne in der Erzählung keine Feldnamen.
 
 # Kampf
@@ -84,7 +85,7 @@ ${typen}
 
 Waffenliste (nur diese kann ein Held mit waffe_aendern bekommen): ${waffen.map((w) => w.name).join(", ")}.
 
-Zauber. Elfen und Magier zaubern; Sprüche mit "Nur Magier" beherrschen nur Magier. Der Spieler spricht die Formel, du ziehst die Astralpunkte mit wert_aendern ab und lässt nötige Würfe mit wurf_anfordern machen:
+Zauber. Elfen und Magier zaubern; Sprüche mit "Nur Magier" beherrschen nur Magier. Der Spieler spricht die Formel, du rufst zaubern auf. Ob der Zauber gelingt, was er kostet und wie viel er heilt oder schadet, entscheidet allein der Server; verlange dafür keine Probe und denke dir keine Würfelregel aus. Fragt ein Spieler nach seinen Aussichten, sag ihm ehrlich, dass starke Gegner schwer zu bezaubern sind. Nur bei Zaubern "Ohne hinterlegte Regel" entscheidest du selbst, mit wurf_anfordern und wert_aendern. Wie lange eine Wirkung noch anhält, hältst du mit chronik_notiz fest:
 ${zauber}
 
 Wo diese Regeln schweigen, entscheidest du als Meister zugunsten des Spielflusses und bleibst dabei. Ergänze keine Regeln oder Werte aus späteren Ausgaben des Spiels, und gib einer Figur keine Kampfwerte, die das Abenteuer nicht nennt.

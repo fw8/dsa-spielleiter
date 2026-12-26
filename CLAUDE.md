@@ -134,6 +134,13 @@ ausgewertet (`src/regeln/`).
   Werkzeugaufrufe schreibt der Server selbst als `werkzeugfehler` mit. Tabelle `verbesserung` in der Spieldatenbank, für niemanden am
   Tisch sichtbar. Lesen mit `pnpm verbesserungen [datei.sqlite] [--alles]`. Vor Weiterentwicklungen dort nachsehen. Der Nutzer spielt
   selbst mit: beim Berichten daraus nichts Geheimes aus dem Abenteuer verraten.
+- Zauber (seit 26.12.2026): Werkzeug `zaubern` wertet nach `regel` des Zaubers in der lokalen `regelwerk.json` aus (Format `ZauberRegel`,
+  Formeln rechnet `src/regeln/formel.ts`): Spielerwurf, Gegenwurf, Gelingen, Astralpunkte, Schaden, Heilung. Vorher dachte sich der
+  Spielleiter Würfelregeln aus. Eigene Festlegungen, weil das Regelbuch schweigt: Astralpunkte sind auch beim Misslingen weg, und der
+  teuerste Ausgang muss vorher bezahlbar sein. Laufende Wirkungen (Dauer, Rüstungsschutz) führt der Spielleiter selbst.
+  Abgleich mit den geprüften Formeln: `node_modules/.bin/tsx material/regeln-lokal/vergleich.mts` (nur lokal).
+- `npc_versetzen` (seit 26.12.2026) schickt NPCs in andere Szenen oder "weg", auch aus noch nicht betretenen Szenen. Am neuen Ort sieht
+  die Runde sie erst nach `aufstellen`.
 - Zauberliste (seit 26.12.2026): Magier und Elfen sehen ihre Zauber am Handy im Reiter "Held" (`zauberVon` in `src/regeln/regelwerk.ts`).
 - Simulation (seit 26.12.2026) in `src/simulation/`, zwei getrennte Werkzeuge:
   - `kampf.ts`/`kampfsimulation.ts`: Balance ohne Sprachmodell. Rechnet jede Begegnung vielfach mit neu gewürfelten Helden, gekämpft wird
@@ -142,7 +149,7 @@ ausgewertet (`src/regeln/`).
   - `testrunde.ts`: der echte Spielleiter mit fünf simulierten Spielern (je eine eigene Claude-Code-Sitzung ohne Werkzeuge, in einem leeren
     Ordner, sieht nur die Ereignisse des eigenen Handys). Eigener Spielstand, Bericht und Mitschrift in `material/testrunden/<zeit>/`.
   - Die Konsole beider Werkzeuge ist spoilerfrei, die Berichtsdateien sind es nicht.
-- Offen: Zauber nur über allgemeine Werkzeuge (kein eigenes Zauber-Werkzeug), Einzelangriffe
+- Offen: Einzelangriffe
   außerhalb von `kampfrunde` führen nicht Buch über Paraden,
   Dukaten/Heller werden nicht umgerechnet, Stufenanstieg ohne Steigerungen, kein
   Kürzen des LLM-Verlaufs. Gegen die Claude-API direkt (`DSA_MEISTER=api`) ist noch

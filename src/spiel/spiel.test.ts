@@ -552,3 +552,106 @@ it("lässt den Spielleiter eine Szene nachschlagen, ohne sie aufzudecken", () =>
   expect([spiel.tischSicht(), speicher.ereignisse().length]).toEqual(vorher);
   expect(spiel.bildErlaubt("szene-keller")).toBe(false);
 });
+
+describe("Zaubern", () => {
+  const mitMagier = (wuerfe: number[] = []) => {
+    const a = aufbau(wuerfe);
+    const cora = a.spiel.spielerAnlegen("Cora");
+    const mira = a.spiel.heldErschaffen(cora.id, {
+      name: "Mira", heldentyp: "magier", wuerfe: { mut: 1, klugheit: 5, charisma: 5, geschicklichkeit: 1, koerperkraft: 1 }, startkapitalWurf: 1,
+    }).figur;
+    a.spiel.szeneWechseln("keller");
+    a.spiel.holePost();
+    const wuerfle = (augen: number) => a.spiel.wurfEintragen(cora.id, a.spiel.offeneAnforderungen[0]!.id, augen);
+    return { ...a, cora, mira, wuerfle };
+  };
+
+  it("lässt den Spieler würfeln, würfelt für das Opfer und zieht die Kosten auch beim Misslingen ab", () => {
+    const { spiel, mira, wuerfle } = mitMagier([5, 6, 4, 6]); // Klugheit 12, Ratte: Monsterklasse 5
+    spiel.zaubern(mira.id, "schlummerwort", "ratte_1");
+    expect(spiel.offeneAnforderungen[0]).toMatchObject({ art: "zauber", wuerfel: "1W6" });
+    expect(() => spiel.zaubern(mira.id, "schlummerwort", "ratte_1")).toThrow(/gerade schon/);
+    wuerfle(4); // 5+6+5 = 16 gegen 16: nicht niedriger
+    expect(spiel.holePost()[0]).toMatch(/misslungen, 4 Astralpunkte/);
+    expect(mira.astralenergie?.aktuell).toBe(24);
+    spiel.zaubern(mira.id, "schlummerwort", "ratte_1");
+    wuerfle(4); // 4+6+5 = 15 gegen 16
+    expect(spiel.holePost()[0]).toMatch(/gelungen, 4 Astralpunkte.*döst ein/);
+  });
+
+  it("verbucht Schaden ohne Rüstungsschutz und verrät der Runde nichts über das Opfer", () => {
+    const { spiel, ben, mira, wuerfle } = mitMagier();
+    spiel.zaubern(mira.id, "funkenstoss", "ratte_1");
+    wuerfle(10);
+    expect(mira.astralenergie?.aktuell).toBe(28 - 11);
+    expect(spiel.meisterSicht().npcs[0]?.lebensenergie?.aktuell).toBe(-1);
+    expect(spiel.holePost()[0]).toMatch(/BESIEGT/);
+    const gesehen = JSON.stringify(spiel.ereignisseFuer(ben.id));
+    expect(gesehen).toMatch(/11 Schadenspunkte/);
+    expect(gesehen).not.toMatch(/BESIEGT|Lebensenergie 10/);
+  });
+
+  it("heilt sofort, höchstens was fehlt, und nur in den Grenzen der Regel", () => {
+    const { spiel, mira, alrik } = mitMagier();
+    spiel.wertAendern(alrik.id, "lebensenergie", -3, "Sturz");
+    expect(() => spiel.zaubern(mira.id, "pflasterspruch", alrik.id)).toThrow(/Menge/);
+    expect(() => spiel.zaubern(mira.id, "pflasterspruch", undefined, 2)).toThrow(/Ziel/);
+    expect(() => spiel.zaubern(mira.id, "pflasterspruch", alrik.id, 11)).toThrow(/höchstens 10/);
+    expect(spiel.zaubern(mira.id, "pflasterspruch", alrik.id, 5)).toMatch(/6 Astralpunkte.*3 Lebenspunkte geheilt/);
+    expect(alrik.lebensenergie.aktuell).toBe(32);
+    expect(spiel.offeneAnforderungen).toEqual([]);
+  });
+
+  it("lehnt ab, was der Held nicht kann, nicht bezahlen kann oder wozu die Regel fehlt", () => {
+    const { spiel, mira, alrik } = mitMagier();
+    expect(() => spiel.zaubern(alrik.id, "schlummerwort", "ratte_1")).toThrow(/beherrscht/);
+    expect(() => spiel.zaubern(mira.id, "funkenregen")).toThrow(/keine Regel/);
+    spiel.wertAendern(mira.id, "astralenergie", -25, "Test");
+    expect(() => spiel.zaubern(mira.id, "schlummerwort", "ratte_1")).toThrow(/nur 3 Astralpunkte/);
+    expect(mira.astralenergie?.aktuell).toBe(3);
+  });
+
+  it("steht als Werkzeug bereit, und der Auftrag nennt die IDs", () => {
+    const { spiel, mira } = mitMagier();
+    expect(fuehreWerkzeugAus(spiel, "zaubern", { held: mira.id, zauber: "schlummerwort", ziel: "ratte_1" }).fehler).toBe(false);
+    expect(systemprompt(ABENTEUER)).toMatch(/- pflasterspruch: .*Menge: zu heilende/);
+  });
+});
+
+describe("NPCs versetzen", () => {
+  it("nimmt eine Figur aus einer noch nicht betretenen Szene und verrät nichts davon", () => {
+    const { spiel, anna } = aufbau();
+    spiel.setzeBilder(["npc-ratte"]);
+    const vorher = JSON.stringify([spiel.spielerSicht(anna.id), spiel.ereignisseFuer(anna.id)]);
+    spiel.npcVersetzen("ratte", "stube", "keller");
+    expect(spiel.meisterSicht().npcs.map((n) => n.id)).toEqual(["ratte_1"]);
+    // Die Stube ist betreten: die Ratte zeigt sich dort erst, wenn der Spielleiter sie zeigt.
+    expect(JSON.stringify([spiel.spielerSicht(anna.id), spiel.ereignisseFuer(anna.id)])).toBe(vorher);
+    spiel.szeneWechseln("keller");
+    expect(spiel.meisterSicht().npcs.map((n) => n.id)).toEqual(["ratte_2"]);
+  });
+
+  it("lässt Figuren verschwinden und zeigt ihr Bild weiter, wenn die Runde sie kannte", () => {
+    const { spiel } = aufbau();
+    spiel.setzeBilder(["npc-ratte"]);
+    expect(spiel.bildErlaubt("npc-ratte")).toBe(false);
+    spiel.szeneWechseln("keller");
+    spiel.npcVersetzen("ratte_1", "weg");
+    spiel.npcVersetzen("ratte_2", "weg");
+    expect(spiel.meisterSicht().npcs).toEqual([]);
+    expect(spiel.bildErlaubt("npc-ratte")).toBe(true);
+    expect(() => spiel.npcVersetzen("ratte_1", "dachboden")).toThrow(/Unbekannte Szene/);
+  });
+
+  it("zählt den Geflohenen als bedingten Auftritt, statt ihn zu verdoppeln", () => {
+    const a = structuredClone(ABENTEUER);
+    a.szenen[0]!.npcs = [{ vorlageId: "ratte", anzahl: 1 }];
+    a.szenen[1]!.npcs.push({ vorlageId: "ratte", anzahl: 1, bedingung: "Nur wenn sie aus der Stube floh." });
+    const spiel = new Spiel(a, new Speicher());
+    spiel.heldErschaffen(spiel.spielerAnlegen("Anna").id, HELD);
+    spiel.starten();
+    spiel.npcVersetzen("ratte_1", "keller");
+    spiel.szeneWechseln("keller");
+    expect(spiel.meisterSicht().npcs).toHaveLength(3);
+  });
+});

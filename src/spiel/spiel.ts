@@ -10,8 +10,9 @@ import {
   type NpcVorlage,
   type Waffe,
 } from "../modell.js";
-import { stufeAusAp, zustand, type Zustand } from "../regeln/helden.js";
-import { regelwerk } from "../regeln/regelwerk.js";
+import { magieAnfaelligkeit, stufeAusAp, zustand, type Zustand } from "../regeln/helden.js";
+import { rechne } from "../regeln/formel.js";
+import { brauchtZiel, regelwerk, zauberVon, type ZauberDaten, type ZauberRegel } from "../regeln/regelwerk.js";
 import { schadenspunkte, werteAngriff } from "../regeln/kampf.js";
 import { werteProbe } from "../regeln/probe.js";
 import { istMoeglichesErgebnis, parseWurf, wurfBereich } from "../regeln/wuerfel.js";
@@ -36,6 +37,8 @@ export interface NpcInstanz {
   lebensenergie?: { aktuell: number; max: number };
   /** Unter welcher Bedingung dieser NPC überhaupt auftritt. */
   bedingung?: string;
+  /** Die Runde ist der Figur schon begegnet, auch wenn sie jetzt woanders ist. */
+  gesehen?: boolean;
 }
 
 /** Ein Wurf, den ein Spieler mit echten Würfeln machen und eingeben soll. */
@@ -49,6 +52,7 @@ export type Anforderung = {
 } & (
   | { art: "probe"; wertName: string; wert: number; zuschlag: number }
   | { art: "wurf"; grund: string }
+  | { art: "zauber"; zauberId: string; zielId?: string; menge?: number }
   | { art: "attacke"; npcId: string; waffe: Waffe; ohneParade: boolean; attackeWurf?: number; paradeWurf?: number }
   | { art: "parade"; npcId: string }
   /** Alle Würfe eines Helden für eine gebündelte Kampfrunde, auf einmal einzutragen. */
@@ -111,6 +115,8 @@ interface Stand {
   aktuelleSzeneId: string;
   chronik: string[];
   besucht: string[];
+  /** Nicht betretene Szenen, deren NPCs schon im Spiel sind, weil einer davon versetzt wurde. */
+  bevoelkert?: string[];
   /** Gefundene verborgene Ausgänge im Format "von>nach". */
   entdeckt: string[];
   anforderungen: Anforderung[];
@@ -346,6 +352,11 @@ export class Spiel {
       case "wurf":
         fertig(`${figur.name} würfelt ${a.wuerfel} (${a.grund}): ${wurf.bonus ? `${augen} gewürfelt, macht ${ergebnis}` : ergebnis}.`);
         break;
+      case "zauber": {
+        const r = this.werteZauberAus(figur, a.zauberId, a.zielId, a.menge, ergebnis);
+        fertig(r.oeffentlich, r.fuerMeister);
+        break;
+      }
       case "attacke": {
         const npc = this.npc(a.npcId);
         const werte = this.werte(npc);
@@ -464,6 +475,112 @@ export class Spiel {
     parseWurf(wuerfel);
     this.fordereAn(figur, { art: "wurf", grund, wuerfel, text: `${grund}: würfle ${wuerfel}` });
     return `Wurf ${wuerfel} von ${figur.name} angefordert. Das Ergebnis kommt als Nachricht.`;
+  }
+
+  /**
+   * Ein Held zaubert nach der Regel, die zum Zauber hinterlegt ist. Muss der Spieler würfeln,
+   * kommt das Ergebnis als Nachricht, sonst wirkt der Zauber sofort.
+   */
+  zaubern(figurId: string, zauberId: string, zielId?: string, menge?: number): string {
+    const figur = this.figur(figurId);
+    if (zustand(figur.lebensenergie.aktuell) !== "handlungsfaehig") throw new Error(`${figur.name} ist nicht handlungsfähig.`);
+    const { zauber, regel } = this.zauberregel(figur, zauberId);
+    if (this.stand.anforderungen.some((a) => a.art === "zauber" && a.figurId === figurId)) {
+      throw new Error(`${figur.name} zaubert gerade schon; das Ergebnis kommt als Nachricht.`);
+    }
+    if (regel.menge && (menge === undefined || menge < 1)) throw new Error(`${zauber.id} braucht eine Menge über 0: ${regel.menge.was}.`);
+    if (!regel.menge && menge !== undefined) throw new Error(`${zauber.id} hat keine Menge.`);
+    const wurf = regel.wurf?.replace("(stufe)", String(figur.stufe));
+    const hoechstens = (notation?: string) => notation && wurfBereich(parseWurf(notation)).max;
+    // Vor dem Würfeln muss der teuerste Ausgang bezahlbar sein (eigene Festlegung).
+    const werte = this.zauberwerte(figur, regel, zielId, menge, hoechstens(wurf) || undefined, hoechstens(regel.gegenwurf) || undefined);
+    if (regel.menge?.max !== undefined && (menge ?? 0) > rechne(regel.menge.max, werte)) {
+      throw new Error(`${zauber.id}: höchstens ${rechne(regel.menge.max, werte)} (${regel.menge.was}).`);
+    }
+    const kosten = Math.ceil(rechne(regel.kosten, werte));
+    const asp = figur.astralenergie?.aktuell ?? 0;
+    if (asp < Math.max(1, kosten)) throw new Error(`${figur.name} hat nur ${asp} Astralpunkte, nötig sind ${wurf ? "bis zu " : ""}${Math.max(1, kosten)}.`);
+    if (wurf) {
+      this.fordereAn(figur, { art: "zauber", zauberId, zielId, menge, wuerfel: wurf, text: `${zauber.formel} Würfle ${wurf}` });
+      return `Wurf ${wurf} von ${figur.name} angefordert. Ob der Zauber gelingt, kommt als Nachricht; Astralpunkte und Wirkung rechnet der Server ab.`;
+    }
+    const r = this.werteZauberAus(figur, zauberId, zielId, menge);
+    this.ereignis("alle", { art: "wurf", figurId, text: r.oeffentlich });
+    this.speichere();
+    return r.fuerMeister;
+  }
+
+  private zauberregel(figur: Figur, zauberId: string): { zauber: ZauberDaten; regel: ZauberRegel } {
+    const bekannt = zauberVon(figur.heldentyp);
+    const zauber = bekannt.find((z) => z.id === zauberId);
+    if (!zauber) throw new Error(`${figur.name} beherrscht ${zauberId} nicht. Möglich: ${bekannt.map((z) => z.id).join(", ") || "keine Zauber"}`);
+    if (!zauber.regel) throw new Error(`Für ${zauberId} ist keine Regel hinterlegt: entscheide selbst, mit wurf_anfordern und wert_aendern.`);
+    return { zauber, regel: zauber.regel };
+  }
+
+  private zauberwerte(figur: Figur, regel: ZauberRegel, zielId?: string, menge?: number, wurf?: number, gegenwurf?: number) {
+    const werte: Record<string, number | undefined> = {
+      ...figur.eigenschaften,
+      stufe: figur.stufe,
+      asp: figur.astralenergie?.aktuell ?? 0,
+      menge,
+      wurf,
+      gegenwurf,
+    };
+    if (!brauchtZiel(regel)) return werte;
+    if (!zielId) throw new Error("Dieser Zauber braucht ein Ziel (ID eines Helden oder NPC).");
+    const held = this.stand.figuren.find((f) => f.id === zielId);
+    if (held) {
+      werte.ziel_mut = held.eigenschaften.mut;
+      werte.ziel_mk = magieAnfaelligkeit(held.eigenschaften.klugheit, held.stufe);
+      werte.ziel_fehlende_le = held.lebensenergie.max - held.lebensenergie.aktuell;
+      return werte;
+    }
+    const npc = this.npc(zielId);
+    const vorlage = this.vorlage(npc.vorlageId).werte;
+    werte.ziel_mut = vorlage?.mut;
+    werte.ziel_mk = vorlage?.monsterklasse;
+    // Wer keine Lebensenergie führt, nimmt jede Heilung an; sie wirkt nur in der Erzählung.
+    werte.ziel_fehlende_le = npc.lebensenergie ? npc.lebensenergie.max - npc.lebensenergie.aktuell : Number.MAX_SAFE_INTEGER;
+    if (!vorlage && JSON.stringify(regel).match(/ziel_mut|ziel_mk/)) {
+      throw new Error(`${npc.name} hat im Abenteuer keine Kampfwerte, der Zauber lässt sich nicht auswerten: entscheide selbst, mit wurf_anfordern und wert_aendern.`);
+    }
+    return werte;
+  }
+
+  /** Astralpunkte sind auch bei misslungenem Zauber weg (eigene Festlegung, das Regelbuch schweigt). */
+  private werteZauberAus(figur: Figur, zauberId: string, zielId?: string, menge?: number, wurf?: number) {
+    const { zauber, regel } = this.zauberregel(figur, zauberId);
+    const gegenwurf = regel.gegenwurf ? this.wuerfle(regel.gegenwurf) : undefined;
+    const werte = this.zauberwerte(figur, regel, zielId, menge, wurf, gegenwurf);
+    const ganz = (formel: string) => Math.max(0, Math.ceil(rechne(formel, werte)));
+    const gelungen = regel.gelingt === undefined || rechne(regel.gelingt, werte) > 0;
+    // Alles ausrechnen, bevor sich Astral- oder Lebensenergie ändern: die Formeln beziehen sich auf den Stand davor.
+    const kosten = Math.min(ganz(regel.kosten), figur.astralenergie?.aktuell ?? 0);
+    const schaden = gelungen && regel.schaden !== undefined ? ganz(regel.schaden) : 0;
+    const heilung = gelungen && regel.heilung !== undefined ? ganz(regel.heilung) : 0;
+    const zahlen = Object.entries(gelungen ? (regel.werte ?? {}) : {}).map(([name, f]) => `${name}: ${rechne(f, werte)}`);
+
+    const ziel = this.stand.figuren.find((f) => f.id === zielId) ?? this.stand.npcs.find((n) => n.id === zielId);
+    if (kosten) this.wertAendern(figur.id, "astralenergie", -kosten, zauber.formel);
+    const folgen: string[] = [];
+    if (ziel?.lebensenergie && (schaden || heilung)) {
+      folgen.push(this.wertAendern(ziel.id, "lebensenergie", heilung - schaden, zauber.formel));
+      if (!("heldentyp" in ziel) && ziel.lebensenergie.aktuell <= 0) folgen.push(`${ziel.name} ist BESIEGT`);
+    }
+    const kopf = `${figur.name} zaubert ${zauber.formel}${ziel && ziel !== figur ? ` Ziel: ${ziel.name}.` : ""}`;
+    const ausgang = `${wurf === undefined ? "" : `Wurf ${wurf}: `}${gelungen ? "gelungen" : "misslungen"}`;
+    const wirkung = [schaden && `${schaden} Schadenspunkte`, heilung && `${heilung} Lebenspunkte geheilt`].filter(Boolean).join(", ");
+    return {
+      oeffentlich: `${kopf} ${ausgang}${wirkung ? `, ${wirkung}` : ""}.`,
+      fuerMeister: [
+        `${kopf} ${ausgang}, ${kosten} Astralpunkte sind abgezogen${wirkung ? `, ${wirkung}` : ""}.`,
+        ...folgen.map((f) => `${f}.`),
+        ...(gelungen ? [`Wirkung: ${zauber.wirkung} Dauer: ${zauber.dauer}.`] : ["Der Zauber hat keine Wirkung."]),
+        ...zahlen.map((z) => `${z}.`),
+        ...(gelungen && regel.hinweis ? [regel.hinweis] : []),
+      ].join(" "),
+    };
   }
 
   /** Ein Held greift einen NPC an: der Spieler würfelt Attacke und Trefferpunkte. */
@@ -845,6 +962,39 @@ export class Spiel {
     return JSON.stringify(this.meisterSicht());
   }
 
+  /**
+   * Ein NPC geht in eine andere Szene oder verlässt das Abenteuer (`nach` = "weg"). Die Spieler erfahren
+   * davon nichts. `aus` nennt eine noch nicht betretene Szene; dort genügt die ID der Vorlage.
+   */
+  npcVersetzen(npcId: string, nach: string, aus?: string): string {
+    if (nach !== "weg") this.szene(nach);
+    let npc: NpcInstanz;
+    if (aus) {
+      this.szene(aus);
+      const passt = (n: NpcInstanz) => n.szeneId === aus && (n.id === npcId || n.vorlageId === npcId);
+      if (!this.abenteuer.szenen.find((s) => s.id === aus)?.npcs.some((n) => n.vorlageId === npcId) && !this.stand.npcs.some(passt)) {
+        throw new Error(`${npcId} ist nicht in ${aus}.`);
+      }
+      this.bevoelkere(aus);
+      const lebt = (n: NpcInstanz) => (n.lebensenergie?.aktuell ?? 1) > 0;
+      const dort = this.stand.npcs.filter(passt);
+      npc = dort.find((n) => lebt(n) && !n.bedingung) ?? dort.find(lebt) ?? this.npc(npcId);
+    } else npc = this.npc(npcId);
+    if (npc.szeneId === nach) throw new Error(`${npc.name} ist schon in ${nach}.`);
+    if (this.stand.kampf && [...this.stand.kampf.helden, ...this.stand.kampf.gegner].some((k) => k.npcId === npc.id)) {
+      throw new Error(`${npc.name} steckt in der laufenden Kampfrunde; versetze die Figur nach deren Ergebnis.`);
+    }
+    if (this.stand.besucht.includes(npc.szeneId)) npc.gesehen = true;
+    npc.szeneId = nach;
+    // Mit Bedingung erscheint die Figur am neuen Ort erst, wenn der Spielleiter sie aufstellt.
+    npc.bedingung = "Vom Spielleiter hierher versetzt; für die Spieler sichtbar, sobald aufgestellt.";
+    if (this.stand.positionen) delete this.stand.positionen[npc.id];
+    this.speichere();
+    return nach === "weg"
+      ? `${npc.name} (${npc.id}) ist aus dem Abenteuer verschwunden.`
+      : `${npc.name} (${npc.id}) ist jetzt in ${nach}. Die Spieler erfahren davon nur durch deine Erzählung.`;
+  }
+
   /** Die Helden haben einen verborgenen Ausgang der aktuellen Szene gefunden. */
   ausgangEntdecken(nach: string): string {
     const szene = this.szene(this.stand.aktuelleSzeneId);
@@ -1067,7 +1217,7 @@ export class Spiel {
   bildErlaubt(name: string): boolean {
     if (!this.bilder.has(name)) return false;
     if (name.startsWith("szene-")) return this.stand.besucht.includes(name.slice(6));
-    if (name.startsWith("npc-")) return this.stand.npcs.some((n) => n.vorlageId === name.slice(4));
+    if (name.startsWith("npc-")) return this.stand.npcs.some((n) => n.vorlageId === name.slice(4) && (n.gesehen || this.stand.besucht.includes(n.szeneId)));
     if (name.startsWith("zettel-")) return !!this.stand.handzettel?.includes(name.slice(7));
     return false;
   }
@@ -1201,15 +1351,24 @@ export class Spiel {
   }
 
   private betrete(szeneId: string, mit?: string[]): void {
-    const szene = this.szene(szeneId);
     const von = this.stand.aktuelleSzeneId;
     this.stand.aktuelleSzeneId = szeneId;
     this.stelleHeldenAuf(von === szeneId ? undefined : von, mit);
     if (this.stand.besucht.includes(szeneId)) return;
+    this.bevoelkere(szeneId);
     this.stand.besucht.push(szeneId);
-    for (const eintrag of szene.npcs) {
+  }
+
+  /** Setzt die NPCs einer Szene einmal ins Spiel: beim Betreten oder wenn vorher einer von dort fortgeht. */
+  private bevoelkere(szeneId: string): void {
+    if (this.stand.besucht.includes(szeneId) || this.stand.bevoelkert?.includes(szeneId)) return;
+    this.stand.bevoelkert = [...(this.stand.bevoelkert ?? []), szeneId];
+    // Wer schon hierher versetzt wurde, ist der bedingte Auftritt ("nur wenn er fliehen konnte") und kommt nicht doppelt.
+    const schonDa = this.stand.npcs.filter((n) => n.szeneId === szeneId).map((n) => n.vorlageId);
+    for (const eintrag of this.szene(szeneId).npcs) {
       const vorlage = this.vorlage(eintrag.vorlageId);
-      for (let i = 1; i <= eintrag.anzahl; i++) {
+      const fehlen = eintrag.bedingung ? eintrag.anzahl - schonDa.filter((v) => v === vorlage.id).length : eintrag.anzahl;
+      for (let i = 1; i <= fehlen; i++) {
         const nummer = this.stand.npcs.filter((n) => n.vorlageId === vorlage.id).length + 1;
         this.stand.npcs.push({
           id: `${vorlage.id}_${nummer}`,

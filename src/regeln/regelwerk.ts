@@ -6,6 +6,7 @@
  * werden beim Start geladen. Der Server reicht sie an die Oberfläche weiter.
  */
 import { EIGENSCHAFTEN, HELDENTYPEN, type Eigenschaft, type Heldentyp, type Waffe } from "../modell.js";
+import { rechne } from "./formel.js";
 import { parseWurf } from "./wuerfel.js";
 
 export interface Preis {
@@ -51,6 +52,36 @@ export interface HeldentypDaten {
   hinweis?: string;
 }
 
+/** Namen, die in den Formeln eines Zaubers vorkommen dürfen. */
+export const ZAUBER_NAMEN = [
+  "wurf", "gegenwurf", "menge", "stufe", "asp", ...EIGENSCHAFTEN,
+  /** Mut und Monsterklasse des Opfers; bei Helden die Magie-Anfälligkeit statt der Monsterklasse. */
+  "ziel_mut", "ziel_mk",
+  "ziel_fehlende_le",
+] as const;
+
+/** Wie der Server einen Zauber auswertet. Formeln siehe `rechne`, Namen siehe `ZAUBER_NAMEN`. */
+export interface ZauberRegel {
+  /** Was der Spieler würfelt, z. B. "3W6"; "(stufe)W6" nimmt so viele Würfel wie die Stufe des Helden. */
+  wurf?: string;
+  /** Was der Server für das Opfer würfelt. */
+  gegenwurf?: string;
+  /** Vergleich; ohne ihn gelingt der Zauber immer. */
+  gelingt?: string;
+  /** Astralpunkte, aufgerundet. */
+  kosten: string;
+  /** Eine Zahl, die der Zaubernde vorher festlegt; `max` ist eine Formel. */
+  menge?: { was: string; max?: string };
+  /** Schadenspunkte am Ziel, ohne Rüstungsschutz. */
+  schaden?: string;
+  /** Geheilte Lebenspunkte des Ziels. */
+  heilung?: string;
+  /** Weitere Zahlen für den Spielleiter: Bezeichnung und Formel. */
+  werte?: Record<string, string>;
+  /** Was der Spielleiter danach selbst erledigen muss. */
+  hinweis?: string;
+}
+
 export interface ZauberDaten {
   id: string;
   nummer: number;
@@ -60,6 +91,8 @@ export interface ZauberDaten {
   reichweite: string;
   dauer: string;
   nurMagier: boolean;
+  /** Fehlt sie, entscheidet der Spielleiter mit den allgemeinen Werkzeugen. */
+  regel?: ZauberRegel;
 }
 
 export interface Regelwerk {
@@ -92,6 +125,13 @@ export function zauberVon(typ: Heldentyp): ZauberDaten[] {
   return regelwerk().zauber.filter((z) => typ === "magier" || !z.nurMagier);
 }
 
+const formelnVon = (r: ZauberRegel): string[] =>
+  [r.kosten, r.gelingt, r.schaden, r.heilung, r.menge?.max, ...Object.values(r.werte ?? {})].filter((f) => f !== undefined);
+
+/** Braucht der Zauber ein Ziel mit Werten? */
+export const brauchtZiel = (r: ZauberRegel): boolean =>
+  r.schaden !== undefined || r.heilung !== undefined || formelnVon(r).some((f) => f.includes("ziel_"));
+
 /** Listet, was an den Regeldaten fehlt oder nicht stimmen kann. */
 export function pruefeRegelwerk(r: Regelwerk): string[] {
   const fehler: string[] = [];
@@ -111,6 +151,23 @@ export function pruefeRegelwerk(r: Regelwerk): string[] {
   for (const w of r.waffen) wurf(w.trefferpunkte, `Waffe ${w.name}`);
   for (const x of r.ruestungen) zahl(x.ruestungsschutz, `Rüstung ${x.name}`);
   zahl(r.schild.ruestungsschutzBonus, "Schild");
+  for (const z of r.zauber) {
+    if (!z.regel) continue;
+    const { wurf: w, gegenwurf, menge } = z.regel;
+    if (w !== undefined) wurf(w.replace("(stufe)", "1"), `Zauber ${z.id}, wurf`);
+    if (gegenwurf !== undefined) wurf(gegenwurf, `Zauber ${z.id}, gegenwurf`);
+    if (z.regel.kosten === undefined) fehler.push(`Zauber ${z.id}: Formel für kosten fehlt`);
+    // Probelauf mit den Namen, die dieser Zauber wirklich hat: ein Tippfehler fällt hier auf, nicht im Spiel.
+    const fehlt = new Set([...(w ? [] : ["wurf"]), ...(gegenwurf ? [] : ["gegenwurf"]), ...(menge ? [] : ["menge"])]);
+    const probe = Object.fromEntries(ZAUBER_NAMEN.filter((n) => !fehlt.has(n)).map((n) => [n, 1]));
+    for (const f of formelnVon(z.regel)) {
+      try {
+        rechne(f, probe);
+      } catch (e) {
+        fehler.push(`Zauber ${z.id}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+  }
   for (const typ of HELDENTYPEN) {
     const d = r.heldentypen[typ];
     if (!d) {

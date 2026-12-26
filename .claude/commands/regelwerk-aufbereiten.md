@@ -22,7 +22,9 @@ Vorgehen:
    und Waffe, Startwaffe), `waffen`, `ruestungen`, `schild`, `zauber`. Preise bleiben in der Einheit
    der Vorlage. Notiere im Feld `quelle` Titel, Ausgabe und Seiten.
 3. Bei den Zaubern steht in `wirkung`, `kosten`, `reichweite` und `dauer` so viel, wie der
-   Spielleiter zum Entscheiden braucht. Fehlt eine Angabe, schreibe "nicht angegeben".
+   Spielleiter zum Entscheiden braucht. Fehlt eine Angabe, schreibe "nicht angegeben". Nennt die
+   Vorlage Wurf und Erfolgsbedingung, übertrage sie als Formeln nach `regel` (`ZauberRegel` in
+   `src/regeln/regelwerk.ts`); schweigt sie, lass `regel` weg.
 4. Prüfen. `pnpm pruefe material/aufbereitet/regelwerk.json` muss ohne Fehler laufen. Gleiche danach
    jede Zahl einzeln mit der Seite ab, von der sie stammt.
 5. Berichten. Nenne, was übertragen wurde, was die Vorlage offen lässt, und was das Format nicht

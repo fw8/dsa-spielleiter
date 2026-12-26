@@ -133,7 +133,7 @@ Das Format heißt `Regelwerk` und steht in `src/regeln/regelwerk.ts`, das erfund
 | `ruestungen` | Name, Rüstungsschutz, Preis, optional nur für Krieger |
 | `schild` | Name, Bonus auf den Rüstungsschutz, Preis |
 | `heldentypen` | je Typ Voraussetzungen, Startwerte, Grenzen für Rüstung und Waffe, Startwaffe |
-| `zauber` | Formel, Wirkung, Kosten, Reichweite, Dauer als Text für den Spielleiter |
+| `zauber` | Formel, Wirkung, Kosten, Reichweite, Dauer als Text, dazu unter `regel` die Auswertung durch den Server |
 
 Preise bleiben in der Einheit der Vorlage. Nur Silbertaler zieht der Server selbst ab.
 
@@ -143,8 +143,24 @@ Preise bleiben in der Einheit der Vorlage. Nur Silbertaler zieht der Server selb
 - **Nur mit Änderungen am Code:** weitere Heldentypen (die fünf Typen stehen im Datenmodell) und
   neue Regeln, etwa Talente oder Regeln für Bewegung. Die Mechanik rechnet der Server; eine
   Datei kann sie nicht nachliefern.
-- **Zauber** kennt der Spielleiter bisher nur als Text. Er zieht die Kosten über die allgemeinen
-  Werkzeuge ab; gerechnet wird ein Zauber vom Server noch nicht.
+- **Zauber** wertet der Server aus, wenn unter `regel` steht, was gewürfelt wird und wann er gelingt.
+  Ohne `regel` entscheidet der Spielleiter selbst und zieht die Kosten über die allgemeinen Werkzeuge ab.
+
+Ein erfundenes Beispiel, der Zaubernde würfelt gegen das Opfer:
+
+```json
+"regel": {
+  "wurf": "(stufe)W6",
+  "gegenwurf": "2W6",
+  "gelingt": "gegenwurf + ziel_mk < wurf + klugheit",
+  "kosten": "4"
+}
+```
+
+Dazu gibt es `schaden`, `heilung`, `menge` (eine Zahl, die der Zaubernde vorher festlegt), `werte`
+(weitere Zahlen für den Spielleiter) und `hinweis`. Formeln kennen `+ - * /`, Klammern, `min`, `max`
+und einen Vergleich; die erlaubten Namen stehen in `ZAUBER_NAMEN` in `src/regeln/regelwerk.ts`.
+`pnpm pruefe` findet Tippfehler darin.
 
 ## Weltwissen: Städte, Länder, Personen
 

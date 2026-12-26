@@ -44,6 +44,18 @@ export const TESTREGELWERK: Regelwerk = {
   },
   zauber: [
     { id: "funkenregen", nummer: 1, formel: "Funkenregen!", wirkung: "Ein harmloser Funkenschauer.", kosten: "2 ASP", reichweite: "3 m", dauer: "sofort", nurMagier: false },
+    {
+      id: "schlummerwort", nummer: 2, formel: "Schlummerwort!", wirkung: "Das Opfer döst ein.", kosten: "4 ASP", reichweite: "3 m", dauer: "kurz", nurMagier: false,
+      regel: { wurf: "(stufe)W6", gegenwurf: "2W6", gelingt: "gegenwurf + ziel_mk < wurf + klugheit", kosten: "4" },
+    },
+    {
+      id: "funkenstoss", nummer: 3, formel: "Funkenstoß!", wirkung: "Ein Stoß heißer Funken.", kosten: "wie der Schaden", reichweite: "3 m", dauer: "sofort", nurMagier: false,
+      regel: { wurf: "2W6", kosten: "min(wurf + stufe, asp)", schaden: "min(wurf + stufe, asp)" },
+    },
+    {
+      id: "pflasterspruch", nummer: 4, formel: "Pflasterspruch!", wirkung: "Heilt.", kosten: "2 ASP je LP", reichweite: "Berührung", dauer: "bleibend", nurMagier: false,
+      regel: { menge: { was: "zu heilende Lebenspunkte", max: "stufe + 9" }, kosten: "2 * min(menge, ziel_fehlende_le)", heilung: "min(menge, ziel_fehlende_le)" },
+    },
   ],
 };
 

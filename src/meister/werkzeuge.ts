@@ -37,10 +37,23 @@ export const WERKZEUGE: Werkzeug[] = [
   {
     name: "wurf_anfordern",
     beschreibung:
-      "Lässt einen Spieler einen freien Wurf machen, der keine Probe ist (z. B. 3W6 für einen Zauber). Das Ergebnis kommt mit der nächsten Nachricht.",
+      "Lässt einen Spieler einen freien Wurf machen, der keine Probe ist. Für Zauber nimm zaubern. Das Ergebnis kommt mit der nächsten Nachricht.",
     felder: { held: HELD, wuerfel: text('Würfelnotation wie "1W6" oder "3W6"'), grund: text("Wofür der Wurf ist") },
     pflicht: ["held", "wuerfel", "grund"],
     aufruf: (s, e) => s.wurfAnfordern(e.held, e.wuerfel, e.grund),
+  },
+  {
+    name: "zaubern",
+    beschreibung:
+      "Ein Held spricht einen Zauber. Der Server kennt die Regel: Er lässt den Spieler nötigenfalls würfeln, würfelt für das Opfer, entscheidet über das Gelingen, zieht die Astralpunkte ab und verbucht Schaden oder Heilung. Muss der Spieler würfeln, kommt das Ergebnis mit der nächsten Nachricht. Ziehe danach nichts noch einmal mit wert_aendern ab.",
+    felder: {
+      held: HELD,
+      zauber: text("ID des Zaubers aus der Zauberliste deines Auftrags"),
+      ziel: text("ID des Helden oder NPC, auf den der Zauber wirkt; weglassen, wenn er kein Opfer hat"),
+      menge: zahl("Nur bei Zaubern, zu denen die Zauberliste eine Menge nennt"),
+    },
+    pflicht: ["held", "zauber"],
+    aufruf: (s, e) => s.zaubern(e.held, e.zauber, e.ziel, e.menge),
   },
   {
     name: "kampfrunde",
@@ -124,7 +137,7 @@ export const WERKZEUGE: Werkzeug[] = [
   {
     name: "wert_aendern",
     beschreibung:
-      "Ändert einen Zahlenwert eines Helden (oder die Lebensenergie eines NPC) um einen Betrag: Heilung, Schaden außerhalb des Kampfes, Astralpunkte für Zauber, Geld, Abenteuerpunkte.",
+      "Ändert einen Zahlenwert eines Helden (oder die Lebensenergie eines NPC) um einen Betrag: Heilung, Schaden außerhalb des Kampfes, Geld, Abenteuerpunkte.",
     felder: {
       ziel: text("ID des Helden oder NPC"),
       feld: { type: "string", description: "Welcher Wert", enum: AENDERBARE_FELDER },
@@ -196,6 +209,18 @@ export const WERKZEUGE: Werkzeug[] = [
     felder: { id: text("ID der Szene") },
     pflicht: ["id"],
     aufruf: (s, e) => s.szeneNachschlagen(e.id),
+  },
+  {
+    name: "npc_versetzen",
+    beschreibung:
+      "Versetzt einen NPC in eine andere Szene oder nimmt ihn aus dem Abenteuer: Er flieht, holt Hilfe, begleitet die Gruppe. Die Spieler sehen davon nichts, erzähle selbst, was sie mitbekommen. Am neuen Ort zeigst du ihn mit aufstellen. Auch für Orte, die die Helden noch nicht betreten haben: dann mit aus.",
+    felder: {
+      npc: text("ID des NPC, z. B. goblin_1; zusammen mit aus genügt die ID der Vorlage"),
+      nach: text('ID der Zielszene oder "weg"'),
+      aus: text("Nur bei einer noch nicht betretenen Szene: ihre ID"),
+    },
+    pflicht: ["npc", "nach"],
+    aufruf: (s, e) => s.npcVersetzen(e.npc, e.nach, e.aus),
   },
   {
     name: "ausgang_entdecken",
