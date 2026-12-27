@@ -23,6 +23,7 @@ Würfeln und geben die Ergebnisse ein.
   einem Foto im Netz abgelesen. Alle Lücken stehen im Feld `luecken`.
 - **Zweites Abenteuer (26.12.2026):** "Im Wirtshaus zum Schwarzen Keiler", aufbereitet in `material/aufbereitet/schwarzer-keiler.json`
   (ignoriert), Quelle in `material/abenteuer/`. Karte vollständig aus dem Originalplan (144 x 104 Felder; Zeilen nach Z heißen AA, AB ...).
+  Dazu seit 27.12.2026 Schankraum, Weinkeller und erster Stock in den Zeilen DA bis DM (`material/aufbereitet/wirtshaus-karte.py`).
   Zutaten, die nicht im Heft stehen, sind mit `[Ergänzt]` bzw. `[Ergänzt, wahlweise]` gekennzeichnet (nur in Feldern des Spielleiters);
   ohne Zutaten: `schwarzer-keiler.original.json`.
   Start mit `pnpm spiel <name> --abenteuer schwarzer-keiler`.
@@ -196,8 +197,30 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
 - Hausregel `DSA_HAUSREGEL=harte-kaempfe` (seit 26.12.2026, ohne Angabe aus) in `src/regeln/hausregel.ts`: kürzere, gefährlichere Kämpfe für fünf
   Helden, ausgesucht mit der Kampfsimulation. Rechnet beim Laden eine Kopie des Abenteuers um, steht mit dem Spielbeginn im Spielstand fest.
   Gilt auch für `pnpm kampfsimulation` und `pnpm testrunde`.
+- Hausregel `astralrast` (seit 27.12.2026, eigene Festlegung, mit Komma neben `harte-kaempfe`): Werkzeug `rasten` gibt jedem Zauberkundigen 5 Astralpunkte,
+  je Szene einmal, höchstens dreimal im Abenteuer. Anlass: In der Testrunde mit den echten Helden waren die Elfen nach 80 Zügen leer.
+  `mitHausregel` setzt dafür `rast` in der Kopie des Abenteuers; Prompt und Kurzstand richten sich danach.
+- Helden mitnehmen (seit 27.12.2026): `pnpm spiel <neu> --abenteuer <datei> --helden <altes Spiel>` kopiert Spieler und überlebende Helden eines
+  abgeschlossenen Spiels samt Besitz und Punkten in das neue; das alte bleibt unverändert.
+- Erinnerungen (seit 27.12.2026, Wunsch des Nutzers): hängen am einzelnen Helden (`Figur.erinnerungen`), nicht an der Gruppe, und ziehen mit ihm ins nächste
+  Abenteuer. Der Spielleiter schreibt sie mit `erinnerung_notieren` (nur Beteiligte, höchstens sechs je Abenteuer) und spricht den Spieler in ähnlicher Lage
+  einmal darauf an; entscheiden tut der Spieler, ohne Zuschlag oder Strafe. Zu lesen nur am eigenen Handy (Reiter "Held"). `zugvorgabe` legt sie dem
+  Spielleiter reihum wieder vor. Nachtragen von Hand: `spiele/<name>.erinnerungen.json`, gelesen beim Übernehmen mit `--helden`.
 - Erholung (Regelbuch 1 S. 11 und 17, "Das Buch der Regeln" S. 48): Lebens- und Astralenergie kommen erst zwischen zwei Abenteuern zurück,
   dann vollständig; das bucht `abschliessen` in `spiel.ts` (Tote bleiben tot). Regeln späterer Ausgaben (1W6 je Nacht) sind nicht übernommen. Eine Spielrunde dauert 5 Minuten ("Das Buch der Regeln" S. 22).
+- Gegenstände (seit 27.12.2026): ein Werkzeug `gegenstand_bewegen` (von, nach) für Gepäck, Waffen und Geld, statt früher `inventar_aendern`, `waffe_aendern`,
+  `waffe_uebergeben`. `Stand.ablagen` hält, was an einem Ort liegt oder ein NPC bekommen hat, `Stand.entnommen`, was aus einer Szene der Vorlage schon weg ist;
+  beides steht im Stand an den Spielleiter, sobald Helden dort sind. Es gibt keine Liste aller Dinge, nur was das Spiel bewegt hat. Anwendungen zählt der Server.
+- Last (seit 27.12.2026, Wunsch des Nutzers) in `src/regeln/last.ts`: Tragkraft Körperkraft x 100 Unzen, darüber kein Rennen und Springen, deutlich darüber Pausen
+  ("Das Buch der Regeln" S. 32; DSA 2 rechnet mit x 50, nicht übernommen). Gewichte liegen nur lokal in `regelwerk.json` (`gewichte`, Herkunft in `gewichteQuelle`;
+  Möbel und Truhen aus DSA 2). Gesucht wird über das Grundwort. Eigene Festlegungen: "deutlich" ab dem Anderthalbfachen, über dem Dreifachen hebt es
+  niemand, ab 200 Unzen je Stück (außer Rüstung) braucht es beide Hände; zum Kampf setzt der Server es ab (`macheHaendeFrei`). Gemeinsam tragen mit `mit`.
+- Fernwaffen (seit 27.12.2026, "Das Buch der Regeln" S. 40/41, dort freiwillige Zusatzregel): `src/regeln/fernkampf.ts`, Tabellen nur lokal in `regelwerk.json`
+  (`fernwaffen`). Geschicklichkeitsprobe mit Zuschlag nach Entfernung und Zielgröße, die nennt der Spielleiter (`kampfrunde` Feld `fern`, `attacke_anfordern`,
+  `waffe_bereithalten`). `Stand.schuetzen` zählt das Laden. Mit Bogen in der Hand keine Parade, Waffenwechsel kostet eine Runde. Eigene Festlegungen: Schüsse und
+  Würfe lassen sich nicht parieren, in der letzten Laderunde fällt der Schuss schon, Pfeile sind verbraucht. Die Kampfsimulation rechnet nur Nahkampf.
+- Markt (seit 27.12.2026): Am Handy, nur vor dem Spielbeginn (`src/regeln/markt.ts`, `Spiel.handeln`): Kauf zu Listenpreisen, Verkauf zum halben (eigene
+  Festlegung). 1 Dukaten = 10 Silbertaler = 100 Heller ("Das Buch der Regeln" S. 29).
 - Weitere Regelscans (seit 26.12.2026) in `material/regelwerk/`: "Das Buch der Regeln" (Basis-Spiel) und "Das Buch der Regeln II" (Ausbau-Spiel),
   je als PDF und als `.txt` aus automatischer Texterkennung (nur zum Suchen, Werte am Scan prüfen). Was aus `archive/` übernommen wird, immer auch
   nach `material/` kopieren; `archive/` selbst nie committen. Bisher nur zum Nachschlagen benutzt; Zauberkosten und -wirkungen weichen dort teils vom Regelbuch 1 ab.
@@ -225,11 +248,12 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
 - Sprache: `DSA_SPRACHE=aus` schaltet sie ab, `DSA_STIMME` (Standard `de_male`, auch
   `de_female`), `DSA_SPRACHE_PYTHON`, `DSA_SPRACHE_PORT` (8791), `DSA_SPRACHE_URL` für
   einen schon laufenden Sprachserver.
-- `pnpm spiel [<name>] [--abenteuer <datei>]` (seit 26.12.2026): mehrere Spiele nebeneinander, Angaben in `spiele/<name>.json` (ignoriert),
+- `pnpm spiel [<name>] [--abenteuer <datei>] [--helden <altes Spiel>]` (seit 26.12.2026): mehrere Spiele nebeneinander, Angaben in `spiele/<name>.json` (ignoriert),
   Spielstand daneben. Der Spielstand ist an sein Abenteuer gebunden (`src/spiel/zuordnung.ts`), das gilt auch für `pnpm start` und `testrunde`.
 - `DSA_DB` (Standard `spiel.sqlite`) und `DSA_ABENTEUER` wählen Spielstand und Abenteuer, `DSA_BILDER` den Bilderordner.
 - `pnpm verbesserungen` zeigt, was der Spielleiter im Spiel vermisst hat.
-- `pnpm kampfsimulation [--anzahl 1000] [--helden 3,4,5] [--namen]` rechnet die Kämpfe durch (`--namen` verrät die Begegnungen).
-- `pnpm testrunde [--zuege 10] [--spielermodell claude-haiku-5-5] [--weiter <ordner>]` spielt mit simulierten Spielern.
+- `pnpm kampfsimulation [--anzahl 1000] [--helden 3,4,5] [--gruppe <spielstand.sqlite>] [--namen]` rechnet die Kämpfe durch, mit `--gruppe` für die Helden eines Spielstands (`--namen` verrät die Begegnungen).
+- `pnpm testrunde [--zuege 10] [--spielermodell claude-haiku-5-5] [--helden <spielstand.sqlite>] [--weiter <ordner>]` spielt mit simulierten Spielern;
+  `--helden` nimmt Kopien der Helden eines Spielstands (`src/spiel/uebernahme.ts`).
 - `pnpm test`
 - `pnpm typecheck`

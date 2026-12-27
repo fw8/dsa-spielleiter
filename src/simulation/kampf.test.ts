@@ -37,6 +37,16 @@ const KELLER = { szeneId: "keller", mitBedingten: false };
 const V = { anzahl: 150, taktik: "verteilt" } as const;
 
 describe("Kampfsimulation", () => {
+  it("rechnet mit übernommenen Helden, ohne sie zu verändern", () => {
+    const { figur } = erschaffeHeld("alt", "alt", wuerfleHeld("Alma", zufallAus(3)));
+    const alma = { ...figur, abenteuerpunkte: 60, lebensenergie: { aktuell: 200, max: 200 } };
+    const vorher = structuredClone(alma);
+    const r = simuliere(ABENTEUER, [KELLER], { ...V, helden: 5, gruppe: [alma] });
+    expect(r.siege).toBeGreaterThan(0.9);
+    expect(r.ausfaelle).toBeLessThanOrEqual(1);
+    expect(alma).toEqual(vorher);
+  });
+
   it("findet nur Szenen mit Kampfwerten, Bedingte getrennt", () => {
     expect(begegnungen(ABENTEUER)).toEqual([KELLER, { szeneId: "keller", mitBedingten: true }]);
   });

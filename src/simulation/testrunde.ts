@@ -1,6 +1,7 @@
 /**
  * Spielt das Abenteuer mit simulierten Spielern an, auf einem eigenen Spielstand:
- *   pnpm testrunde [--zuege 10] [--spielermodell claude-haiku-5-5] [--weiter material/testrunden/<ordner>]
+ *   pnpm testrunde [--zuege 10] [--spielermodell claude-haiku-5-5] [--helden <spielstand.sqlite>] [--weiter material/testrunden/<ordner>]
+ * --helden spielt mit Kopien der Helden aus diesem Spielstand statt mit den fünf Testhelden.
  * Der Spielleiter ist der echte aus dem Spiel (über das lokale Claude Code, Modell DSA_MODELL).
  * Jeder Spieler ist eine eigene Sitzung ohne Werkzeuge und sieht nur, was sein Handy zeigen würde.
  * Würfel wirft der Server. Die Konsole nennt nur Zahlen; Mitschrift und Bericht enthalten Spoiler.
@@ -13,8 +14,9 @@ import { parseArgs } from "node:util";
 import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { ladeAbenteuer } from "../abenteuer/laden.js";
 import { ClaudeCodeMeister } from "../meister/claudecode.js";
-import type { Eigenschaft, Ereignis, Heldentyp } from "../modell.js";
+import type { Eigenschaft, Ereignis, Figur, Heldentyp } from "../modell.js";
 import { bogenhinweise } from "../regeln/bogen.js";
+import { lastfolgen } from "../regeln/last.js";
 import { hausregelFuer, liesHausregel, mitHausregel } from "../regeln/hausregel.js";
 import { ladeRegelwerk } from "../regeln/laden.js";
 import { zauberVon } from "../regeln/regelwerk.js";
@@ -23,16 +25,18 @@ import { Runde } from "../spiel/runde.js";
 import { Speicher } from "../spiel/speicher.js";
 import { Spiel } from "../spiel/spiel.js";
 import { bindeAnAbenteuer } from "../spiel/zuordnung.js";
-import { ruesteAus } from "./gruppe.js";
+import { heldenAus, ruesteAus } from "./gruppe.js";
 
 const { values: o } = parseArgs({
   options: {
     zuege: { type: "string", default: "10" },
     spielermodell: { type: "string", default: "claude-haiku-5-5" },
+    helden: { type: "string" },
     weiter: { type: "string" },
   },
 });
 const zuege = Number(o.zuege);
+if (o.helden && o.weiter) throw new Error("--helden gilt nur für eine neue Runde, nicht mit --weiter.");
 if (!Number.isInteger(zuege) || zuege < 1) throw new Error("--zuege braucht eine ganze Zahl über 0.");
 // Fest vorgeben: sonst nähme Claude Code die Voreinstellung des Rechners.
 process.env.DSA_MODELL ??= "claude-opus-5-6";
@@ -41,7 +45,13 @@ type Wuerfe = Record<Eigenschaft, number>;
 const wuerfe = (mut: number, klugheit: number, charisma: number, geschicklichkeit: number, koerperkraft: number): Wuerfe => ({
   mut, klugheit, charisma, geschicklichkeit, koerperkraft,
 });
-const RUNDE: { spieler: string; held: string; typ: Heldentyp; wuerfe: Wuerfe; art: string }[] = [
+interface Teilnehmer {
+  spieler: string;
+  held: string;
+  typ: Heldentyp;
+  art: string;
+}
+const RUNDE: (Teilnehmer & { wuerfe: Wuerfe })[] = [
   { spieler: "Test-Draufgänger", held: "Hagen", typ: "krieger", wuerfe: wuerfe(6, 2, 3, 3, 5), art: "Du bist ungeduldig und handelst, statt zu beraten. Lange Gespräche langweilen dich, im Zweifel gehst du voran oder greifst an." },
   { spieler: "Test-Vorsichtiger", held: "Borgrim", typ: "zwerg", wuerfe: wuerfe(3, 4, 2, 5, 6), art: "Du bist misstrauisch, rechnest mit Fallen, untersuchst alles und widersprichst, wenn die anderen losstürmen." },
   { spieler: "Test-Plauderer", held: "Jannis", typ: "abenteurer", wuerfe: wuerfe(4, 3, 6, 4, 2), art: "Du sprichst am liebsten in wörtlicher Rede mit allen, denen du begegnest, verhandelst, schmeichelst und bluffst, auch mit Feinden." },
@@ -69,6 +79,8 @@ interface Verbrauch {
   letzte?: { dollar: number; tokens: number };
 }
 interface Ablage {
+  /** Wer mitspielt, wenn die Helden übernommen sind. */
+  runde?: Teilnehmer[];
   spielermodell?: string;
   gespielt: number;
   spieler: Record<string, { sitzung?: string; gesehen: number; worte: number; beitraege: number; gepasst: number }>;
@@ -138,7 +150,7 @@ spiel.abwartenSetzen(false);
 const runde = new Runde(spiel, meister);
 const claude = process.env.DSA_CLAUDE_PFAD ?? execFileSync("which", ["claude"], { encoding: "utf8" }).trim();
 
-function auftrag(p: (typeof RUNDE)[number]): string {
+function auftrag(p: Teilnehmer): string {
   const zauber = zauberVon(p.typ);
   return `Du spielst in einer Pen-&-Paper-Runde "Das Schwarze Auge" (erste Edition, einfache Regeln) mit. Fünf Leute sitzen am Tisch, der Spielleiter erzählt. Du führst genau einen Helden: ${p.held} (${p.typ}).
 
@@ -167,12 +179,12 @@ function zeile(e: Ereignis): string | undefined {
   }
 }
 
-async function frage(p: (typeof RUNDE)[number], spielerId: string, schluss: string, merkeGesehen = true): Promise<string> {
+async function frage(p: Teilnehmer, spielerId: string, schluss: string, merkeGesehen = true): Promise<string> {
   const a = (ablage.spieler[spielerId] ??= { gesehen: 0, worte: 0, beitraege: 0, gepasst: 0 });
   const neu = spiel.ereignisseFuer(spielerId).filter((e) => e.id > a.gesehen);
   const sicht = spiel.spielerSicht(spielerId);
   const gruppe = sicht.gruppe.map((g) => `${g.name} (${g.heldentyp}) LE ${g.lebensenergie.aktuell}/${g.lebensenergie.max}, ${g.zustand}`).join("; ");
-  const prompt = `Seit deinem letzten Beitrag:\n${neu.map(zeile).filter(Boolean).join("\n\n") || "(nichts Neues)"}\n\nDein Heldenbogen: ${JSON.stringify(sicht.figur)}\n${sicht.figur ? Object.values(bogenhinweise(sicht.figur)).flat().join(" ") : ""}\nGruppe: ${gruppe}\n\n${schluss}`;
+  const prompt = `Seit deinem letzten Beitrag:\n${neu.map(zeile).filter(Boolean).join("\n\n") || "(nichts Neues)"}\n\nDein Heldenbogen: ${JSON.stringify(sicht.figur)}\n${sicht.figur ? [...Object.values(bogenhinweise(sicht.figur)).flat(), ...(sicht.last ? lastfolgen(sicht.last) : [])].join(" ") : ""}\nGruppe: ${gruppe}\n\n${schluss}`;
   const options: Options = {
     model: o.spielermodell,
     systemPrompt: auftrag(p),
@@ -219,15 +231,32 @@ const sekunden = async (tu: () => Promise<void>) => {
   return (Date.now() - beginn) / 1000;
 };
 
-const tisch = new Map<string, (typeof RUNDE)[number]>();
+/** Verteilt die Spielweisen möglichst nach Heldentyp auf die übernommenen Helden. */
+function uebernimm(helden: Figur[]): Teilnehmer[] {
+  if (helden.length > RUNDE.length) throw new Error(`Höchstens ${RUNDE.length} Helden.`);
+  const frei = [...RUNDE];
+  const nimm = (i: number) => frei.splice(i, 1)[0]!;
+  const passend = helden.map((h) => {
+    const i = frei.findIndex((p) => p.typ === h.heldentyp);
+    return i < 0 ? undefined : nimm(i);
+  });
+  return helden.map((h, i) => {
+    const { spieler, art } = passend[i] ?? nimm(0);
+    spiel.heldUebernehmen(spiel.spielerAnlegen(spieler).id, h);
+    return { spieler, art, held: h.name, typ: h.heldentyp };
+  });
+}
+
+const tisch = new Map<string, Teilnehmer>();
 if (spiel.phase === "vorbereitung") {
-  for (const p of RUNDE) {
+  if (o.helden) ablage.runde = uebernimm(heldenAus(o.helden));
+  else for (const p of RUNDE) {
     const s = spiel.spielerAnlegen(p.spieler);
     spiel.heldErschaffen(s.id, ruesteAus({ name: p.held, heldentyp: p.typ, wuerfe: p.wuerfe, startkapitalWurf: 4 }));
   }
   spiel.starten();
 }
-for (const s of spiel.leitungSicht().spieler) tisch.set(s.id, RUNDE.find((p) => p.spieler === s.name)!);
+for (const s of spiel.leitungSicht().spieler) tisch.set(s.id, (ablage.runde ?? RUNDE).find((p) => p.spieler === s.name)!);
 
 console.log(`Spielleiter ${process.env.DSA_MODELL}, Spieler ${o.spielermodell}, ${zuege} Züge, Ablage ${ordner}`);
 let abbruch: string | undefined;
@@ -282,7 +311,7 @@ const worte = (t: string) => t.split(/\s+/).length;
 const mittel = (z: number[]) => (z.length ? z.reduce((s, x) => s + x, 0) / z.length : 0);
 const verbesserungen = speicher.verbesserungen();
 const dollar = Object.values(ablage.verbrauch).reduce((s, v) => s + v.dollar, 0);
-const zahlen = `Hausregel: ${hausregel ?? "aus"}
+const zahlen = `Hausregel: ${hausregel.join(", ") || "aus"}
 
 Züge: ${ablage.gespielt}${spiel.phase === "beendet" ? ", Abenteuer abgeschlossen" : ""}${abbruch ? `\n\nAbgebrochen: ${abbruch}` : ""}
 
@@ -293,7 +322,7 @@ Notizen des Spielleiters: ${verbesserungen.filter((v) => v.bereich !== "werkzeug
 
 | Spieler | Beiträge | gepasst | Wörter | vom Spielleiter genannt |
 |---|---|---|---|---|
-${[...tisch].map(([id, p]) => `| ${p.spieler} | ${ablage.spieler[id]?.beitraege ?? 0} | ${ablage.spieler[id]?.gepasst ?? 0} | ${ablage.spieler[id]?.worte ?? 0} | ${erzaehlungen.filter((t) => t.includes(p.held)).length} |`).join("\n")}
+${[...tisch].map(([id, p]) => `| ${p.spieler} | ${ablage.spieler[id]?.beitraege ?? 0} | ${ablage.spieler[id]?.gepasst ?? 0} | ${ablage.spieler[id]?.worte ?? 0} | ${erzaehlungen.filter((t) => t.includes(p.held.split(" ")[0]!)).length} |`).join("\n")}
 
 | Verbrauch | Aufrufe | Sekunden | Ausgabe-Tokens | rechnerisch USD |
 |---|---|---|---|---|

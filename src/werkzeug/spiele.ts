@@ -28,9 +28,10 @@ export class Spiele {
     this.ordner = join(wurzel, "spiele");
   }
 
+  /** Dateien mit weiterem Punkt im Namen (`<name>.erinnerungen.json`) sind keine Spiele. */
   namen(): string[] {
     if (!existsSync(this.ordner)) return [];
-    return readdirSync(this.ordner).filter((d) => d.endsWith(".json")).map((d) => d.slice(0, -5)).sort();
+    return readdirSync(this.ordner).filter((d) => /^[^.]+\.json$/.test(d)).map((d) => d.slice(0, -5)).sort();
   }
 
   lies(name: string): Spieleintrag | undefined {
@@ -89,6 +90,14 @@ export class Spiele {
 
   absolut(pfad: string): string {
     return isAbsolute(pfad) ? pfad : join(this.wurzel, pfad);
+  }
+
+  /** Der Spielstand zu einem Spielnamen oder einer Datei. */
+  spielstandVon(angabe: string): string {
+    if (existsSync(resolve(angabe))) return resolve(angabe);
+    const e = angabe.endsWith(".sqlite") ? undefined : this.lies(angabe);
+    if (!e) throw new Error(`Weder ein Spiel noch ein Spielstand: ${angabe}. Vorhandene Spiele: ${this.namen().join(", ") || "keine"}`);
+    return this.absolut(e.spielstand);
   }
 
   private pfad(absolut: string): string {

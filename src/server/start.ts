@@ -76,7 +76,7 @@ const { server, leitungToken } = erstelleServer({ spiel, runde, meister, speiche
 
 server.listen(port, "0.0.0.0", () => {
   console.log(`Abenteuer: ${abenteuer.titel}`);
-  if (hausregel || process.env.DSA_HAUSREGEL) console.log(`Hausregel in diesem Spielstand: ${hausregel ?? "aus (steht seit Spielbeginn fest)"}`);
+  if (hausregel.length || process.env.DSA_HAUSREGEL) console.log(`Hausregel in diesem Spielstand: ${hausregel.join(", ") || "aus (steht seit Spielbeginn fest)"}`);
   console.log(`Spielleiter: ${{ api: "Claude-API", "claude-code": "lokales Claude Code", attrappe: "Attrappe, kein Sprachmodell" }[weg]}`);
   console.log(`Leitung (Spieler anlegen, starten): ${basis}/?t=${leitungToken}`);
   console.log(`Tischansicht:                       ${basis}/`);

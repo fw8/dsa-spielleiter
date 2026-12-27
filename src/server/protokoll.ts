@@ -34,6 +34,8 @@ export type VomClient =
   /** Alle Würfel eines Helden für eine Kampfrunde; je nach Karte fehlen einzelne. Nur die Augen. */
   | { typ: "kampfwurf"; anforderungId: number; attacke?: number; parade?: number; trefferpunkte?: number }
   | { typ: "held_erschaffen"; eingabe: HeldEingabe }
+  /** Markt vor dem Aufbruch. */
+  | { typ: "handeln"; was: "kaufen" | "verkaufen"; name: string }
   /** Spielstein auf der Karte verschieben: Spieler nur den eigenen Helden (ohne `id`), die Leitung jeden. */
   | { typ: "bewegen"; id?: string; x: number; y: number }
   // Nur die Leitung:

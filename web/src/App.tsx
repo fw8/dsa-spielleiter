@@ -7,6 +7,8 @@ import { waffenwerte } from "../../src/regeln/waffen.js";
 import type { Schlusstafel } from "../../src/spiel/schluss.js";
 import { parseWurf, wurfBereich } from "../../src/regeln/wuerfel.js";
 import { bogenhinweise } from "../../src/regeln/bogen.js";
+import { KILO_JE_UNZE, lastfolgen, type Last } from "../../src/regeln/last.js";
+import type { Markt } from "../../src/regeln/markt.js";
 import { zauberVon } from "../../src/regeln/regelwerk.js";
 import { Erschaffung } from "./Erschaffung.js";
 import { EIGENSCHAFT_NAMEN, TYP_NAMEN, ZUSTAND_NAMEN } from "./namen.js";
@@ -96,7 +98,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
 
       {reiter === "held" ? (
         <>
-          <Heldenbogen figur={figur} />
+          <Heldenbogen figur={figur} last={sicht.last} />
           <Handzettelkarte sicht={sicht} beiBild={bildschau.zeige} />
           {bildschau.schau}
         </>
@@ -128,6 +130,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
               </button>
             </div>
           )}
+          {sicht.markt && <Marktstand markt={sicht.markt} silbertaler={figur.silbertaler} handeln={(was, name) => v.sende({ typ: "handeln", was, name })} />}
           <Protokoll v={v} ich={sicht.spieler.id} bilder={sicht.bilder?.szenen} zettel={sicht.handzettel} beiBild={bildschau.zeige} schluss={sicht.schluss && <Schluss tafel={sicht.schluss} titel={sicht.abenteuer} eigener={figur.id} />} />
           {bildschau.schau}
         </>
@@ -215,11 +218,53 @@ function Wuerfelknopf({ wuerfeln }: { wuerfeln: () => void }) {
 }
 
 /** Würfelkarte für eine ganze Kampfrunde: alle Würfel auf einmal, nur die Augen. */
+/** Vor dem Aufbruch kaufen und verkaufen; Gesperrtes bleibt sichtbar, damit klar ist, warum. */
+function Marktstand({ markt, silbertaler, handeln }: { markt: Markt; silbertaler: number; handeln: (was: "kaufen" | "verkaufen", name: string) => void }) {
+  const gruppen = [
+    ["Schießen und Werfen", ["fernwaffe", "munition"]],
+    ["Waffen", ["waffe"]],
+    ["Rüstung", ["ruestung"]],
+  ] as const;
+  return (
+    <div className="karte">
+      <h3>Markt</h3>
+      <p className="leise">Vor dem Aufbruch kannst du einkaufen. Du hast {silbertaler} Silbertaler.</p>
+      {gruppen.map(([titel, arten]) => {
+        const waren = markt.waren.filter((w) => (arten as readonly string[]).includes(w.art));
+        return waren.length ? (
+          <details key={titel} open={titel === "Schießen und Werfen"}>
+            <summary>{titel}</summary>
+            {waren.map((w) => (
+              <div key={w.name} className="zeile ware">
+                <span>
+                  {w.name} <span className="leise">{w.werte}{w.gesperrt ? ` · ${w.gesperrt}` : ""}</span>
+                </span>
+                <button disabled={!!w.gesperrt} onClick={() => handeln("kaufen", w.name)}>Für {w.preis} kaufen</button>
+              </div>
+            ))}
+          </details>
+        ) : null;
+      })}
+      {markt.ankauf.length > 0 && (
+        <details open>
+          <summary>Verkaufen (halber Preis)</summary>
+          {markt.ankauf.map((a) => (
+            <div key={a.name} className="zeile ware">
+              <span>{a.name}</span>
+              <button onClick={() => confirm(`${a.name} für ${a.preis} Silbertaler verkaufen?`) && handeln("verkaufen", a.name)}>Für {a.preis} verkaufen</button>
+            </div>
+          ))}
+        </details>
+      )}
+    </div>
+  );
+}
+
 function Kampfkarte({ a, eintragen, wuerfeln }: { a: OffeneAnforderung; wuerfeln: () => void; eintragen: (w: { attacke?: number; parade?: number; trefferpunkte?: number }) => void }) {
   const k = a.kampf!;
   const tp = k.trefferpunkte ? parseWurf(k.trefferpunkte) : undefined;
   const felder = [
-    k.attacke && { name: "attacke" as const, titel: "Attacke", hinweis: "W20", max: 20, min: 1 },
+    k.attacke && { name: "attacke" as const, titel: k.schuss ? "Schuss" : "Attacke", hinweis: "W20", max: 20, min: 1 },
     k.parade && { name: "parade" as const, titel: "Parade", hinweis: "W20", max: 20, min: 1 },
     tp && {
       name: "trefferpunkte" as const,
@@ -348,7 +393,9 @@ function Kurzwert({ name, wert, farbe }: { name: string; wert: string | number; 
   );
 }
 
-function Heldenbogen({ figur }: { figur: Figur }) {
+const kilo = (unzen: number) => (unzen * KILO_JE_UNZE).toLocaleString("de-DE", { maximumFractionDigits: 1 });
+
+function Heldenbogen({ figur, last }: { figur: Figur; last?: Last }) {
   const zauber = zauberVon(figur.heldentyp);
   const hinweise = bogenhinweise(figur);
   return (
@@ -392,13 +439,19 @@ function Heldenbogen({ figur }: { figur: Figur }) {
             {figur.inventar.map((g) => (
               <li key={g.name}>
                 {g.anzahl > 1 ? `${g.anzahl}× ` : ""}
-                {g.name} {g.notiz && <span className="leise">{g.notiz}</span>}
+                {g.name} {g.anwendungen ? `(noch ${g.anwendungen}×) ` : ""}{g.notiz && <span className="leise">{g.notiz}</span>}
               </li>
             ))}
           </ul>
         ) : (
           <p className="leise">leer</p>
         )}
+        {last && (
+          <p className="leise">
+            Last: {kilo(last.unzen)} von {kilo(last.tragkraft)} kg, die du ohne Mühe trägst
+          </p>
+        )}
+        {last && lastfolgen(last).map((h) => <p key={h}>{h}</p>)}
         {hinweise.gepaeck.map((h) => (
           <p key={h} className="leise">{h}</p>
         ))}
@@ -418,6 +471,21 @@ function Heldenbogen({ figur }: { figur: Figur }) {
               </p>
             </details>
           ))}
+        </div>
+      )}
+      {!!figur.erinnerungen?.length && (
+        <div className="karte">
+          <h3>Erinnerungen</h3>
+          <ul>
+            {figur.erinnerungen.map((e) => (
+              <li key={e.text}>
+                {e.text}{" "}
+                <span className="leise">
+                  {e.lehre} ({e.abenteuer}{e.geheim ? ", das weißt nur du" : ""})
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </section>

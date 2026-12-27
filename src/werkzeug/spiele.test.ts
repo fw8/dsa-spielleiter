@@ -48,6 +48,8 @@ describe("Spiele", () => {
   it("gibt jedem Spiel eigenen Port und Spielstand", () => {
     const { s, a } = neu();
     s.lege("eins", s.entwirf("eins", { abenteuer: a }));
+    writeFileSync(join(s.ordner, "eins.erinnerungen.json"), "{}");
+    expect(s.namen()).toEqual(["eins"]);
     const zwei = s.entwirf("zwei", { abenteuer: a });
     expect(s.lies("eins")).toMatchObject({ port: 3001, spielstand: join("spiele", "eins.sqlite") });
     expect(zwei).toMatchObject({ port: 3002, spielstand: join("spiele", "zwei.sqlite") });

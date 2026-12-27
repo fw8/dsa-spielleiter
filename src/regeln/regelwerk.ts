@@ -22,6 +22,23 @@ export interface WaffenDaten {
   preis?: Preis;
 }
 
+export const ENTFERNUNGEN = ["sehr nah", "nah", "mittel", "weit", "sehr weit"] as const;
+export type Entfernung = (typeof ENTFERNUNGEN)[number];
+export const ZIELGROESSEN = ["sehr klein", "klein", "mittel", "groß", "sehr groß"] as const;
+export type Zielgroesse = (typeof ZIELGROESSEN)[number];
+
+export interface FernwaffenDaten {
+  name: string;
+  trefferpunkte: string;
+  preis?: Preis;
+  /** Nur bei Schusswaffen; ohne Munition ist es eine Wurfwaffe. */
+  munition?: { name: string; stueck: number; preis: Preis };
+  /** Kampfrunden zum Einlegen und Spannen. */
+  laden?: number;
+  /** Zuschläge auf die Geschicklichkeitsprobe je Entfernung, in der Reihenfolge von ZIELGROESSEN; fehlt eine Entfernung, reicht die Waffe nicht so weit. */
+  zuschlaege: Partial<Record<Entfernung, number[]>>;
+}
+
 export interface RuestungsDaten {
   name: string;
   ruestungsschutz: number;
@@ -105,6 +122,9 @@ export interface Regelwerk {
   schild: SchildDaten;
   heldentypen: Record<Heldentyp, HeldentypDaten>;
   zauber: ZauberDaten[];
+  fernwaffen?: FernwaffenDaten[];
+  /** Gewichte in Unzen nach Bezeichnung, für Waffen, Rüstungen und alles andere. */
+  gewichte?: Record<string, number>;
 }
 
 let geladen: Regelwerk | undefined;
@@ -151,9 +171,20 @@ export function pruefeRegelwerk(r: Regelwerk): string[] {
     return ["Erwartet werden die Felder waffen, ruestungen, schild, heldentypen und zauber."];
   }
   for (const w of r.waffen) wurf(w.trefferpunkte, `Waffe ${w.name}`);
+  for (const f of r.fernwaffen ?? []) {
+    wurf(f.trefferpunkte, `Fernwaffe ${f.name}`);
+    const zeilen = Object.entries(f.zuschlaege ?? {});
+    if (!zeilen.length) fehler.push(`Fernwaffe ${f.name}: zuschlaege fehlen`);
+    for (const [e, z] of zeilen) {
+      if (!ENTFERNUNGEN.includes(e as Entfernung) || z.length !== ZIELGROESSEN.length || z.some((x) => !Number.isInteger(x))) {
+        fehler.push(`Fernwaffe ${f.name}, "${e}": erwartet werden ${ZIELGROESSEN.length} ganze Zahlen zu einer der Entfernungen ${ENTFERNUNGEN.join(", ")}`);
+      }
+    }
+  }
   for (const x of r.ruestungen) zahl(x.ruestungsschutz, `Rüstung ${x.name}`);
   if (r.ruestungen.filter((x) => x.mitgebracht).length > 1) fehler.push("Höchstens eine Rüstung darf mitgebracht sein.");
   zahl(r.schild.ruestungsschutzBonus, "Schild");
+  for (const [name, g] of Object.entries(r.gewichte ?? {})) zahl(g, `Gewicht ${name}`);
   for (const z of r.zauber) {
     if (!z.regel) continue;
     const { wurf: w, gegenwurf, menge } = z.regel;

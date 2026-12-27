@@ -1,8 +1,9 @@
-import { HELDENTYPEN, type Eigenschaft, type Heldentyp } from "../modell.js";
+import { HELDENTYPEN, type Eigenschaft, type Figur, type Heldentyp } from "../modell.js";
 import { eigenschaftswert, erfuelltVoraussetzungen } from "../regeln/helden.js";
 import { regelwerk } from "../regeln/regelwerk.js";
 import { parseWurf, wurfBereich } from "../regeln/wuerfel.js";
 import { erschaffeHeld, type HeldEingabe } from "../spiel/heldenerschaffung.js";
+import { gruppeAus } from "../spiel/uebernahme.js";
 
 export type Zufall = (seiten: number) => number;
 
@@ -16,6 +17,9 @@ export function zufallAus(startwert: number): Zufall {
     return 1 + Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * seiten);
   };
 }
+
+/** Die Helden eines Spielstands, auch eines noch laufenden Spiels. */
+export const heldenAus = (spielstand: string): Figur[] => gruppeAus(spielstand).helden.map((h) => h.figur);
 
 export const mittlererWurf = (notation: string): number => {
   const { min, max } = wurfBereich(parseWurf(notation));

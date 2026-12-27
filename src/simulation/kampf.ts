@@ -2,7 +2,8 @@
  * Rechnet die Kämpfe eines Abenteuers vielfach durch, ohne Sprachmodell. Gekämpft wird mit
  * demselben Code wie am Tisch (`Spiel.kampfrunde`), nur die Entscheidungen sind fest vorgegeben.
  */
-import type { Abenteuer, Ereignis, GegnerWerte } from "../modell.js";
+import { nahkampfwaffen } from "../regeln/fernkampf.js";
+import type { Abenteuer, Ereignis, Figur, GegnerWerte } from "../modell.js";
 import { zustand } from "../regeln/helden.js";
 import { Speicher } from "../spiel/speicher.js";
 import { Spiel } from "../spiel/spiel.js";
@@ -91,7 +92,8 @@ export function begegnungen(a: Abenteuer): Begegnung[] {
   });
 }
 
-type HeldImTest = { eingabe: ReturnType<typeof wuerfleHeld>; verlust: number };
+/** Neu gewürfelt oder fertig aus einem Spielstand übernommen. */
+type HeldImTest = { eingabe: ReturnType<typeof wuerfleHeld> | Figur; verlust: number };
 
 function mische<T>(liste: T[], zufall: Zufall): T[] {
   const neu = [...liste];
@@ -107,7 +109,7 @@ export function kaempfe(a: Abenteuer, b: Begegnung, helden: HeldImTest[], taktik
   const spiel = new Spiel({ ...a, startSzeneId: b.szeneId }, STUMM, zufall);
   const figuren = helden.map((h, i) => {
     const s = spiel.spielerAnlegen(`Spieler ${i + 1}`);
-    const { figur } = spiel.heldErschaffen(s.id, h.eingabe);
+    const figur = "eigenschaften" in h.eingabe ? spiel.heldUebernehmen(s.id, h.eingabe) : spiel.heldErschaffen(s.id, h.eingabe).figur;
     if (h.verlust) spiel.wertAendern(figur.id, "lebensenergie", -h.verlust, "aus früheren Kämpfen");
     return figur;
   });
@@ -128,7 +130,7 @@ export function kaempfe(a: Abenteuer, b: Begegnung, helden: HeldImTest[], taktik
       stehend.map((f, i) => ({
         figurId: f.id,
         npcId: (taktik === "fokus" ? ziele[0]! : ziele[i % ziele.length]!).id,
-        waffe: f.waffen.reduce((x, y) => (mittlererWurf(y.trefferpunkte) > mittlererWurf(x.trefferpunkte) ? y : x)).name,
+        waffe: nahkampfwaffen(f.waffen).reduce((x, y) => (mittlererWurf(y.trefferpunkte) > mittlererWurf(x.trefferpunkte) ? y : x)).name,
       })),
       feinde.flatMap((n, i) => {
         const w = a.npcs.find((v) => v.id === n.vorlageId)?.werte;
@@ -157,14 +159,19 @@ export interface Vorgaben {
   taktik: Taktik;
   startwert?: number;
   aufgabe?: Record<string, number>;
+  /** Immer diese Helden statt neu gewürfelter; `helden` zählt dann nicht. */
+  gruppe?: Figur[];
 }
 
-/** Rechnet eine Folge von Begegnungen `anzahl`-mal, jedes Mal mit neu gewürfelten Helden. Eine einzelne ist eine Folge der Länge 1. */
+/** Rechnet eine Folge von Begegnungen `anzahl`-mal, jedes Mal mit neu gewürfelten Helden oder mit `gruppe`. Eine einzelne ist eine Folge der Länge 1. */
 export function simuliere(a: Abenteuer, folge: Begegnung[], v: Vorgaben): Bilanz {
   const zufall = zufallAus(v.startwert ?? 1);
   const summe = { siege: 0, mitTotem: 0, mitAusfall: 0, ausfaelle: 0, runden: 0, restLe: 0 };
   for (let i = 0; i < v.anzahl; i++) {
-    let helden: HeldImTest[] = Array.from({ length: v.helden }, (_, k) => ({ eingabe: wuerfleHeld(`Held ${k + 1}`, zufall), verlust: 0 }));
+    let helden: HeldImTest[] = v.gruppe
+      ? v.gruppe.map((eingabe) => ({ eingabe, verlust: 0 }))
+      : Array.from({ length: v.helden }, (_, k) => ({ eingabe: wuerfleHeld(`Held ${k + 1}`, zufall), verlust: 0 }));
+    const zahl = helden.length;
     let anteil = 1;
     let tote = 0;
     let sieg = true;
@@ -178,7 +185,7 @@ export function simuliere(a: Abenteuer, folge: Begegnung[], v: Vorgaben): Bilanz
       sieg = r.sieg;
       if (!sieg) break;
     }
-    const ausfaelle = v.helden - helden.length;
+    const ausfaelle = zahl - helden.length;
     summe.siege += Number(sieg);
     summe.mitTotem += Number(tote > 0);
     summe.mitAusfall += Number(ausfaelle > 0);

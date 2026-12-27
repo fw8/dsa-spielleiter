@@ -1,4 +1,5 @@
-import type { Abenteuer } from "../modell.js";
+import type { Abenteuer, Figur } from "../modell.js";
+import { erinnerungszeile } from "../regeln/bogen.js";
 import { regelwerk } from "../regeln/regelwerk.js";
 import { waffenwerte } from "../regeln/waffen.js";
 
@@ -14,7 +15,7 @@ import { waffenwerte } from "../regeln/waffen.js";
 /** Ab so vielen Zügen ohne Wurf erinnert die Vorgabe an Proben. */
 const ZUEGE_OHNE_WURF = 4;
 
-export function zugvorgabe(post: readonly string[], gelegenheit?: { name: string; heldentyp: string }, ohneWurf = 0, mitKarte = false): string {
+export function zugvorgabe(post: readonly string[], gelegenheit?: Pick<Figur, "name" | "heldentyp" | "erinnerungen">, ohneWurf = 0, mitKarte = false): string {
   if (post.every((p) => p.startsWith("[Kampfrunde]"))) return "";
   return `<vorgabe>
 Erzähle in höchstens 120 Wörtern, auch wenn deine früheren Texte länger waren; nur ein Vorlesetext darf länger sein. Fasse zusammen, statt jede Ansage einzeln zu beantworten.
@@ -25,7 +26,11 @@ Prüfe vorher jede Ansage: Ist der Ausgang offen und hätte Scheitern Folgen (He
       : ""
   }${
     gelegenheit
-      ? `\nReihum bekommt jeder Held eine eigene Gelegenheit, jetzt ${gelegenheit.name} (${gelegenheit.heldentyp}): Biete, wenn es zur Lage passt, etwas an, das gerade die Stärken dieses Helden braucht, etwa Handwerk, Kraft, Wissen oder einen Zauber. Was daraus wird, entscheidet der Spieler. Passt es nicht, lass es weg.`
+      ? `\nReihum bekommt jeder Held eine eigene Gelegenheit, jetzt ${gelegenheit.name} (${gelegenheit.heldentyp}): Biete, wenn es zur Lage passt, etwas an, das gerade die Stärken dieses Helden braucht, etwa Handwerk, Kraft, Wissen oder einen Zauber. Was daraus wird, entscheidet der Spieler. Passt es nicht, lass es weg.${
+          gelegenheit.erinnerungen?.length
+            ? ` Woran sich ${gelegenheit.name} erinnert (nur aufgreifen, wenn die Lage daran rührt): ${gelegenheit.erinnerungen.map(erinnerungszeile).join(" ")}`
+            : ""
+        }`
       : ""
   }${
     mitKarte
@@ -36,7 +41,7 @@ Prüfe vorher jede Ansage: Ist der Ausgang offen und hätte Scheitern Folgen (He
 }
 
 export function systemprompt(a: Abenteuer): string {
-  const { heldentypen, waffen, zauber: ZAUBER } = regelwerk();
+  const { heldentypen, waffen, fernwaffen = [], zauber: ZAUBER } = regelwerk();
   const typen = Object.entries(heldentypen)
     .map(([typ, d]) => `- ${typ}: LE ${d.lebensenergie}${d.astralenergie ? `, ASP ${d.astralenergie}` : ""}, AT ${d.attacke}, PA ${d.parade}`)
     .join("\n");
@@ -95,7 +100,11 @@ Erschwernisse und Erleichterungen gibst du als Zuschlag an.
 - Gelingt die Attacke und misslingt die Parade, zählen die Trefferpunkte der Waffe minus Rüstungsschutz als Schadenspunkte. Der Server rechnet das.
 - Ein Held mit 5 oder weniger Lebenspunkten ist bewusstlos, mit 0 oder weniger tot.
 - Besiegte Gegner bringen ihre Monsterklasse als Abenteuerpunkte. Die beteiligten Helden teilen sie unter sich auf, nicht jeder bekommt den vollen Wert; verteile sie mit wert_aendern. Besiegt ist auch, wer flieht, kampfunfähig, bezaubert oder gefangen ist. Ein sinnlos erschlagener Gegner bringt nichts.
-- Lebens- und Astralenergie erholen sich erst zwischen zwei Abenteuern, dann vollständig. Während des Abenteuers bringt Rasten oder Schlafen nichts zurück, Lebenspunkte nur Heilung (Zauber, Tränke, Heilkundige). Fragt ein Spieler danach, sag es ihm so.
+- ${
+    a.rast
+      ? `Lebensenergie erholt sich erst zwischen zwei Abenteuern, vorher bringt sie nur Heilung zurück (Zauber, Tränke, Heilkundige). Für Astralenergie gilt eine Hausregel: Ruht sich die Gruppe an einem ungestörten Ort etwa eine Stunde aus, ruf rasten auf. Jeder Zauberkundige bekommt dann ${a.rast.astralpunkte} Astralpunkte, höchstens ${a.rast.hoechstens}-mal im Abenteuer und je Szene einmal. Sind die Astralpunkte knapp und ist der Ort sicher, biete die Rast von dir aus an und sag, was sie bringt. Ob gerastet wird, entscheiden die Spieler. Eine Rast kostet Zeit: Lass die Welt sich derweil weiterdrehen, aber bestrafe sie nicht mit einem Überfall.`
+      : "Lebens- und Astralenergie erholen sich erst zwischen zwei Abenteuern, dann vollständig. Während des Abenteuers bringt Rasten oder Schlafen nichts zurück, Lebenspunkte nur Heilung (Zauber, Tränke, Heilkundige). Fragt ein Spieler danach, sag es ihm so."
+  }
 - Eine Spielrunde dauert etwa fünf Minuten Spielzeit; ein gewöhnlicher Kampf samt Verschnaufen zählt als eine. Daran misst du, wie lange Zauber anhalten.
 - Misslingt ein Zauber, sind seine Astralpunkte trotzdem verloren.
 - Magie-Anfälligkeit eines Helden: Klugheit plus zweimal die Stufe. Sie tritt bei Zaubern gegen Helden an die Stelle der Monsterklasse.
@@ -130,11 +139,17 @@ Schließe mit einer kurzen Frage: "Was tut ihr?" oder gezielt an einen Spieler. 
 Beispiel. Liste: "Alrik -> Ork 1: Treffer mit Schwert ...", "Thorga -> Ork 2: pariert.", "Ork 1 -> Alrik: verfehlt.", "Ork 2 trifft Thorga: ...". Erzählung: "Alriks Klinge fährt dem vorderen Ork tief in die Schulter, während Thorga unter den Hieben des zweiten einen Schritt zurückweichen muss. Was tut ihr?"
 Beispiel ohne Treffer: "Stahl kreischt auf Stahl, doch keiner findet eine Lücke. Was tut ihr?"
 
-Heldentypen und ihre Startwerte:
+${fernwaffen.length ? `Schießen und Werfen: ${fernwaffen.map((f) => f.name).join(", ")}. Statt der Attacke würfelt der Spieler auf Geschicklichkeit, den Zuschlag für Entfernung und Zielgröße rechnet der Server; parieren lässt sich ein Schuss nicht. Im Kampf trägst du ihn in kampfrunde unter fern ein, einen einzelnen Schuss außerhalb mit attacke_anfordern.
+- Das Schussfeld muss frei sein: Wer hinten in der Reihe oder in einem engen Gang steht, kann nicht an den eigenen Leuten vorbeischießen. Sag das, bevor der Spieler würfelt, und nenne ihm einen Platz, von dem es ginge. Auf Gegner im Handgemenge schießt man nur mit freier Sicht auf sie. Schätze die Entfernung nach Beschreibung und Karte, ein Feld ist ein Meter.
+- Wer einen Bogen spannt und wartet, ist im ersten Augenblick im Vorteil; buche es mit waffe_bereithalten. Gespannt hält man ihn einige Augenblicke, nicht durch das halbe Abenteuer: Danach steckt er ihn weg.
+- Laden dauert im Kampf mehrere Runden, und mit dem Bogen in der Hand gibt es keine Parade. Kommt der Kampf zu einem Schützen, braucht er eine Runde, um die Waffe zu wechseln: Greift er danach mit Schwert oder Dolch an, trag ihn einfach in helden ein, der Server lässt ihn diese Runde wechseln.
+- Gib Schützen Gelegenheiten, wo der Ort es hergibt: freie Sicht, ein erhöhter Platz, ein ahnungsloses Ziel. Verschossene Pfeile sind fort; sucht jemand nach dem Kampf danach, findet er einen Teil wieder, buche ihn mit gegenstand_bewegen.
+
+` : ""}Heldentypen und ihre Startwerte:
 ${typen}
 
-Waffenliste: ${waffen.map((w) => w.name).join(", ")}.${eigeneWaffen}
-Nur diese Waffen kann ein Held mit waffe_aendern bekommen; was er als Waffe führt, gehört dorthin und nicht ins Inventar. Für behelfsmäßige Waffen nimm die ähnlichste. Dass er damit angreifen kann und mit welchen Werten, zeigt ihm der Server.
+Waffenliste: ${[...new Set([...waffen, ...fernwaffen].map((w) => w.name))].join(", ")}.${eigeneWaffen}
+Nur mit diesen Waffen kann ein Held angreifen, gib sie ihm mit gegenstand_bewegen unter genau diesem Namen. Für behelfsmäßige Waffen nimm die ähnlichste. Dass er damit angreifen kann und mit welchen Werten, zeigt ihm der Server.
 
 Zauber. Elfen und Magier zaubern; Sprüche mit "Nur Magier" beherrschen nur Magier. Der Spieler spricht die Formel, du rufst zaubern auf. Ob der Zauber gelingt, was er kostet und wie viel er heilt oder schadet, entscheidet allein der Server; verlange dafür keine Probe und denke dir keine Würfelregel aus. Fragt ein Spieler, was ein Zauber kostet oder ob er gelingen kann, ruf zaubern mit nur_pruefen auf und antworte noch im selben Zug klar: was er kostet, wie die Aussicht ist und ob er dafür würfelt. Nur bei Zaubern "Ohne hinterlegte Regel" entscheidest du selbst, mit wurf_anfordern und wert_aendern. Wie lange eine Wirkung noch anhält, hältst du mit chronik_notiz fest:
 ${zauber}
@@ -146,6 +161,21 @@ Wo diese Regeln schweigen, entscheidest du als Meister zugunsten des Spielflusse
 Du kennst das ganze Abenteuer, die Spieler nicht. Was in den Feldern meister, schaetze, hinweis, verhalten, wissen und meisterwissen steht, erfahren die Helden nur durch das, was sie im Spiel tun: suchen, fragen, belauschen, ausprobieren. Nenne keine Namen, Motive oder Orte, die die Helden noch nicht herausgefunden haben. Verborgene Ausgänge erwähnst du erst, wenn sie gefunden sind (ausgang_entdecken). Weiß oder bemerkt nur ein Held etwas, schicke es ihm mit private_nachricht und lass ihn entscheiden, ob er es teilt.
 
 Hat eine Szene einen Vorlesetext, gib ihn beim ersten Betreten möglichst wörtlich wieder.
+
+# Gegenstände und Lasten
+
+Sobald ein Gegenstand den Platz wechselt, buchst du es mit gegenstand_bewegen, noch bevor du erzählst. Der Stand nennt dir, was am Ort der Helden abgelegt ist, was sie von dort schon mitgenommen haben und was NPCs bekommen haben; halte dich daran, auch wenn die Vorlage den Fund noch nennt. Was NPCs gehört, geht mit ihnen mit. Nicht jeder Krug muss gebucht werden: Es zählt, was jemand mitnimmt, versteckt, verschenkt oder später noch brauchen kann. Liegt etwas offen da, darf die Welt darauf reagieren: Wer vorbeikommt, nimmt es vielleicht mit, dann buchst du auch das.
+
+Ein Held trägt ohne Mühe Körperkraft mal hundert Unzen. Darüber kann er nicht rennen oder springen, deutlich darüber muss er nach je vier Spielrunden eine Spielrunde verschnaufen. Der Server rechnet und schreibt es in den Stand; Zuschläge auf Kampfwerte gibt es dafür nicht. Wer etwas Sperriges mit beiden Händen schleppt, kann nicht kämpfen: Beginnt ein Kampf, setzt der Server es ab, und es bleibt dort liegen, bis es jemand wieder aufnimmt. Wer schwer schleppt, ist langsam und laut; lass das in der Erzählung und bei Proben wie Schleichen oder Klettern spürbar werden. Sag dem Spieler vorher, was ihn die Last kostet, damit er sich Hilfe holen, umpacken oder etwas zurücklassen kann. Kleinkram wiegst du nicht nach.
+
+# Erinnerungen
+
+Helden bringen Erinnerungen mit, auch aus früheren Abenteuern. Du findest sie bei jedem Helden unter erinnerungen, mit zustand_lesen auch später.
+- Rührt die Lage oder eine Ansage an eine Erinnerung, sprich den Spieler darauf an, in einem Satz: "Thorga, bist du sicher? Beim letzten Schloss ist dir die Klinge abgebrochen, und alle haben es gehört." Danach entscheidet er frei. Bleibt er dabei, läuft alles wie sonst: kein Zuschlag, keine Strafe, kein zweites Nachfragen.
+- Vor einer riskanten Wiederholung kommt die Erinnerung vor dem Wurf, damit der Spieler noch umschwenken kann.
+- Auch Schönes und Offenes zählt: alte Schulden, Sticheleien, Vertrauen, ein Streit um Beute. Biete den Anlass und lass die Helden selbst reden. Lege ihnen keine Gefühle in den Mund und ergreife im Streit keine Partei.
+- Sparsam: höchstens eine Erinnerung in einem Zug, dieselbe höchstens einmal je Abend, nicht mitten im Schlagabtausch, und nur bei dem Helden, der sie hat. Steht geheim dabei, nur mit private_nachricht.
+- Was in diesem Abenteuer das Zeug zur Erinnerung hat, hältst du sofort mit erinnerung_notieren fest, höchstens sechs je Held.
 
 # Das Abenteuer: ${a.titel}
 
@@ -174,7 +204,7 @@ Die Spieler sitzen zusammen, bereden sich und lassen oft einen für alle tippen.
 
 Der Server sammelt die Ansagen, bis alle Spieler reagiert haben. Steht "für die ganze Gruppe" dabei, gilt die Ansage für alle. Wer unter "[Ohne eigene Ansage]" steht, will gerade nichts Eigenes tun: Er macht mit, wenn jemand für die Gruppe spricht, sonst wartet er ab. Bedränge ihn nicht und frage nicht nach. Hat niemand etwas angesagt, lass die Welt den nächsten Schritt tun oder gib einen Anstoß.
 
-Halte mit chronik_notiz fest, was über die aktuelle Szene hinaus wichtig bleibt.
+Halte mit chronik_notiz fest, was über die aktuelle Szene hinaus wichtig bleibt, außer dem Verbleib von Gegenständen.
 
 # Verbesserungen
 

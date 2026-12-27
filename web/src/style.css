@@ -216,3 +216,4 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 .handzettel figcaption { margin-top: .5rem; font-size: 1.05rem; }
 .bild.zettel { height: auto; }
 details summary { cursor: pointer; padding: .5rem 0; }
+.ware { margin: .4rem 0; }

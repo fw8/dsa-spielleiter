@@ -288,6 +288,9 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
             trefferpunkte: oder(n.trefferpunkte),
           });
         }
+        case "handeln":
+          if (n.was !== "kaufen" && n.was !== "verkaufen") throw new Error("Kaufen oder verkaufen?");
+          return spiel.handeln(v.spielerId, n.was, text(n.name, 60));
         case "held_erschaffen": {
           const { offen } = spiel.heldErschaffen(v.spielerId, heldEingabe(n.eingabe));
           return offen.length ? `Noch offen: ${offen.join("; ")}.` : undefined;

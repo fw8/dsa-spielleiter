@@ -3,20 +3,24 @@ import type { Speicher } from "../spiel/speicher.js";
 import { parseWurf } from "./wuerfel.js";
 
 /**
- * Eigene Hausregeln, keine Regeln des Buchs. "harte-kaempfe" ist für fünf Helden mit der Kampfsimulation
- * ausgesucht: Kämpfe dauern gut halb so lange und sind gefährlicher.
+ * Eigene Hausregeln, keine Regeln des Buchs, mehrere mit Komma.
+ * "harte-kaempfe" ist für fünf Helden mit der Kampfsimulation ausgesucht: Kämpfe dauern gut halb so lange und sind gefährlicher.
+ * "astralrast": Eine Rast bringt Zauberkundigen ein paar Astralpunkte zurück, nach dem Regelbuch gibt es sie erst nach dem Abenteuer.
  */
-export const HAUSREGELN = ["harte-kaempfe"] as const;
+export const HAUSREGELN = ["harte-kaempfe", "astralrast"] as const;
 export type Hausregel = (typeof HAUSREGELN)[number];
 
+const RAST = { astralpunkte: 5, hoechstens: 3 };
 const LE_ANTEIL = 0.6;
 /** Rechnet Lebenspunkte des Originals um, auch Schwellen, ab denen jemand aufgibt. */
 export const gesenkteLe = (le: number) => Math.max(1, Math.round(le * LE_ANTEIL));
 
-/** Liefert eine Kopie mit geänderten Gegnerwerten; das Original bleibt, wie es ist. */
-export function mitHausregel(a: Abenteuer, regel: Hausregel | undefined): Abenteuer {
-  if (!regel) return a;
+/** Liefert eine Kopie, in der die Hausregeln stehen; das Original bleibt, wie es ist. */
+export function mitHausregel(a: Abenteuer, regeln: readonly Hausregel[]): Abenteuer {
+  if (!regeln.length) return a;
   const neu = structuredClone(a);
+  if (regeln.includes("astralrast")) neu.rast = RAST;
+  if (!regeln.includes("harte-kaempfe")) return neu;
   for (const npc of neu.npcs) {
     if (!npc.werte) continue;
     const w = npc.werte;
@@ -41,20 +45,23 @@ export function mitHausregel(a: Abenteuer, regel: Hausregel | undefined): Abente
   return neu;
 }
 
-export function liesHausregel(name: string | undefined): Hausregel | undefined {
-  if (!name || name === "aus") return undefined;
-  const regel = HAUSREGELN.find((r) => r === name);
-  if (!regel) throw new Error(`Unbekannter Wert für DSA_HAUSREGEL: ${name}. Möglich: aus, ${HAUSREGELN.join(", ")}`);
-  return regel;
+export function liesHausregel(angabe: string | undefined): Hausregel[] {
+  if (!angabe || angabe === "aus") return [];
+  return angabe.split(",").map((x) => {
+    const regel = HAUSREGELN.find((r) => r === x.trim());
+    if (!regel) throw new Error(`Unbekannter Wert für DSA_HAUSREGEL: ${x.trim()}. Möglich: aus, ${HAUSREGELN.join(", ")}`);
+    return regel;
+  });
 }
 
 /**
- * Die Hausregel dieses Spielstands. Sie steht mit dem Spielbeginn fest: Gegner, die schon aufgetreten sind,
+ * Die Hausregeln dieses Spielstands. Sie stehen mit dem Spielbeginn fest: Gegner, die schon aufgetreten sind,
  * tragen ihre Lebensenergie im Spielstand, ein Wechsel mittendrin brächte ihre Werte durcheinander.
  */
-export function hausregelFuer(speicher: Speicher, wunsch: Hausregel | undefined): Hausregel | undefined {
+export function hausregelFuer(speicher: Speicher, wunsch: readonly Hausregel[]): Hausregel[] {
   const phase = speicher.lies<{ phase: string }>("stand")?.phase ?? "vorbereitung";
-  if (phase !== "vorbereitung") return speicher.lies<Hausregel | null>("hausregel") ?? undefined;
-  speicher.schreibe("hausregel", wunsch ?? null);
-  return wunsch;
+  // Abgelegt als Text wie in DSA_HAUSREGEL; ältere Spielstände haben dort null oder genau eine Regel.
+  if (phase !== "vorbereitung") return liesHausregel(speicher.lies<string | null>("hausregel") ?? undefined);
+  speicher.schreibe("hausregel", wunsch.join(",") || null);
+  return [...wunsch];
 }

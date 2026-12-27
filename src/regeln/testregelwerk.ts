@@ -20,6 +20,15 @@ export const TESTREGELWERK: Regelwerk = {
     { name: "Turnierpanzer", ruestungsschutz: 7, preis: { betrag: 300, einheit: "dukaten" }, nurKrieger: true },
   ],
   schild: { name: "Rundschild", ruestungsschutzBonus: 1, preis: { betrag: 20, einheit: "silbertaler" } },
+  fernwaffen: [
+    {
+      name: "Haselbogen", trefferpunkte: "1W6+3", preis: { betrag: 12, einheit: "silbertaler" }, laden: 2,
+      munition: { name: "Haselpfeile", stueck: 10, preis: { betrag: 15, einheit: "heller" } },
+      zuschlaege: { "sehr nah": [3, 2, 1, 0, 0], nah: [5, 4, 3, 2, 1], mittel: [9, 7, 5, 3, 2] },
+    },
+    { name: "Faustkeil", trefferpunkte: "1W6", zuschlaege: { "sehr nah": [5, 4, 2, 1, 0] } },
+  ],
+  gewichte: { Übungsklinge: 70, Faustkeil: 12, Reisekleidung: 45, Rundschild: 130, Säge: 50, Kiste: 700, "Kleine Kiste": 220 },
   heldentypen: {
     abenteurer: { voraussetzungen: {}, lebensenergie: 32, attacke: 11, parade: 9, maxRuestungsschutz: 4 },
     krieger: { voraussetzungen: { mut: 12, koerperkraft: 12 }, lebensenergie: 34, attacke: 12, parade: 9, maxRuestungsschutz: 7 },

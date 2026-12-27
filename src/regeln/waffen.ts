@@ -9,15 +9,16 @@ export function waffenwerte(w: Waffe): string {
     w.attacke && `AT ${mitVorzeichen(w.attacke)}`,
     w.parade && `PA ${mitVorzeichen(w.parade)}`,
     w.bruchfaktor && "kann zerbrechen",
+    w.nurFern && "Fernkampf",
   ]
     .filter(Boolean)
     .join(", ");
 }
 
 /** Was der Spieler liest, wenn sein Held eine Waffe bekommt. */
-export const angriffshinweis = (w: Waffe) => `Damit kannst du angreifen: ${waffenwerte(w)}`;
+export const angriffshinweis = (w: Waffe) => `Damit kannst du ${w.nurFern ? "schießen" : "angreifen"}: ${waffenwerte(w)}`;
 
 /** Ohne eigene Attacke in dieser Runde pariert ein Held mit der Waffe, die dafür am besten taugt (eigene Festlegung). */
 export function besteZurParade(waffen: readonly Waffe[]): Waffe | undefined {
-  return waffen.reduce<Waffe | undefined>((x, y) => (!x || (y.parade ?? 0) > (x.parade ?? 0) ? y : x), undefined);
+  return waffen.filter((w) => !w.nurFern).reduce<Waffe | undefined>((x, y) => (!x || (y.parade ?? 0) > (x.parade ?? 0) ? y : x), undefined);
 }

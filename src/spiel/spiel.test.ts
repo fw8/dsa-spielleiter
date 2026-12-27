@@ -1,3 +1,4 @@
+import { gewichtNachListe } from "../regeln/last.js";
 import { describe, expect, it } from "vitest";
 import { pruefeAbenteuer } from "../abenteuer/laden.js";
 import { antwort } from "../meister/attrappe.js";
@@ -327,8 +328,8 @@ describe("Waffen des Abenteuers", () => {
   const start = (wuerfe: number[], waffe: string) => {
     const a = aufbau(wuerfe, MIT_WAFFEN);
     a.spiel.szeneWechseln("keller");
-    a.spiel.waffeAendern(a.alrik.id, "Übungsklinge", "nehmen");
-    a.spiel.waffeAendern(a.alrik.id, waffe, "geben");
+    a.spiel.gegenstandBewegen({ gegenstand: "Übungsklinge", von: a.alrik.id, nach: "verbraucht" });
+    a.spiel.gegenstandBewegen({ gegenstand: waffe, von: "neu", nach: a.alrik.id });
     a.spiel.holePost();
     return a;
   };
@@ -338,7 +339,6 @@ describe("Waffen des Abenteuers", () => {
     expect(spiel.figurVon(anna.id)!.waffen).toEqual([MIT_WAFFEN.waffen![0]]);
     expect(spiel.kurzstand()).toContain("Schwere Hacke (1W6+4, AT −3, PA −2)");
     expect(systemprompt(MIT_WAFFEN)).toContain("Rostklinge (1W6+4, kann zerbrechen)");
-    expect(() => spiel.waffeAendern(alrik.id, "Zweihänder", "geben")).toThrow(/Schwere Hacke/);
     expect(pruefeAbenteuer({ ...MIT_WAFFEN, waffen: [{ name: "X", trefferpunkte: "viel", bruchfaktor: 1 }] })).toHaveLength(2);
   });
 
@@ -402,24 +402,25 @@ describe("Waffen", () => {
   it("wechseln zwischen Helden den Bogen, und nur der neue Besitzer kann damit angreifen", () => {
     const { spiel, anna, ben, alrik, bela } = aufbau();
     spiel.szeneWechseln("keller");
-    expect(fuehreWerkzeugAus(spiel, "waffe_uebergeben", { von: alrik.id, an: bela.id, waffe: "Übungsklinge" }).fehler).toBe(false);
+    expect(fuehreWerkzeugAus(spiel, "gegenstand_bewegen", { gegenstand: "Übungsklinge", von: alrik.id, nach: bela.id }).fehler).toBe(false);
     expect(spiel.figurVon(anna.id)!.waffen).toEqual([]);
     expect(spiel.figurVon(ben.id)!.waffen.map((w) => w.name)).toEqual(["Übungsklinge", "Übungsklinge"]);
     expect(fuehreWerkzeugAus(spiel, "attacke_anfordern", { held: alrik.id, npc: "ratte_1" })).toMatchObject({ fehler: true, text: expect.stringContaining("keine") });
     expect(spiel.kurzstand()).toContain("Alrik (" + alrik.id + "): LE 32/32, handlungsfaehig, Waffen: unbewaffnet");
-    expect(fuehreWerkzeugAus(spiel, "waffe_uebergeben", { von: alrik.id, an: bela.id, waffe: "Übungsklinge" }).fehler).toBe(true);
+    expect(fuehreWerkzeugAus(spiel, "gegenstand_bewegen", { gegenstand: "Übungsklinge", von: alrik.id, nach: bela.id }).fehler).toBe(true);
   });
 
   it("kommen nur aus der Waffenliste und beachten die Grenzen des Heldentyps", () => {
     const { spiel, anna, alrik } = aufbau();
-    expect(spiel.waffeAendern(alrik.id, "Haumesser", "geben")).toContain("Haumesser (1W6+3)");
+    expect(spiel.gegenstandBewegen({ gegenstand: "Haumesser", von: "neu", nach: alrik.id })).toContain("Haumesser (1W6+3)");
     expect(spiel.ereignisseFuer(alrik.spielerId).at(-1)).toMatchObject({ grund: "Damit kannst du angreifen: 1W6+3" });
-    expect(() => spiel.waffeAendern(alrik.id, "Zweihänder", "geben")).toThrow(/nicht in der Waffenliste/);
-    spiel.waffeAendern(alrik.id, "Übungsklinge", "nehmen");
+    expect(spiel.gegenstandBewegen({ gegenstand: "Zweihänder", von: "neu", nach: alrik.id })).toContain("Als Gepäck gebucht");
+    expect(alrik.waffen.map((w) => w.name)).toEqual(["Übungsklinge", "Haumesser"]);
+    spiel.gegenstandBewegen({ gegenstand: "Übungsklinge", von: alrik.id, nach: "verbraucht" });
     expect(spiel.figurVon(anna.id)!.waffen.map((w) => w.name)).toEqual(["Haumesser"]);
     const cora = spiel.spielerAnlegen("Cora");
     const magier = spiel.heldErschaffen(cora.id, { ...HELD, name: "Zara", heldentyp: "magier", wuerfe: { ...HELD.wuerfe, klugheit: 5, charisma: 5 }, waffe: undefined }).figur;
-    expect(() => spiel.waffeUebergeben(alrik.id, magier.id, "Haumesser")).toThrow(/zu schwer/);
+    expect(() => spiel.gegenstandBewegen({ gegenstand: "Haumesser", von: alrik.id, nach: magier.id })).toThrow(/zu schwer/);
   });
 });
 
@@ -959,9 +960,9 @@ describe("Ausrüstung abnehmen und zurückgeben", () => {
 
   it("nimmt allen auf einmal ab, bucht den Rüstungsschutz mit und gibt jedem sein Eigentum zurück", () => {
     const { spiel, speicher, anna, ben, alrik, bela } = aufbau();
-    expect(spiel.inventarAendern(alrik.id, "Rundschild", 1)).toContain("Rüstungsschutz 1 -> 2 (schon gebucht)");
-    spiel.inventarAendern(alrik.id, "Seil", 1);
-    spiel.waffeAendern(bela.id, "Faustkeil", "geben");
+    expect(spiel.gegenstandBewegen({ gegenstand: "Rundschild", von: "neu", nach: alrik.id })).toContain("Rüstungsschutz 1 -> 2 (schon gebucht)");
+    spiel.gegenstandBewegen({ gegenstand: "Seil", von: "neu", nach: alrik.id });
+    spiel.gegenstandBewegen({ gegenstand: "Faustkeil", von: "neu", nach: bela.id });
     const vorher = structuredClone([alrik, bela]);
 
     const { text, fehler } = ruf(spiel, "ausruestung_abnehmen", { helden: "alle", ort: "Wachstube", behalten: `${bela.id}:faustkeil`, auch: "Seil" });
@@ -1002,15 +1003,15 @@ describe("Ausrüstung abnehmen und zurückgeben", () => {
 
   it("zählt nur die beste erlaubte Rüstung und einen Schild", () => {
     const { spiel, alrik } = aufbau();
-    spiel.inventarAendern(alrik.id, "Rundschild", 1);
-    spiel.inventarAendern(alrik.id, "Alter Holzschild", 1);
+    spiel.gegenstandBewegen({ gegenstand: "Rundschild", von: "neu", nach: alrik.id });
+    spiel.gegenstandBewegen({ gegenstand: "Alter Holzschild", von: "neu", nach: alrik.id });
     expect(alrik.ruestungsschutz).toBe(2);
-    spiel.inventarAendern(alrik.id, "Prunkharnisch", 1);
+    spiel.gegenstandBewegen({ gegenstand: "Prunkharnisch", von: "neu", nach: alrik.id });
     expect(alrik.ruestungsschutz).toBe(4);
-    spiel.inventarAendern(alrik.id, "Turnierpanzer", 1); // nur für Krieger
+    spiel.gegenstandBewegen({ gegenstand: "Turnierpanzer", von: "neu", nach: alrik.id }); // nur für Krieger
     expect(alrik.ruestungsschutz).toBe(4);
     spiel.wertAendern(alrik.id, "ruestungsschutz", 1, "Korrektur von Hand");
-    spiel.inventarAendern(alrik.id, "Prunkharnisch", -1);
+    spiel.gegenstandBewegen({ gegenstand: "Prunkharnisch", von: alrik.id, nach: "verbraucht" });
     expect(alrik.ruestungsschutz).toBe(3);
   });
 });
@@ -1088,5 +1089,79 @@ describe("Abwarten, bis alle reagiert haben", () => {
     spiel.keineReaktion(ben.id);
     await runde.anstossen();
     expect(eingaben[1]).toContain("Ich lausche.");
+  });
+});
+
+describe("Gegenstände und Lasten", () => {
+  const bewege = (spiel: Spiel, e: object) => fuehreWerkzeugAus(spiel, "gegenstand_bewegen", e);
+
+  it("merkt sich, was wo liegt, was schon weg ist und was ein NPC hat", () => {
+    const { spiel, speicher, anna, alrik, bela } = aufbau();
+    // Fund aus der Vorlage, danach ist er dort weg.
+    expect(bewege(spiel, { gegenstand: "Silberring", von: "hier", nach: alrik.id }).fehler).toBe(false);
+    expect(bewege(spiel, { gegenstand: "Silberring", von: "hier", nach: bela.id }).text).toContain("schon einmal genommen (Alrik)");
+    bewege(spiel, { gegenstand: "Übungsklinge", von: alrik.id, nach: "hier", stelle: "hinter dem Ofen" });
+    bewege(spiel, { gegenstand: "Silbertaler", anzahl: 5, von: alrik.id, nach: "hier" });
+    expect(alrik).toMatchObject({ waffen: [], silbertaler: 15 });
+    expect(spiel.kurzstand()).toContain("Abgelegt in stube: Übungsklinge [hinter dem Ofen], 5 Silbertaler");
+    expect(spiel.kurzstand()).toContain("Aus stube schon mitgenommen, dort nicht mehr zu finden: Silberring (Alrik), Silberring (Bela)");
+
+    // Anderswo ist davon nichts zu sehen, bei der Rückkehr und nach einem Neustart schon.
+    spiel.szeneWechseln("keller");
+    bewege(spiel, { gegenstand: "Silberring", von: alrik.id, nach: "ratte_1" });
+    expect(spiel.kurzstand()).not.toContain("Abgelegt");
+    expect(spiel.kurzstand()).toMatch(/ratte_1\): LE 10, hat bekommen: Silberring/);
+    expect(JSON.parse(spiel.szeneNachschlagen("stube")).gegenstaende.liegt).toContain("Übungsklinge");
+    const neu = new Spiel(ABENTEUER, speicher);
+    neu.szeneWechseln("stube");
+    const zurueck = bewege(neu, { gegenstand: "übungsklinge", von: "hier", nach: bela.id });
+    expect(zurueck.text).toContain("Übungsklinge (1W6+2): Stube -> Bela");
+    expect(neu.kurzstand()).toContain("Abgelegt in stube: 5 Silbertaler");
+    // Die Spieler sehen nur den eigenen Besitz.
+    expect(JSON.stringify([neu.spielerSicht(anna.id), neu.tischSicht()])).not.toMatch(/hinter dem Ofen|entnommen|ablagen/);
+  });
+
+  it("zählt Anwendungen und ändert bei einem Fehler nichts", () => {
+    const { spiel, alrik, bela } = aufbau();
+    bewege(spiel, { gegenstand: "Kräutertrank", von: "neu", nach: alrik.id, anwendungen: 2 });
+    expect(bewege(spiel, { gegenstand: "Kräutertrank", von: alrik.id, nach: "verbraucht" }).text).toContain("noch 1 Anwendungen");
+    expect(alrik.inventar.at(-1)).toMatchObject({ name: "Kräutertrank", anzahl: 1, anwendungen: 1 });
+    bewege(spiel, { gegenstand: "Kräutertrank", von: alrik.id, nach: "verbraucht" });
+    expect(alrik.inventar.map((g) => g.name)).toEqual(["Wams"]);
+
+    const vorher = [structuredClone([alrik, bela]), spiel.kurzstand()];
+    for (const e of [
+      { gegenstand: "Seil", von: alrik.id, nach: bela.id },
+      { gegenstand: "Silbertaler", anzahl: 500, von: alrik.id, nach: bela.id },
+      { gegenstand: "Amboss", von: "hier", nach: alrik.id, gewicht: 9000 },
+      { gegenstand: "Seil", von: "hier", nach: "nirgendwo" },
+      { gegenstand: "Übungsklinge", von: alrik.id, nach: alrik.id },
+    ]) expect(bewege(spiel, e).fehler).toBe(true);
+    expect([[alrik, bela], spiel.kurzstand()]).toEqual(vorher);
+  });
+
+  it("rechnet die Last, teilt sie beim gemeinsamen Tragen und macht zum Kampf die Hände frei", () => {
+    const { spiel, anna, ben, alrik, bela } = aufbau([15]);
+    spiel.szeneWechseln("keller");
+    expect(spiel.spielerSicht(anna.id).last).toEqual({ unzen: 74, tragkraft: 1300, stufe: "frei", haende: [] });
+    expect(bewege(spiel, { gegenstand: "Kiste", von: "hier", nach: alrik.id, gewicht: 1400 }).text).toContain("Alrik: Beide Hände voll (Kiste)");
+    expect(spiel.kurzstand()).toMatch(/Alrik .*Rennen und Springen gehen nicht/);
+    expect(bewege(spiel, { gegenstand: "Kiste", von: alrik.id, nach: alrik.id, mit: bela.id }).fehler).toBe(false);
+    expect(spiel.spielerSicht(anna.id).last).toMatchObject({ unzen: 774, stufe: "frei", haende: ["Kiste"] });
+    expect(spiel.spielerSicht(ben.id).last).toMatchObject({ unzen: 774, haende: ["Kiste"] });
+
+    // Bela kämpft: Die Kiste steht wieder am Boden, für alle sichtbar.
+    const text = spiel.kampfrunde([{ figurId: bela.id, npcId: "ratte_1" }], [{ npcId: "ratte_1", figurId: bela.id }]);
+    expect(text).toContain("Für den Kampf abgesetzt: Alrik: Kiste.");
+    expect(spiel.ereignisseFuer(ben.id).some((e) => e.art === "system" && e.text === "Alrik setzt ab: Kiste.")).toBe(true);
+    expect(spiel.kurzstand()).toContain("Abgelegt in keller: Kiste [abgesetzt von Alrik]");
+    expect(spiel.spielerSicht(ben.id).last!.haende).toEqual([]);
+  });
+
+  it("findet Gewichte über das Grundwort", () => {
+    expect(gewichtNachListe("Rostige Handsäge")).toBe(50);
+    expect(gewichtNachListe("Kleine Kiste")).toBe(220);
+    expect(gewichtNachListe("Schlüssel zur Kiste")).toBeUndefined();
+    expect(gewichtNachListe("Kistenschlüssel")).toBeUndefined();
   });
 });

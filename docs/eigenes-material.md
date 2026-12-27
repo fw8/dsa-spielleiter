@@ -143,6 +143,8 @@ Das Format heißt `Regelwerk` und steht in `src/regeln/regelwerk.ts`, das erfund
 | `schild` | Name, Bonus auf den Rüstungsschutz, Preis |
 | `heldentypen` | je Typ Voraussetzungen, Startwerte, Grenzen für Rüstung und Waffe, Startwaffe |
 | `zauber` | Formel, Wirkung, Kosten, Reichweite, Dauer als Text, dazu unter `regel` die Auswertung durch den Server |
+| `fernwaffen` | Wahlweise: Schuss- und Wurfwaffen mit Munition, Ladezeit und Zuschlägen je Entfernung und Zielgröße (`FernwaffenDaten` in `src/regeln/regelwerk.ts`) |
+| `gewichte` | Wahlweise: Gewicht je Bezeichnung in Unzen, für Waffen, Rüstungen und alles andere. Ohne die Liste wiegt nur, was der Spielleiter angibt |
 
 Preise bleiben in der Einheit der Vorlage. Nur Silbertaler zieht der Server selbst ab.
 

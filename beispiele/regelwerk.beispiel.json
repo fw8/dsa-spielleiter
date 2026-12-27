@@ -142,5 +142,12 @@
       "dauer": "sofort",
       "nurMagier": false
     }
-  ]
+  ],
+  "gewichte": {
+    "Übungsklinge": 70,
+    "Faustkeil": 12,
+    "Rundschild": 130,
+    "Seil": 40,
+    "Kiste": 700
+  }
 }

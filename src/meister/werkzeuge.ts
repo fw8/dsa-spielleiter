@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { ENTFERNUNGEN, ZIELGROESSEN, type Entfernung, type Zielgroesse } from "../regeln/regelwerk.js";
 import { AENDERBARE_FELDER, PROBENWERTE, type Spiel } from "../spiel/spiel.js";
 
 type Schema = { type: "string" | "integer" | "boolean"; description: string; enum?: readonly string[] };
@@ -17,6 +18,13 @@ const text = (description: string): Schema => ({ type: "string", description });
 const zahl = (description: string): Schema => ({ type: "integer", description });
 const schalter = (description: string): Schema => ({ type: "boolean", description });
 const liste = (e: string | undefined) => (e ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const schuss = (entfernung: string, groesse = "mittel") => {
+  const e = entfernung.toLowerCase();
+  const g = groesse.toLowerCase();
+  if (!ENTFERNUNGEN.includes(e as Entfernung)) throw new Error(`Entfernung "${entfernung}": erlaubt sind ${ENTFERNUNGEN.join(", ")}.`);
+  if (!ZIELGROESSEN.includes(g as Zielgroesse)) throw new Error(`Zielgröße "${groesse}": erlaubt sind ${ZIELGROESSEN.join(", ")}.`);
+  return { entfernung: e as Entfernung, groesse: g as Zielgroesse };
+};
 const HELD = text("ID des Helden, z. B. held_3");
 const NPC = text("ID des NPC aus der Meistersicht, z. B. goblin_1");
 
@@ -58,12 +66,20 @@ export const WERKZEUGE: Werkzeug[] = [
     aufruf: (s, e) => s.zaubern(e.held, e.zauber, e.ziel, e.menge, e.nur_pruefen),
   },
   {
+    name: "rasten",
+    beschreibung: "Die ganze Gruppe rastet, Zauberkundige bekommen Astralpunkte zurück. Gilt nur, wenn dein Auftrag die Hausregel zur Rast nennt. Der Server bucht die Punkte und zählt die Rasten. Erst aufrufen, wenn die Spieler rasten wollen.",
+    felder: {},
+    pflicht: [],
+    aufruf: (s) => s.rasten(),
+  },
+  {
     name: "kampfrunde",
     beschreibung:
       "Der Normalfall im Kampf: eine ganze Kampfrunde auf einmal. Du nennst, wer wen angreift. Der Server würfelt für die Gegner, alle beteiligten Spieler würfeln gleichzeitig Attacke, Parade und Trefferpunkte, und du bekommst EIN fertig ausgewertetes Ergebnis für die ganze Runde. Fällt ein Gegner, bevor alle Helden an der Reihe waren, geht ihr Schlag von selbst auf einen anderen Gegner dieser Runde über. Reihenfolge nach Mut, eine Parade je Kämpfer und alle Schadenspunkte rechnet der Server.",
     felder: {
       helden: text('Angriffe der Helden als "Held>NPC", mehrere mit Komma: "held_1>goblin_1, held_2>goblin_1". Leer lassen, wenn kein Held angreift. Eine bestimmte Waffe: "held_1>goblin_1:Dolch".'),
       gegner: text('Angriffe der Gegner als "NPC>Held", mehrere mit Komma: "goblin_1>held_2". Steht bei einem Gegner unter werte "attacken", trag so viele Angriffe ein, auf einen oder mehrere Helden. Kennt er mehrere "angriffe", nenne die Art, jede nur einmal: "wolf_1>held_2:Biss". Leer lassen, wenn kein Gegner angreift.'),
+      fern: text('Schüsse und Würfe der Helden als "Held>NPC:Waffe:Entfernung:Zielgröße", mehrere mit Komma: "held_4>goblin_1:Langbogen:nah:mittel". Entfernung: sehr nah (2-5 m), nah (6-10), mittel (11-20), weit (21-40), sehr weit (41-60). Zielgröße: sehr klein (Maus, Schlange), klein (Wolf, Zwerg), mittel (Mensch, Ork, Goblin), groß (Pferd, Troll), sehr groß (Drache); in Deckung eine Stufe kleiner, schaut nur der Kopf hervor, zwei. Trag einen Schützen in jeder Runde ein, in der er lädt oder schießt; das Laden zählt der Server. Nicht zugleich in helden.'),
       ohne_parade: text('Wer in dieser Runde nicht parieren kann, Helden oder NPCs, IDs mit Komma: "goblin_1, held_2". Leer lassen, wenn alle parieren können. Wer nicht angreifen kann, fehlt einfach in helden oder gegner.'),
     },
     pflicht: [],
@@ -78,8 +94,13 @@ export const WERKZEUGE: Werkzeug[] = [
             if (!m) throw new Error(`Feld ${feld}: "${x}" verstehe ich nicht, erwartet wird "Angreifer>Ziel".`);
             return { von: m[1]!, an: m[2]!, waffe: m[3]?.trim() };
           });
+      const schuesse = paare(e.fern, "fern").map((x) => {
+        const [waffe, entfernung, groesse] = (x.waffe ?? "").split(":").map((y) => y.trim());
+        if (!waffe || !entfernung) throw new Error('Feld fern: erwartet wird "Held>NPC:Waffe:Entfernung:Zielgröße".');
+        return { figurId: x.von, npcId: x.an, waffe, schuss: schuss(entfernung, groesse || undefined) };
+      });
       return s.kampfrunde(
-        paare(e.helden, "helden").map((x) => ({ figurId: x.von, npcId: x.an, waffe: x.waffe })),
+        [...paare(e.helden, "helden").map((x) => ({ figurId: x.von, npcId: x.an, waffe: x.waffe })), ...schuesse],
         paare(e.gegner, "gegner").map((x) => ({ npcId: x.von, figurId: x.an, angriff: x.waffe })),
         String(e.ohne_parade ?? "").split(",").map((x) => x.trim()).filter(Boolean),
       );
@@ -115,9 +136,18 @@ export const WERKZEUGE: Werkzeug[] = [
       npc: NPC,
       waffe: text("Name der Waffe; ohne Angabe die erste Waffe des Helden"),
       ohne_parade: schalter("true, wenn der NPC nicht parieren kann (überrascht, hat in dieser Kampfrunde schon pariert)"),
+      entfernung: { type: "string", description: "Nur für einen Schuss oder Wurf, siehe kampfrunde, Feld fern; dann auch die Waffe nennen", enum: ENTFERNUNGEN },
+      zielgroesse: { type: "string", description: "Nur für einen Schuss oder Wurf, sonst mittel", enum: ZIELGROESSEN },
     },
     pflicht: ["held", "npc"],
-    aufruf: (s, e) => s.attackeAnfordern(e.held, e.npc, e.waffe, e.ohne_parade),
+    aufruf: (s, e) => s.attackeAnfordern(e.held, e.npc, e.waffe, e.ohne_parade, e.entfernung && schuss(e.entfernung, e.zielgroesse)),
+  },
+  {
+    name: "waffe_bereithalten",
+    beschreibung: "Ein Held legt außerhalb des Kampfes einen Pfeil oder Bolzen ein und spannt, oder steckt Bogen oder Armbrust wieder weg. Schussbereit kann er in der ersten Kampfrunde sofort schießen, aber nicht parieren. Im Kampf zählt kampfrunde das Laden selbst.",
+    felder: { held: HELD, waffe: text("Name der Schusswaffe"), bereit: schalter("false: weggesteckt oder entspannt; sonst true") },
+    pflicht: ["held", "waffe"],
+    aufruf: (s, e) => s.waffeBereithalten(e.held, e.waffe, e.bereit),
   },
   {
     name: "npc_angriff",
@@ -152,17 +182,27 @@ export const WERKZEUGE: Werkzeug[] = [
     aufruf: (s, e) => s.wertAendern(e.ziel, e.feld, e.aenderung, e.grund),
   },
   {
-    name: "inventar_aendern",
+    name: "gegenstand_bewegen",
     beschreibung:
-      "Gibt einem Helden Gegenstände oder nimmt sie ihm. Nicht für Waffen: Die stehen eigens auf dem Heldenbogen (waffe_uebergeben, waffe_aendern), nur damit kann ein Held angreifen. Bei Schilden und Rüstungen der Rüstungsliste bucht der Server den Rüstungsschutz mit (die beste Rüstung und ein Schild zählen); ändere ihn dann nicht noch einmal mit wert_aendern.",
+      "Alles, was den Besitzer oder den Platz wechselt: finden, aufheben, ablegen, liegen lassen, verlieren, verschenken, abnehmen, kaufen, verbrauchen. Gilt für Gepäck, Waffen und Geld (gegenstand: Silbertaler). Der Server merkt sich, was wo liegt, wer was hat und was von einem Ort schon weg ist; du brauchst dafür keine chronik_notiz. Nimm Namen genau so, wie sie im Stand stehen, und bei Waffen den Namen aus deinem Auftrag, sonst wird es Gepäck, mit dem niemand angreifen kann. Rüstungsschutz und Last rechnet der Server. Zerbricht eine Waffe im Kampf, streicht er sie selbst.",
     felder: {
-      held: HELD,
-      gegenstand: text("Name des Gegenstands"),
-      anzahl: zahl("Wie viele dazukommen (negativ: wegnehmen)"),
-      notiz: text("Wirkung oder Wert, falls bekannt"),
+      gegenstand: text("Name, z. B. Seil, Schwert oder Silbertaler"),
+      von: text('Woher: ID eines Helden, eines NPC oder einer Szene; "hier" für die aktuelle Szene (auch Funde aus der Vorlage); "neu" für Gekauftes oder Selbstgemachtes'),
+      nach: text('Wohin: ID eines Helden, eines NPC oder einer Szene; "hier"; "verbraucht" für aufgebraucht, zerstört oder ausgegeben, bei Dingen mit Anwendungen für eine Anwendung'),
+      anzahl: zahl("Wie viele, sonst 1"),
+      notiz: text("Wirkung oder Wert, der Spieler liest es auf seinem Bogen"),
+      stelle: text('Nur beim Ablegen: wo genau, kurz, z. B. "hinter dem Fass"'),
+      gewicht: zahl("Unzen je Stück (vierzig sind ein Kilogramm). Nur bei Schwerem nötig, das die Gewichtsliste nicht kennt, oder wenn etwas mehr wiegt als gewöhnlich, etwa eine volle Truhe"),
+      sperrig: schalter("true: braucht beide Hände, damit kann niemand kämpfen. false: hängt trotz Gewicht am Gürtel oder auf dem Rücken. Weglassen: Das Gewicht entscheidet"),
+      anwendungen: zahl("Wie oft es noch reicht, etwa bei einem Trank mit mehreren Schlucken"),
+      mit: text("Nur bei einem Helden als Ziel: IDs weiterer Helden, die mit anfassen, mit Komma. Das Gewicht verteilt sich"),
     },
-    pflicht: ["held", "gegenstand", "anzahl"],
-    aufruf: (s, e) => s.inventarAendern(e.held, e.gegenstand, e.anzahl, e.notiz),
+    pflicht: ["gegenstand", "von", "nach"],
+    aufruf: (s, e) =>
+      s.gegenstandBewegen({
+        gegenstand: e.gegenstand, von: e.von.trim(), nach: e.nach.trim(), anzahl: e.anzahl, notiz: e.notiz, stelle: e.stelle,
+        gewicht: e.gewicht, sperrig: e.sperrig, anwendungen: e.anwendungen, mit: liste(e.mit),
+      }),
   },
   {
     name: "ausruestung_abnehmen",
@@ -198,25 +238,6 @@ export const WERKZEUGE: Werkzeug[] = [
     },
     pflicht: ["helden"],
     aufruf: (s, e) => s.ausruestungZurueckgeben(liste(e.helden), e.ort?.trim() || undefined, liste(e.nur)),
-  },
-  {
-    name: "waffe_uebergeben",
-    beschreibung: "Ein Held gibt einem anderen Helden eine seiner Waffen. Sie wechselt auf dem Heldenbogen den Besitzer.",
-    felder: { von: text("ID des Helden, der die Waffe abgibt"), an: text("ID des Helden, der sie bekommt"), waffe: text("Name der Waffe, wie sie beim Geber steht") },
-    pflicht: ["von", "an", "waffe"],
-    aufruf: (s, e) => s.waffeUebergeben(e.von, e.an, e.waffe),
-  },
-  {
-    name: "waffe_aendern",
-    beschreibung:
-      "Ein Held bekommt eine Waffe (Fund, Kauf, Beute) oder verliert eine (zerbrochen, verloren, verkauft). Bekommen kann er nur Waffen aus deinem Auftrag: die Waffen des Abenteuers mit ihren eigenen Werten und die Waffenliste. Nimm den Namen genau so, wie er dort steht. Zerbricht eine Waffe im Kampf, streicht der Server sie selbst.",
-    felder: {
-      held: HELD,
-      waffe: text("Name der Waffe"),
-      aktion: { type: "string", description: "geben oder nehmen", enum: ["geben", "nehmen"] },
-    },
-    pflicht: ["held", "waffe", "aktion"],
-    aufruf: (s, e) => s.waffeAendern(e.held, e.waffe, e.aktion),
   },
   {
     name: "private_nachricht",
@@ -283,6 +304,19 @@ export const WERKZEUGE: Werkzeug[] = [
     felder: { text: text("Die Notiz") },
     pflicht: ["text"],
     aufruf: (s, e) => s.chronikNotiz(e.text),
+  },
+  {
+    name: "erinnerung_notieren",
+    beschreibung:
+      "Gibt Helden eine bleibende Erinnerung mit, auch für spätere Abenteuer: ein Streit, ein Versprechen, eine Heldentat, ein Reinfall, aus dem sie lernen könnten. Nur für Helden, die es selbst erlebt haben, und nur, wovon man in einem Jahr noch erzählt. Der Spieler liest sie auf seinem Heldenbogen. Waren mehrere beteiligt und sehen es verschieden, ruf es für jeden einzeln auf.",
+    felder: {
+      helden: text("IDs der Helden, mit Komma"),
+      text: text('Was geschah, ein bis zwei Sätze in der dritten Person, mit Namen: "Thorga hat Alrik auf der Brücke den Beutel abgenommen, er hat es gemerkt." Nur, was der Held wirklich weiß, keine Geheimnisse des Abenteuers'),
+      lehre: text("Wenn etwas gründlich schiefging oder glänzend klappte: was der Held daraus gelernt haben könnte, ein kurzer Satz"),
+      geheim: schalter("true: In der Gruppe weiß nur dieser Held davon"),
+    },
+    pflicht: ["helden", "text"],
+    aufruf: (s, e) => s.erinnerungNotieren(liste(e.helden), e.text, e.lehre, e.geheim),
   },
   {
     name: "verbesserung_notieren",

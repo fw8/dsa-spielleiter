@@ -24,12 +24,22 @@ export interface Waffe {
   parade?: number;
   /** Nach jedem parierten Schlag 2W6: Bei höchstens dieser Augenzahl zerbricht die Waffe ("Das Buch der Regeln"). */
   bruchfaktor?: number;
+  /** Bogen, Armbrust: taugt nicht zum Schlagen und Parieren. */
+  nurFern?: boolean;
 }
 
 export interface Gegenstand {
   name: string;
   anzahl: number;
   notiz?: string;
+  /** Unzen je Stück, wo die Gewichtsliste nichts oder etwas Falsches sagt. */
+  gewicht?: number;
+  /** Braucht beide Hände; ohne Angabe entscheidet das Gewicht. */
+  sperrig?: boolean;
+  /** Verbleibende Anwendungen, etwa eines Tranks. */
+  anwendungen?: number;
+  /** IDs weiterer Helden, die mit anfassen. */
+  mit?: string[];
 }
 
 /** Gemeinsame Kampf- und Lebenswerte von Helden und NPCs. */
@@ -54,6 +64,19 @@ export interface Figur extends Kampfwerte {
   inventar: Gegenstand[];
   /** Geld in Silbertalern. */
   silbertaler: number;
+  /** Was dieser Held selbst erlebt hat und nicht vergisst; zieht mit ihm ins nächste Abenteuer. */
+  erinnerungen?: Erinnerung[];
+}
+
+export interface Erinnerung {
+  /** In der dritten Person, aus sich heraus verständlich. */
+  text: string;
+  /** Was der Held daraus gelernt hat. */
+  lehre?: string;
+  /** Titel des Abenteuers. */
+  abenteuer: string;
+  /** Davon weiß in der Gruppe nur dieser Held. */
+  geheim?: boolean;
 }
 
 export interface Npc extends Kampfwerte {
@@ -181,6 +204,8 @@ export interface Abenteuer {
   /** Herkunft und Raster der `plan`-Angaben in den Szenen. */
   plan?: { quelle: string; raster: string; genauigkeit: string };
   handzettel?: Handzettel[];
+  /** Hausregel "astralrast", gesetzt von `mitHausregel`: was eine Rast jedem Zauberkundigen bringt und wie oft sie zählt. */
+  rast?: { astralpunkte: number; hoechstens: number };
   /** Was in der Vorlage fehlt oder unklar ist. */
   luecken: string[];
 }

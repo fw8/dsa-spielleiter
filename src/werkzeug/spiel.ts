@@ -4,7 +4,8 @@
  *   pnpm spiel <name>                        spielt weiter
  *   pnpm spiel <name> --abenteuer <datei>    legt ein neues Spiel an und startet es
  * Beim Anlegen wahlweise: --meister api|claude-code|attrappe, --port, --bilder <ordner>,
- * --spielstand <datei.sqlite> (übernimmt einen vorhandenen Spielstand).
+ * --spielstand <datei.sqlite> (übernimmt einen vorhandenen Spielstand),
+ * --helden <name oder datei.sqlite> (Spieler und Helden eines abgeschlossenen Spiels, als Kopie).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
@@ -14,6 +15,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { ladeAbenteuer } from "../abenteuer/laden.js";
 import { Speicher } from "../spiel/speicher.js";
+import { Spiel } from "../spiel/spiel.js";
+import { gruppeAus, uebernimmGruppe } from "../spiel/uebernahme.js";
 import { bindeAnAbenteuer } from "../spiel/zuordnung.js";
 import { bilderordner, Spiele } from "./spiele.js";
 
@@ -30,6 +33,7 @@ try {
       bilder: { type: "string" },
       port: { type: "string" },
       meister: { type: "string" },
+      helden: { type: "string" },
     },
   });
   if (positionals.length > 1) throw new Error("Bitte nur einen Namen angeben.");
@@ -41,9 +45,10 @@ try {
   process.exit(1);
 }
 
-async function starte(name: string, wunsch: Parameters<Spiele["entwirf"]>[1]): Promise<void> {
+async function starte(name: string, wunsch: Parameters<Spiele["entwirf"]>[1] & { helden?: string }): Promise<void> {
   const vorhanden = spiele.lies(name);
   if (vorhanden) spiele.pruefeWunsch(name, vorhanden, wunsch);
+  if (wunsch.helden && (vorhanden || wunsch.spielstand)) throw new Error("--helden gilt nur beim Anlegen eines neuen Spiels, ohne --spielstand.");
   const e = vorhanden ?? spiele.entwirf(name, { ...wunsch, meister: wunsch.meister ?? process.env.DSA_MEISTER });
 
   // Erst der Port, dann der Spielstand: Läuft das Spiel schon, wird die Datei nicht angefasst.
@@ -53,8 +58,13 @@ async function starte(name: string, wunsch: Parameters<Spiele["entwirf"]>[1]): P
   const abenteuer = ladeAbenteuer(spiele.absolut(e.abenteuer));
   const db = spiele.absolut(e.spielstand);
   if (vorhanden && !existsSync(db)) throw new Error(`Der Spielstand ${e.spielstand} fehlt. Es wird kein neuer angelegt.`);
+  // Erst lesen, dann anlegen: Geht dabei etwas schief, entsteht kein halbes Spiel.
+  const gruppe = wunsch.helden ? gruppeAus(spiele.spielstandVon(wunsch.helden)) : undefined;
+  if (gruppe) uebernimmGruppe(new Spiel(abenteuer, new Speicher()), gruppe);
   mkdirSync(spiele.ordner, { recursive: true });
-  bindeAnAbenteuer(new Speicher(db), abenteuer);
+  const speicher = new Speicher(db);
+  bindeAnAbenteuer(speicher, abenteuer);
+  if (gruppe) console.log(`Übernommene Helden: ${uebernimmGruppe(new Spiel(abenteuer, speicher), gruppe).join(", ")}`);
   if (!vorhanden) {
     spiele.lege(name, e);
     console.log(`Neues Spiel "${name}" angelegt. Weiterspielen später mit: pnpm spiel ${name}`);
