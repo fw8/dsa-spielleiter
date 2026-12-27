@@ -648,6 +648,21 @@ describe("Spielleiter über Claude Code", () => {
     expect(verworfen).toEqual([null]);
   });
 
+  it("erzählt nichts, wenn der Text nur aus unsichtbaren Zeichen besteht", async () => {
+    const { speicher, spiel, anna } = aufbau();
+    const abfrage: Abfrage = async function* () {
+      yield text("\u200b");
+      yield ende;
+    };
+    const meister = new ClaudeCodeMeister(ABENTEUER, spiel, speicher, abfrage);
+    const verworfen: unknown[] = [];
+    meister.beiTeil = (t) => verworfen.push(t);
+    spiel.aktion(anna.id, "Ich greife an.");
+    await new Runde(spiel, meister).anstossen();
+    expect(erzaehlt(spiel)).toEqual([]);
+    expect(verworfen).toEqual([null]);
+  });
+
   it("wiederholt nach einem Abbruch mitten im Zug nicht die Eingabe, sondern setzt fort", async () => {
     const { speicher, spiel, anna } = aufbau();
     const prompts: string[] = [];

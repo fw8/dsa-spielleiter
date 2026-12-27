@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Abenteuer } from "../modell.js";
 import type { Speicher } from "../spiel/speicher.js";
 import type { Spiel } from "../spiel/spiel.js";
-import { istZwischenruf, type Spielleiter } from "./meister.js";
+import { istZwischenruf, lesbar, type Spielleiter } from "./meister.js";
 import { systemprompt } from "./prompt.js";
 import { fuehreWerkzeugAus, WERKZEUGE } from "./werkzeuge.js";
 
@@ -108,13 +108,12 @@ export class ClaudeCodeMeister implements Spielleiter {
           // Ab hier steht der Zug in der Sitzung: ein zweiter Anlauf darf die Eingabe nicht wiederholen.
           if (!angefangen) this.merke({ offen: FORTSETZEN });
           angefangen = true;
-          const text = n.message.content
-            .flatMap((b) => (b.type === "text" && b.text ? [b.text] : []))
-            .join("\n\n")
-            .trim();
+          const text = lesbar(n.message.content.flatMap((b) => (b.type === "text" && b.text ? [b.text] : [])).join("\n\n"));
           if (text) {
             erzaehleWartendes();
             wartend = text;
+          } else if (!wartend && n.message.content.some((b) => b.type === "text" && b.text)) {
+            this.beiTeil?.(null); // Unsichtbares ist schon als Vorschau am Tisch
           }
           if (wartend && n.message.content.some((b) => b.type === "tool_use")) {
             if (istZwischenruf(wartend)) {

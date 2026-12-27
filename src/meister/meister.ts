@@ -88,10 +88,7 @@ export class Meister implements Spielleiter {
 
     for (let schritt = 0; schritt < HOECHSTENS_SCHRITTE; schritt++) {
       const antwort = await this.frage();
-      const text = antwort.content
-        .flatMap((b) => (b.type === "text" ? [b.text] : []))
-        .join("\n\n")
-        .trim();
+      const text = lesbar(antwort.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n\n"));
       const aufrufe = antwort.content.filter(
         (b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use",
       );
@@ -110,6 +107,7 @@ export class Meister implements Spielleiter {
       }
 
       if (text) this.spiel.erzaehle(text);
+      else this.beiTeil?.(null);
       if (antwort.stop_reason === "refusal") {
         this.spiel.systemmeldung("Der Spielleiter hat diesen Zug abgelehnt. Formuliert die Handlung bitte anders.");
       } else if (antwort.stop_reason !== "end_turn") {
@@ -156,6 +154,14 @@ export class Meister implements Spielleiter {
  */
 export function istZwischenruf(text: string): boolean {
   return text.split(/\s+/).length < 25;
+}
+
+/**
+ * Text ohne Rand; leer, wenn nichts Sichtbares darin steht. Soll das Modell seinen Zug ohne Text beenden,
+ * schickt es manchmal ein Leerzeichen der Breite null (U+200B), und das lässt trim() stehen.
+ */
+export function lesbar(text: string): string {
+  return /[^\s\p{Cf}]/u.test(text) ? text.trim() : "";
 }
 
 /** Fehler des Sprachmodells in Worten für die Runde am Tisch. */
