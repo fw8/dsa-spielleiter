@@ -10,7 +10,7 @@ export const erinnerungszeile = (e: Erinnerung): string =>
 export function bogenhinweise(figur: Figur): { waffen: string[]; gepaeck: string[]; zauber: string[] } {
   const waffen: string[] = [];
   if (figur.waffen.some((w) => w.nurFern)) {
-    waffen.push("Zum Schießen würfelst du auf Geschicklichkeit; wie hoch du höchstens würfeln darfst, steht auf der Würfelkarte. Mit dem Bogen in der Hand kannst du nicht parieren. Spann ihn, bevor es ernst wird: Sag es einfach an.");
+    waffen.push("Zum Schießen würfelst du auf Geschicklichkeit; wie hoch du höchstens würfeln darfst, steht auf der Würfelkarte. Mit dem Bogen in der Hand kannst du nicht parieren. Spann ihn, bevor es ernst wird: Sag es einfach an. Ein genaues Ziel musst du nicht nennen, \"auf den, den ich frei vor mir habe\" genügt.");
   }
   if (figur.waffen.some((w) => !w.nurFern)) waffen.push(`Mit jeder ${figur.waffen.some((w) => w.nurFern) ? "deiner anderen" : "dieser"} Waffen kannst du angreifen. Sag einfach an, welche du nimmst.`);
   if (figur.waffen.some((w) => w.attacke || w.parade)) {
