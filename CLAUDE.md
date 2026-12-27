@@ -224,7 +224,7 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   beides steht im Stand an den Spielleiter, sobald Helden dort sind. Es gibt keine Liste aller Dinge, nur was das Spiel bewegt hat. Anwendungen zählt der Server.
 - Last (seit 27.12.2026, Wunsch des Nutzers) in `src/regeln/last.ts`: Tragkraft Körperkraft x 100 Unzen, darüber kein Rennen und Springen, deutlich darüber Pausen
   ("Das Buch der Regeln" S. 32; DSA 2 rechnet mit x 50, nicht übernommen). Gewichte liegen nur lokal in `regelwerk.json` (`gewichte`, Herkunft in `gewichteQuelle`;
-  Möbel und Truhen aus DSA 2). Gesucht wird über das Grundwort. Eigene Festlegungen: "deutlich" ab dem Anderthalbfachen, über dem Dreifachen hebt es
+  Möbel und Truhen aus DSA 2). Gesucht wird über das Grundwort. Eine Rüstung ohne bekanntes Gewicht wiegt wie die der Liste mit gleichem Schutz (eigene Festlegung). Eigene Festlegungen: "deutlich" ab dem Anderthalbfachen, über dem Dreifachen hebt es
   niemand, ab 200 Unzen je Stück (außer Rüstung) braucht es beide Hände; zum Kampf setzt der Server es ab (`macheHaendeFrei`). Gemeinsam tragen mit `mit`.
 - Fernwaffen (seit 27.12.2026, "Das Buch der Regeln" S. 40/41, dort freiwillige Zusatzregel): `src/regeln/fernkampf.ts`, Tabellen nur lokal in `regelwerk.json`
   (`fernwaffen`). Geschicklichkeitsprobe mit Zuschlag nach Entfernung und Zielgröße, die nennt der Spielleiter (`kampfrunde` Feld `fern`, `attacke_anfordern`,

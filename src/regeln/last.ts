@@ -22,12 +22,23 @@ export function gewichtNachListe(name: string): number | undefined {
   return liste.filter(([n]) => grundwort.endsWith(n.toLowerCase())).sort((a, b) => b[0].length - a[0].length)[0]?.[1];
 }
 
-const istRuestung = (name: string) => regelwerk().ruestungen.some((r) => r.name === name);
+/** Auch eine Rüstung außerhalb der Liste, sobald ihr Schutz eingetragen ist: Getragen belegt sie keine Hand. */
+const istRuestung = (g: Pick<Gegenstand, "name" | "ruestungsschutz">) => !!g.ruestungsschutz || regelwerk().ruestungen.some((r) => r.name === g.name);
 
-export const stueckgewicht = (g: Pick<Gegenstand, "name" | "gewicht">): number | undefined => g.gewicht ?? gewichtNachListe(g.name);
+/** Eigene Festlegung: Eine Rüstung ohne bekanntes Gewicht wiegt so viel wie die der Liste mit gleichem Schutz, sonst wie die nächstschwächere. */
+function gewichtNachSchutz(schutz: number | undefined): number | undefined {
+  if (!schutz) return undefined;
+  const passend = regelwerk()
+    .ruestungen.filter((r) => r.ruestungsschutz <= schutz && gewichtNachListe(r.name) !== undefined)
+    .sort((a, b) => b.ruestungsschutz - a.ruestungsschutz)[0];
+  return passend && gewichtNachListe(passend.name);
+}
+
+export const stueckgewicht = (g: Pick<Gegenstand, "name" | "gewicht" | "ruestungsschutz">): number | undefined =>
+  g.gewicht ?? gewichtNachListe(g.name) ?? gewichtNachSchutz(g.ruestungsschutz);
 
 /** Braucht das Tragen beide Hände? Wer so etwas trägt, kann nicht kämpfen. */
-export const istSperrig = (g: Gegenstand): boolean => g.sperrig ?? (!istRuestung(g.name) && (stueckgewicht(g) ?? 0) >= BEIDHAENDIG_AB);
+export const istSperrig = (g: Gegenstand): boolean => g.sperrig ?? (!istRuestung(g) && (stueckgewicht(g) ?? 0) >= BEIDHAENDIG_AB);
 
 export interface Last {
   /** Mitgeführte Last und Tragkraft in Unzen. */
