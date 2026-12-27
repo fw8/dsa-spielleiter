@@ -103,7 +103,7 @@ Ergebnis.
 ```
 pnpm spiel gruppe-a --abenteuer mein-abenteuer --meister claude-code   # anlegen und starten
 pnpm spiel gruppe-a                                                    # weiterspielen
-pnpm spiel gruppe-a2 --abenteuer naechstes --helden gruppe-a            # neues Abenteuer mit den Helden aus gruppe-a, samt Erinnerungen
+pnpm spiel gruppe-a2 --abenteuer naechstes --helden gruppe-a            # neues Abenteuer mit den Helden aus gruppe-a, samt Erinnerungen und Kampagnengedächtnis
 pnpm spiel                                                             # alle Spiele zeigen
 ```
 

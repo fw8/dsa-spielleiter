@@ -206,6 +206,11 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Abenteuer. Der Spielleiter schreibt sie mit `erinnerung_notieren` (nur Beteiligte, höchstens sechs je Abenteuer) und spricht den Spieler in ähnlicher Lage
   einmal darauf an; entscheiden tut der Spieler, ohne Zuschlag oder Strafe. Zu lesen nur am eigenen Handy (Reiter "Held"). `zugvorgabe` legt sie dem
   Spielleiter reihum wieder vor. Nachtragen von Hand: `spiele/<name>.erinnerungen.json`, gelesen beim Übernehmen mit `--helden`.
+- Kampagnengedächtnis (seit 27.12.2026) in `src/spiel/gedaechtnis.ts`, Tabelle `gedaechtnis` im Spielstand: Tatsachen über Leute, Orte, Gruppen und Dinge, je Satz mit
+  Herkunft, wahlweise `offen` (Versprechen, Schuld), `geheim` und `zu` (Beziehung). Zieht mit `--helden` ins nächste Spiel um. Der Spielleiter schreibt mit
+  `gedaechtnis_notieren` (`ersetzt` löst Überholtes ab). Vorgelegt wird es vom Server: zum Auftakt und je Zug höchstens sechs Sätze zu genannten Namen, Ort und
+  Anwesenden, denselben frühestens nach 15 Zügen wieder (`gedaechtnisFuer`). Spieler sehen nichts davon. Suche über Namen, bewusst ohne Vektoren oder Graphdatenbank.
+  Nachtragen von Hand: `spiele/<name>.gedaechtnis.json`, gelesen beim Übernehmen.
 - Erholung (Regelbuch 1 S. 11 und 17, "Das Buch der Regeln" S. 48): Lebens- und Astralenergie kommen erst zwischen zwei Abenteuern zurück,
   dann vollständig; das bucht `abschliessen` in `spiel.ts` (Tote bleiben tot). Regeln späterer Ausgaben (1W6 je Nacht) sind nicht übernommen. Eine Spielrunde dauert 5 Minuten ("Das Buch der Regeln" S. 22).
 - Gegenstände (seit 27.12.2026): ein Werkzeug `gegenstand_bewegen` (von, nach) für Gepäck, Waffen und Geld, statt früher `inventar_aendern`, `waffe_aendern`,

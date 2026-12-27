@@ -39,8 +39,9 @@ export class Runde {
         const angesagt = post.some(istAnsage);
         const gelegenheit = angesagt ? this.spiel.naechsteGelegenheit() : undefined;
         const ohneWurf = angesagt ? this.spiel.zaehleZugOhneWurf() : 0;
+        const gedaechtnis = post.some((p) => !p.startsWith("[Kampfrunde]")) ? this.spiel.gedaechtnisFuer(post) : "";
         await this.meister.zug(
-          post.length ? `<stand>\n${this.spiel.kurzstand()}\n</stand>\n\n${[post.join("\n"), zugvorgabe(post, gelegenheit, ohneWurf, this.spiel.hatKarte)].filter(Boolean).join("\n\n")}` : undefined,
+          post.length ? `<stand>\n${this.spiel.kurzstand()}\n</stand>\n\n${[post.join("\n"), gedaechtnis, zugvorgabe(post, gelegenheit, ohneWurf, this.spiel.hatKarte)].filter(Boolean).join("\n\n")}` : undefined,
         );
       }
     } catch (err) {

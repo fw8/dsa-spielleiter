@@ -24,6 +24,7 @@ import { werteProbe } from "../regeln/probe.js";
 import { angriffshinweis, besteZurParade, waffenwerte } from "../regeln/waffen.js";
 import { augenverteilung, istMoeglichesErgebnis, parseWurf, wurfBereich } from "../regeln/wuerfel.js";
 import { erschaffeHeld, type HeldEingabe } from "./heldenerschaffung.js";
+import { genannte, merkzeile, saetzeUeber, type Merkart, type Merksatz } from "./gedaechtnis.js";
 import type { Speicher } from "./speicher.js";
 import { schlusstafel, type Schlusstafel } from "./schluss.js";
 
@@ -125,6 +126,11 @@ type Phase = "vorbereitung" | "spiel" | "beendet";
 /** Unter dieser Wahrscheinlichkeit warnt der Server vor einem Zauber. */
 const KAUM_AUSSICHT = 0.25;
 const ERINNERUNGEN_JE_ABENTEUER = 6;
+/** So viele Sätze aus dem Gedächtnis hängt der Server höchstens an eine Nachricht an den Spielleiter. */
+const MERKSAETZE_JE_ZUG = 6;
+const MERKSAETZE_ZUM_AUFTAKT = 15;
+/** Erst nach so vielen Zügen legt er denselben Satz wieder vor. */
+const MERKPAUSE = 15;
 
 interface Verwahrung {
   figurId: string;
@@ -214,6 +220,8 @@ interface Stand {
   zuegeOhneWurf?: number;
   /** Szenen, in denen die Gruppe gerastet hat (Hausregel "astralrast"). */
   rasten?: string[];
+  /** Gezählte Züge und wann welcher Satz des Gedächtnisses zuletzt beim Spielleiter war. */
+  vorgelegt?: { zug: number; saetze: Record<number, number> };
   /** Zauber mit kaum Aussicht, vor denen gewarnt wurde: Schlüssel aus Held, Zauber und Art des Opfers. */
   zauberwarnungen?: Record<string, "gewarnt" | "bestaetigt">;
 }
@@ -493,7 +501,7 @@ export class Spiel {
     this.stand.phase = "spiel";
     this.betrete(this.abenteuer.startSzeneId);
     this.stand.posteingang.push(
-      `[Spielbeginn] Eröffne das Abenteuer für die Gruppe. Meistersicht der Startszene:\n${JSON.stringify(this.meisterSicht())}`,
+      `[Spielbeginn] Eröffne das Abenteuer für die Gruppe. Meistersicht der Startszene:\n${JSON.stringify(this.meisterSicht())}${this.gedaechtnisZumAuftakt()}`,
     );
     this.ereignis("alle", { art: "system", text: `Das Abenteuer "${this.abenteuer.titel}" beginnt.` });
     this.speichere();
@@ -1737,6 +1745,93 @@ export class Spiel {
     ].filter(Boolean).join(" ");
   }
 
+  /** Hält eine Tatsache über Leute, Orte oder Gruppen fest, die auch im nächsten Abenteuer noch gilt. */
+  gedaechtnisNotieren(e: { ueber: string; art: Merkart; text: string; auch?: string[]; zu?: string; offen?: boolean; geheim?: boolean; ersetzt?: number }): string {
+    const text = e.text.trim();
+    const wunsch = e.ueber.trim();
+    if (!text || !wunsch) throw new Error("Es fehlt der Name oder der Text.");
+    const alle = this.speicher.gedaechtnis();
+    if (e.ersetzt !== undefined && !alle.some((s) => s.id === e.ersetzt)) throw new Error(`Einen Satz Nr. ${e.ersetzt} gibt es im Gedächtnis nicht.`);
+    // Dieselbe Schreibweise wie bisher, sonst zerfällt eine Person in zwei.
+    const bekannt = (name: string) => alle.find((s) => [s.ueber, ...(s.auch ?? [])].some((n) => gleichnamig(n, name)))?.ueber ?? name;
+    const ueber = bekannt(wunsch);
+    if (this.stand.figuren.some((f) => gleichnamig(f.name, ueber))) throw new Error(`${ueber} ist ein Held. Was Helden erleben, gehört in erinnerung_notieren; ein Verhältnis zu jemandem notierst du über diese Person, mit zu: ${ueber}.`);
+    if (alle.some((s) => s.ueber === ueber && gleichnamig(s.text, text))) return "Steht schon im Gedächtnis.";
+    const auch = [...(e.auch ?? []), ...(ueber !== wunsch ? [wunsch] : [])].map((n) => n.trim()).filter((n) => n && n !== ueber);
+    const id = this.speicher.merke({
+      ueber,
+      art: e.art,
+      text,
+      abenteuer: this.abenteuer.titel,
+      ...(auch.length ? { auch } : {}),
+      ...(e.zu?.trim() ? { zu: bekannt(e.zu.trim()) } : {}),
+      ...(e.offen ? { offen: true } : {}),
+      ...(e.geheim ? { geheim: true } : {}),
+    });
+    if (e.ersetzt !== undefined) this.speicher.verwerfe(e.ersetzt);
+    this.legeVor([id]);
+    this.speichere();
+    return `Gemerkt als Nr. ${id}${e.ersetzt !== undefined ? `, Nr. ${e.ersetzt} gilt nicht mehr` : ""}.`;
+  }
+
+  gedaechtnisNachschlagen(suche: string): string {
+    const alle = this.speicher.gedaechtnis();
+    if (!alle.length) return "Das Gedächtnis ist noch leer.";
+    const namen = genannte(alle, suche, this.heldennamen());
+    const treffer = saetzeUeber(alle, namen);
+    const begriff = suche.trim().toLocaleLowerCase("de");
+    if (begriff) treffer.push(...alle.filter((s) => !treffer.includes(s) && `${s.ueber} ${s.zu ?? ""} ${s.text}`.toLocaleLowerCase("de").includes(begriff)));
+    if (!treffer.length) return `Dazu steht nichts im Gedächtnis. Bekannt sind: ${[...new Set(alle.map((s) => s.ueber))].join(", ")}.`;
+    this.legeVor(treffer.map((s) => s.id));
+    this.speichere();
+    return treffer.map(merkzeile).join("\n");
+  }
+
+  /** Übernimmt das Gedächtnis eines früheren Spiels, bevor dieses beginnt. */
+  gedaechtnisUebernehmen(saetze: readonly Omit<Merksatz, "id">[]): void {
+    if (this.stand.phase !== "vorbereitung") throw new Error("Das Gedächtnis lässt sich nur vor dem Spielbeginn übernehmen.");
+    for (const satz of saetze) this.speicher.merke({ ...satz, id: undefined } as Omit<Merksatz, "id">);
+  }
+
+  private heldennamen = (): string[] => this.stand.figuren.map((f) => f.name);
+
+  private legeVor(ids: number[]): void {
+    const v = (this.stand.vorgelegt ??= { zug: 0, saetze: {} });
+    for (const id of ids) v.saetze[id] = v.zug;
+  }
+
+  /**
+   * Was der Spielleiter zu den Ansagen, zum Ort und zu den Anwesenden wissen sollte. Der Server legt es ihm von selbst
+   * vor: Ein Werkzeug, an das er erst denken müsste, bliebe im Eifer des Spiels liegen.
+   */
+  gedaechtnisFuer(post: readonly string[]): string {
+    const alle = this.speicher.gedaechtnis();
+    if (!alle.length) return "";
+    const v = (this.stand.vorgelegt ??= { zug: 0, saetze: {} });
+    v.zug++;
+    const hier = this.stand.npcs.filter((n) => n.szeneId === this.stand.aktuelleSzeneId).map((n) => n.name);
+    // Der Auftakt enthält die ganze Meistersicht samt Gedächtnis und braucht nichts mehr.
+    const text = [...post.filter((p) => !p.startsWith("[Spielbeginn]")), this.szene(this.stand.aktuelleSzeneId).titel, ...hier].join(" . ");
+    const dran = saetzeUeber(alle, genannte(alle, text, this.heldennamen()))
+      .filter((s) => v.saetze[s.id] === undefined || v.zug - v.saetze[s.id]! >= MERKPAUSE)
+      .slice(0, MERKSAETZE_JE_ZUG);
+    this.legeVor(dran.map((s) => s.id));
+    this.speichere();
+    return dran.length ? `<gedaechtnis>\n${dran.map(merkzeile).join("\n")}\n</gedaechtnis>` : "";
+  }
+
+  /** Zum Auftakt: wen und was die Gruppe von früher kennt, dazu alles Offene und was in diesem Abenteuer vorkommt. */
+  private gedaechtnisZumAuftakt(): string {
+    const alle = this.speicher.gedaechtnis();
+    if (!alle.length) return "";
+    const a = this.abenteuer;
+    const text = [a.titel, a.hintergrund, ...a.szenen.map((s) => s.titel), ...a.npcs.map((n) => n.name)].join(" . ");
+    const passend = saetzeUeber(alle, genannte(alle, text, this.heldennamen()));
+    const zeilen = [...new Set([...passend, ...alle.filter((s) => s.offen).reverse()])].slice(0, MERKSAETZE_ZUM_AUFTAKT);
+    this.legeVor(zeilen.map((s) => s.id));
+    return `\n\n<gedaechtnis>\nAus früheren Abenteuern bekannt: ${[...new Set(alle.map((s) => s.ueber))].join(", ")}. Mehr dazu mit gedaechtnis_nachschlagen.${zeilen.length ? `\n${zeilen.map(merkzeile).join("\n")}` : ""}\n</gedaechtnis>`;
+  }
+
   chronikNotiz(text: string): string {
     this.stand.chronik.push(text);
     this.speichere();
@@ -1761,7 +1856,7 @@ export class Spiel {
       this.stand.schluss = "vorgemerkt";
       this.speichere();
       const besitz = this.stand.figuren.map((f) => `${f.name}: ${f.silbertaler} Silbertaler${f.inventar.map((g) => `, ${g.anzahl} ${g.name}`).join("")}`);
-      return `Noch nicht abgeschlossen, nur vorgemerkt: Die Spieler sollen das Ende mitgestalten. Die ${punkte} Abenteuerpunkte je Held für das bestandene Abenteuer bucht der Server beim Abschließen, buche sie nicht selbst. Vergib jetzt die Belohnung (${belohnung}) und erzähle die Schlussszene, ohne sie zu beenden. Frage dann, wie die gemeinsame Beute geteilt wird, falls das noch offen ist, und was die Helden noch tun oder sagen wollen. Halte mit erinnerung_notieren fest, was jedem Helden aus diesem Abenteuer bleibt und noch nicht notiert ist. Buche die Teilung, wenn sie geantwortet haben, und rufe dann abenteuer_abschliessen noch einmal auf.\nBesitz: ${besitz.join("; ")}`;
+      return `Noch nicht abgeschlossen, nur vorgemerkt: Die Spieler sollen das Ende mitgestalten. Die ${punkte} Abenteuerpunkte je Held für das bestandene Abenteuer bucht der Server beim Abschließen, buche sie nicht selbst. Vergib jetzt die Belohnung (${belohnung}) und erzähle die Schlussszene, ohne sie zu beenden. Frage dann, wie die gemeinsame Beute geteilt wird, falls das noch offen ist, und was die Helden noch tun oder sagen wollen. Halte mit erinnerung_notieren fest, was jedem Helden aus diesem Abenteuer bleibt und noch nicht notiert ist, und mit gedaechtnis_notieren, was über Leute, Orte und offene Versprechen im nächsten Abenteuer noch gilt. Buche die Teilung, wenn sie geantwortet haben, und rufe dann abenteuer_abschliessen noch einmal auf.\nBesitz: ${besitz.join("; ")}`;
     }
     const zeilen = figuren.map((f) =>
       this.wertAendern(f.id, "abenteuerpunkte", punkte, "Abenteuer bestanden"),

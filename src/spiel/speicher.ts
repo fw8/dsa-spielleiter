@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import type { Ereignis, EreignisInhalt } from "../modell.js";
+import type { Merksatz } from "./gedaechtnis.js";
 
 // node:sqlite ist in Node 22 eingebaut. Über require geladen, weil Vite/Vitest
 // den Bezeichner sonst nicht als eingebautes Modul erkennt.
@@ -35,6 +36,7 @@ export class Speicher {
       CREATE TABLE IF NOT EXISTS verlauf (id INTEGER PRIMARY KEY AUTOINCREMENT, json TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS verbesserung (
         id INTEGER PRIMARY KEY AUTOINCREMENT, zeit TEXT NOT NULL, ereignis INTEGER NOT NULL, json TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS gedaechtnis (id INTEGER PRIMARY KEY AUTOINCREMENT, ueber TEXT NOT NULL, json TEXT NOT NULL);
     `);
   }
 
@@ -88,6 +90,21 @@ export class Speicher {
       json: string;
     }[];
     return zeilen.map((z) => ({ id: z.id, zeit: z.zeit, ereignisId: z.ereignis, ...JSON.parse(z.json) }) as Verbesserung);
+  }
+
+  /** Das Kampagnengedächtnis in der Reihenfolge, in der es entstand; ohne Überholtes. */
+  gedaechtnis(): Merksatz[] {
+    const zeilen = this.db.prepare("SELECT id, json FROM gedaechtnis ORDER BY id").all() as { id: number; json: string }[];
+    return zeilen.map((z) => ({ ...(JSON.parse(z.json) as Omit<Merksatz, "id">), id: z.id })).filter((s) => !s.ueberholt);
+  }
+
+  merke({ ...satz }: Omit<Merksatz, "id">): number {
+    return Number(this.db.prepare("INSERT INTO gedaechtnis (ueber, json) VALUES (?, ?)").run(satz.ueber, JSON.stringify(satz)).lastInsertRowid);
+  }
+
+  /** Der Satz gilt nicht mehr. Er bleibt in der Datei, taucht im Spiel aber nicht mehr auf. */
+  verwerfe(id: number): void {
+    this.db.prepare("UPDATE gedaechtnis SET json = json_set(json, '$.ueberholt', json('true')) WHERE id = ?").run(id);
   }
 
   /** Gesprächsverlauf mit dem LLM; wird nur angehängt, nie umgeschrieben. */

@@ -21,11 +21,13 @@ import { hausregelFuer, liesHausregel, mitHausregel } from "../regeln/hausregel.
 import { ladeRegelwerk } from "../regeln/laden.js";
 import { zauberVon } from "../regeln/regelwerk.js";
 import { zustand } from "../regeln/helden.js";
+import { merkzeile } from "../spiel/gedaechtnis.js";
 import { Runde } from "../spiel/runde.js";
 import { Speicher } from "../spiel/speicher.js";
 import { Spiel } from "../spiel/spiel.js";
 import { bindeAnAbenteuer } from "../spiel/zuordnung.js";
-import { heldenAus, ruesteAus } from "./gruppe.js";
+import { gruppeAus } from "../spiel/uebernahme.js";
+import { ruesteAus } from "./gruppe.js";
 
 const { values: o } = parseArgs({
   options: {
@@ -249,8 +251,11 @@ function uebernimm(helden: Figur[]): Teilnehmer[] {
 
 const tisch = new Map<string, Teilnehmer>();
 if (spiel.phase === "vorbereitung") {
-  if (o.helden) ablage.runde = uebernimm(heldenAus(o.helden));
-  else for (const p of RUNDE) {
+  if (o.helden) {
+    const gruppe = gruppeAus(o.helden);
+    ablage.runde = uebernimm(gruppe.helden.map((h) => h.figur));
+    spiel.gedaechtnisUebernehmen(gruppe.gedaechtnis);
+  } else for (const p of RUNDE) {
     const s = spiel.spielerAnlegen(p.spieler);
     spiel.heldErschaffen(s.id, ruesteAus({ name: p.held, heldentyp: p.typ, wuerfe: p.wuerfe, startkapitalWurf: 4 }));
   }
@@ -333,7 +338,7 @@ Werkzeuge: ${Object.entries(ablage.werkzeuge).sort((x, y) => y[1] - x[1]).map(([
 
 writeFileSync(
   join(ordner, "bericht.md"),
-  `# Testrunde: ${abenteuer.titel}\n\n**Achtung, Spoiler.**\n\n${zahlen}\n\n## Rückmeldungen der Spieler\n\n${rueckmeldungen.join("\n")}\n\n## Verbesserungslog\n\n${verbesserungen.map((v) => `- [${v.bereich}, ${v.szeneId}] ${v.gefehlt}${v.vorschlag ? ` Vorschlag: ${v.vorschlag}` : ""}`).join("\n")}\n`,
+  `# Testrunde: ${abenteuer.titel}\n\n**Achtung, Spoiler.**\n\n${zahlen}\n\n## Rückmeldungen der Spieler\n\n${rueckmeldungen.join("\n")}\n\n## Gedächtnis der Kampagne\n\n${speicher.gedaechtnis().map(merkzeile).join("\n")}\n\n## Verbesserungslog\n\n${verbesserungen.map((v) => `- [${v.bereich}, ${v.szeneId}] ${v.gefehlt}${v.vorschlag ? ` Vorschlag: ${v.vorschlag}` : ""}`).join("\n")}\n`,
 );
 writeFileSync(
   join(ordner, "mitschrift.md"),

@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { ENTFERNUNGEN, ZIELGROESSEN, type Entfernung, type Zielgroesse } from "../regeln/regelwerk.js";
+import { MERKARTEN } from "../spiel/gedaechtnis.js";
 import { AENDERBARE_FELDER, PROBENWERTE, type Spiel } from "../spiel/spiel.js";
 
 type Schema = { type: "string" | "integer" | "boolean"; description: string; enum?: readonly string[] };
@@ -317,6 +318,30 @@ export const WERKZEUGE: Werkzeug[] = [
     },
     pflicht: ["helden", "text"],
     aufruf: (s, e) => s.erinnerungNotieren(liste(e.helden), e.text, e.lehre, e.geheim),
+  },
+  {
+    name: "gedaechtnis_notieren",
+    beschreibung:
+      "Merkt sich über dieses Abenteuer hinaus eine Tatsache über eine Person, einen Ort oder eine Gruppe: wie jemand zu den Helden steht, was versprochen, geschuldet oder angedroht ist, was sich an einem Ort dauerhaft geändert hat, wer tot ist oder entkam. Je Aufruf eine Tatsache. Nur, was in einem späteren Abenteuer noch zählt; für den Rest gibt es chronik_notiz, für Erlebnisse der Helden erinnerung_notieren.",
+    felder: {
+      ueber: text('Name der Person, des Orts oder der Gruppe, immer gleich geschrieben: "Alrik Brandner", "Gasthof zur Mühle". Kein Held'),
+      art: { type: "string", description: "Worum es geht", enum: MERKARTEN },
+      text: text("Die Tatsache, ein bis zwei Sätze, aus sich heraus verständlich, mit Namen"),
+      auch: text('Andere Namen, unter denen am Tisch davon die Rede ist, mit Komma: "der Müller, Meister Brandner"'),
+      zu: text("Bei einer Beziehung: zu wem, etwa der Name eines Helden oder einer anderen Person"),
+      offen: schalter("true: steht noch aus, etwa ein Versprechen, eine Schuld, eine Drohung, ein Rätsel"),
+      geheim: schalter("true: Die Helden wissen es nicht"),
+      ersetzt: zahl("Nummer eines früheren Satzes, der damit nicht mehr gilt, etwa weil das Versprechen eingelöst ist"),
+    },
+    pflicht: ["ueber", "art", "text"],
+    aufruf: (s, e) => s.gedaechtnisNotieren({ ueber: e.ueber, art: e.art, text: e.text, auch: liste(e.auch), zu: e.zu, offen: e.offen, geheim: e.geheim, ersetzt: e.ersetzt }),
+  },
+  {
+    name: "gedaechtnis_nachschlagen",
+    beschreibung: "Sucht im Gedächtnis der Kampagne nach einer Person, einem Ort oder einem Stichwort. Das Wichtigste zu genannten Namen legt dir der Server von selbst vor.",
+    felder: { suche: text("Name oder ein Stichwort") },
+    pflicht: ["suche"],
+    aufruf: (s, e) => s.gedaechtnisNachschlagen(e.suche),
   },
   {
     name: "verbesserung_notieren",
