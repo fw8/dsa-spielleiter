@@ -689,6 +689,46 @@ describe("Spielleiter über Claude Code", () => {
   });
 });
 
+describe("Schnellwahl", () => {
+  const mitWaechter = (bedingung?: string): Abenteuer => ({
+    ...ABENTEUER,
+    szenen: ABENTEUER.szenen.map((s) => (s.id === "keller" ? { ...s, npcs: s.npcs.map((n) => ({ ...n, bedingung })) } : s)),
+  });
+
+  it("nennt Figuren erst, wenn die Runde von ihnen gehört hat, und zuerst ohne ihre Zahl", () => {
+    const { spiel, anna } = aufbau();
+    const ziele = () => spiel.spielerSicht(anna.id).figurenHier;
+    spiel.szeneWechseln("keller");
+    expect(ziele()).toEqual([]);
+    spiel.aktion(anna.id, "Ist hier eine Riesenratte?"); // Raten verrät nichts
+    spiel.erzaehle("Ein Riesenrattenfell liegt hier.");
+    expect(ziele()).toEqual([]);
+    spiel.erzaehle("Zwei Augenpaare: Riesenratten!");
+    expect(ziele()).toEqual(["Riesenratte"]);
+    spiel.erzaehle("Riesenratte 2 faucht.");
+    expect(ziele()).toEqual(["Riesenratte", "Riesenratte 2"]);
+    spiel.szeneWechseln("stube");
+    expect(ziele()).toEqual([]);
+  });
+
+  it("verrät Figuren nicht, die nur unter einer Bedingung auftreten", () => {
+    const { spiel, anna } = aufbau([], mitWaechter("GEHEIM: nur bei Lärm"));
+    spiel.szeneWechseln("keller");
+    spiel.erzaehle("Von einer Riesenratte keine Spur.");
+    expect(spiel.spielerSicht(anna.id).figurenHier).toEqual([]);
+  });
+
+  it("meldet einen Kampf, solange ein Gegner steht und die Gruppe dort ist", () => {
+    const { spiel, anna, alrik } = aufbau([19, 19]);
+    spiel.szeneWechseln("keller");
+    expect(spiel.spielerSicht(anna.id).imKampf).toBe(false);
+    spiel.kampfrunde([], [{ npcId: "ratte_1", figurId: alrik.id }]);
+    expect(spiel.spielerSicht(anna.id)).toMatchObject({ imKampf: true, figurenHier: expect.arrayContaining(["Riesenratte 1"]) });
+    spiel.szeneWechseln("stube");
+    expect(spiel.spielerSicht(anna.id).imKampf).toBe(false);
+  });
+});
+
 describe("Bilder", () => {
   it("zeigt Szenen erst nach dem Betreten und Figuren erst dort, wo sie sind", () => {
     const { spiel } = aufbau();

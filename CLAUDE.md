@@ -175,6 +175,10 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Ansage, Knopf "Abwarten", oder einer sendet "Für alle". Würfe, Kampfrunden und Leitung gehen sofort durch. Der Tisch kann einmal weitermachen, ohne zu
   warten. Das Abwarten ist fester Betrieb, kein Schalter mehr (Entscheidung des Nutzers, 27.12.2026); nur Tests
   stellen es mit `abwartenSetzen` ab. In der `testrunde` zählt "PASSE" wie der Knopf "Abwarten".
+- Schnellwahl (seit 27.12.2026, Wunsch des Nutzers) in `web/src/Schnellwahl.tsx`: Knöpfe am Handy neben dem Freitext. "Angriff" und "Zaubern" füllen nur das
+  Textfeld, "Ich folge den anderen" und "Wie eben" (nur im Kampf) gehen sofort ab. Der Server rechnet sie aus der Lage, der Spielleiter schlägt nichts vor und
+  bekommt gewöhnlichen Text. Ziele (`figurenHier`) sind nur Figuren, die auf der Karte stehen, erzählt wurden oder gekämpft haben (`Stand.genannt`), sonst
+  verriete die Auswahl einen Hinterhalt; wer feindlich ist, steht nicht dabei.
 - Würfelkarten nach der Erzählung (seit 26.12.2026): Der Spielleiter fordert Würfe an, bevor er erzählt. `server.ts` zeigt Spielern und Tisch Karte
   und Verlaufszeile erst, wenn sein Zug zu Ende ist und jede Tischansicht mit eingeschaltetem Vorlesen fertig gelesen hat (Nachrichten `vorlesen`,
   `vorgelesen`; höchstens zwei Minuten). Die Leitung sieht sie sofort.

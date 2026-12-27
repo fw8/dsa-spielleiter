@@ -229,6 +229,13 @@ interface Stand {
   vorgelegt?: { zug: number; saetze: Record<number, number> };
   /** Zauber mit kaum Aussicht, vor denen gewarnt wurde: Schlüssel aus Held, Zauber und Art des Opfers. */
   zauberwarnungen?: Record<string, "gewarnt" | "bestaetigt">;
+  /**
+   * Figuren, von denen die Runde an diesem Ort schon gehört hat (Schlüssel: NPC-ID). `einzeln`: mit eigenem Namen
+   * ("Goblin 2"), sonst nur mit dem der Art; dann bleibt auch ihre Zahl offen.
+   */
+  genannt?: Record<string, { szeneId: string; einzeln: boolean }>;
+  /** Die Gegner der jüngsten Kampfrunde. */
+  letzteRunde?: { szeneId: string; npcs: string[] };
 }
 
 /** Ansage eines Spielers im Posteingang, im Unterschied zu Würfen und Meldungen des Servers. */
@@ -296,6 +303,10 @@ export interface SpielerSicht extends SichtBasis {
   last?: Last;
   /** Nur vor dem Spielbeginn. */
   markt?: Markt;
+  /** Für die Schnellwahl: Namen der Figuren hier, die die Runde schon kennt. Ob jemand feindlich ist, steht nicht dabei. */
+  figurenHier: string[];
+  /** Hier wurde gekämpft, und von den Gegnern steht noch jemand. */
+  imKampf: boolean;
 }
 export interface TischSicht extends SichtBasis {
   rolle: "tisch";
@@ -701,6 +712,7 @@ export class Spiel {
 
   erzaehle(text: string): void {
     this.ereignis("alle", { art: "erzaehlung", text });
+    this.speichere();
   }
 
   systemmeldung(text: string): void {
@@ -1210,6 +1222,7 @@ export class Spiel {
     const runde = this.stand.kampf;
     if (!runde) throw new Error("Es läuft keine Kampfrunde.");
     delete this.stand.kampf;
+    this.stand.letzteRunde = { szeneId: this.stand.aktuelleSzeneId, npcs: [...new Set([...runde.helden, ...runde.gegner].map((x) => x.npcId))] };
     const meister: string[] = [];
     const melde = (oeffentlich: string, fuerMeister = oeffentlich, figurId?: string) => {
       this.ereignis("alle", { art: "wurf", figurId, text: oeffentlich });
@@ -2262,7 +2275,49 @@ export class Spiel {
       figur,
       last: figur && lastVon(figur, this.stand.figuren),
       markt: figur && this.stand.phase === "vorbereitung" ? marktFuer(figur) : undefined,
+      figurenHier: this.figurenHier(),
+      imKampf: this.imKampf,
     };
+  }
+
+  /**
+   * Wen die Spieler hier als Ziel auswählen können. In der Szene zu sein genügt nicht, sonst verriete die Auswahl
+   * einen Hinterhalt: Die Figur steht auf der Karte, wurde erzählt oder hat schon gekämpft.
+   */
+  private figurenHier(): string[] {
+    const hier = this.stand.aktuelleSzeneId;
+    const namen = this.stand.npcs
+      .filter((n) => n.szeneId === hier && (n.lebensenergie?.aktuell ?? 1) > 0)
+      .flatMap((n) => {
+        const genannt = this.stand.genannt?.[n.id];
+        if (this.stand.positionen?.[n.id] || (genannt?.szeneId === hier && genannt.einzeln)) return [n.name];
+        return genannt?.szeneId === hier ? [this.vorlage(n.vorlageId).name] : [];
+      });
+    return [...new Set(namen)];
+  }
+
+  private get imKampf(): boolean {
+    const r = this.stand.letzteRunde;
+    return (
+      this.stand.phase === "spiel" && r?.szeneId === this.stand.aktuelleSzeneId &&
+      this.stand.npcs.some((n) => r.npcs.includes(n.id) && n.szeneId === r.szeneId && (n.lebensenergie?.aktuell ?? 1) > 0)
+    );
+  }
+
+  /** Merkt sich, welche Figuren dieser Szene in einem Text vorkommen, den alle lesen. */
+  private merkeGenannte(text: string, erzaehlt: boolean): void {
+    // Beugungen gelten mit: "Goblins", "dem Räuber", "den Räubern". Eine Zahl dahinter gehört zum Namen.
+    const kommtVor = (name: string) =>
+      new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${/\d$/.test(name) ? "" : "(?:e?[ns]|e)?"}(?![\\p{L}\\p{N}])`, "u").test(text);
+    for (const n of this.stand.npcs) {
+      const { aktuelleSzeneId: szeneId, genannt } = this.stand;
+      if (n.szeneId !== szeneId || (genannt?.[n.id]?.szeneId === szeneId && genannt[n.id]!.einzeln)) continue;
+      const art = this.vorlage(n.vorlageId).name;
+      const einzeln = kommtVor(n.name);
+      // Wer nur unter einer Bedingung auftritt, zählt erst, wenn er wirklich mitmischt, nicht schon im Erzähltext.
+      if ((n.bedingung && erzaehlt) || !(einzeln || kommtVor(art))) continue;
+      this.stand.genannt = { ...genannt, [n.id]: { szeneId, einzeln } };
+    }
   }
 
   tischSicht(): TischSicht {
@@ -2496,6 +2551,9 @@ export class Spiel {
   private ereignis(sichtbarFuer: Ereignis["sichtbarFuer"], inhalt: EreignisInhalt): void {
     // Erst speichern: bei `?.()` ohne Zuhörer würde das Argument gar nicht ausgewertet.
     const e = this.speicher.haengeEreignisAn(sichtbarFuer, inhalt);
+    // Offene Würfelkarten (`anforderung`) zählen nicht: Der Server hält sie zurück, bis zu Ende erzählt ist.
+    // Ansagen auch nicht, sonst ließe sich durch Raten herausfinden, wer hier ist.
+    if (sichtbarFuer === "alle" && (inhalt.art === "erzaehlung" || inhalt.art === "wurf")) this.merkeGenannte(inhalt.text, inhalt.art === "erzaehlung");
     this.beiEreignis?.(e);
   }
 

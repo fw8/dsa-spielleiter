@@ -11,6 +11,7 @@ import { KILO_JE_UNZE, lastfolgen, type Last } from "../../src/regeln/last.js";
 import type { Markt } from "../../src/regeln/markt.js";
 import { zauberVon } from "../../src/regeln/regelwerk.js";
 import { Erschaffung } from "./Erschaffung.js";
+import { FOLGEN, Schnellwahl } from "./Schnellwahl.js";
 import { EIGENSCHAFT_NAMEN, TYP_NAMEN, ZUSTAND_NAMEN } from "./namen.js";
 import { gibTonFrei, tonKontext, wuerfelklang } from "./klang.js";
 import { useVerbindung, type Verbindung } from "./verbindung.js";
@@ -43,6 +44,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
   const [reiter, setReiter] = useState<"geschehen" | "held" | "karte">("geschehen");
   const [ganzeKarte, setGanzeKarte] = useState(false);
   const [text, setText] = useState("");
+  const eingabe = useRef<HTMLTextAreaElement>(null);
   const bildschau = useBildschau();
   const figur = sicht.figur;
   // Der alte Held beim Öffnen des Formulars: Es bleibt offen, bis der Server einen neuen geliefert hat.
@@ -91,7 +93,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
           <Kurzwert name="PA" wert={figur.parade} />
           <Kurzwert name="RS" wert={figur.ruestungsschutz} />
           <span className="kurzwaffe">
-            {figur.waffen.length ? figur.waffen.map((w) => `${w.name} ${waffenwerte(w)}`).join(", ") : "unbewaffnet"}
+            {figur.waffen.length ? figur.waffen.map((w) => `${w.name} ${waffenwerte(w)}`).join(" · ") : "unbewaffnet"}
           </span>
         </div>
       </header>
@@ -154,7 +156,19 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
               abschicken();
             }}
           >
+            <Schnellwahl
+              sicht={sicht}
+              figur={figur}
+              letzteAnsage={v.ereignisse.findLast((e) => e.art === "aktion" && e.spielerId === sicht.spieler.id && e.text !== FOLGEN)}
+              gesperrt={v.beschaeftigt || (sicht.abwarten && meine !== "offen")}
+              fuelle={(ansage) => {
+                setText((alt) => (alt.trim() ? `${alt.trim()} ${ansage} ` : `${ansage} `));
+                eingabe.current?.focus();
+              }}
+              sende={(ansage) => v.sende({ typ: "aktion", text: ansage })}
+            />
             <textarea
+              ref={eingabe}
               rows={2}
               value={text}
               placeholder={`Was tut ${figur.name}?`}
