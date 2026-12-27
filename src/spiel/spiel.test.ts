@@ -158,6 +158,15 @@ describe("Würfe der Spieler", () => {
     expect(spiel.figurVon(ben.id)!.lebensenergie.aktuell).toBe(32 - (6 - 1));
   });
 
+  it("lässt Würfe und Schüsse eines NPC nicht parieren", () => {
+    const { spiel, ben, bela } = aufbau([3, 4]); // Attacke gelingt, 1W6+2 = 6
+    spiel.szeneWechseln("keller");
+    const r = fuehreWerkzeugAus(spiel, "npc_angriff", { npc: "ratte_2", held: bela.id, fern: true });
+    expect(r.text).toMatch(/wirft oder schießt auf Bela/);
+    expect(spiel.offeneAnforderungen).toEqual([]);
+    expect(spiel.figurVon(ben.id)!.lebensenergie.aktuell).toBe(32 - (6 - 1));
+  });
+
   it("verfehlt, wenn der NPC eine 19 würfelt", () => {
     const { spiel, bela } = aufbau([19]);
     spiel.szeneWechseln("keller");

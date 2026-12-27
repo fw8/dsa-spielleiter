@@ -168,14 +168,15 @@ export const WERKZEUGE: Werkzeug[] = [
   {
     name: "npc_angriff",
     beschreibung:
-      "Einzelner Angriff eines NPC außerhalb einer Kampfrunde (Hinterhalt, Falle mit Kampfwerten). Im laufenden Kampf nimm kampfrunde. Der Server würfelt Attacke und Trefferpunkte des NPC; gelingt die Attacke, würfelt der Spieler seine Parade.",
+      "Einzelner Angriff eines NPC außerhalb einer Kampfrunde (Hinterhalt, Falle mit Kampfwerten). Im laufenden Kampf nimm kampfrunde. Der Server würfelt Attacke und Trefferpunkte des NPC; gelingt die Attacke, würfelt der Spieler seine Parade, außer bei fern oder ohne_parade: Dann steht das Ergebnis sofort fest.",
     felder: {
       npc: NPC,
       held: HELD,
       ohne_parade: schalter("true, wenn der Held nicht parieren kann (hat in dieser Kampfrunde schon pariert)"),
+      fern: schalter("true, wenn der NPC wirft oder schießt (Beil, Speer, Pfeil): Das lässt sich nicht parieren"),
     },
     pflicht: ["npc", "held"],
-    aufruf: (s, e) => s.npcAngriff(e.npc, e.held, e.ohne_parade),
+    aufruf: (s, e) => s.npcAngriff(e.npc, e.held, e.ohne_parade, e.fern),
   },
   {
     name: "meisterwurf",

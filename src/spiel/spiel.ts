@@ -976,21 +976,23 @@ export class Spiel {
   }
 
   /** Ein NPC greift einen Helden an: der Server würfelt für den NPC, der Spieler pariert selbst. */
-  npcAngriff(npcId: string, figurId: string, ohneParade = false): string {
+  npcAngriff(npcId: string, figurId: string, ohneParade = false, fern = false): string {
     const npc = this.npc(npcId);
     const figur = this.figur(figurId);
     const werte = this.werte(npc);
     if ((npc.lebensenergie?.aktuell ?? 1) <= 0) throw new Error(`${npc.name} ist besiegt.`);
-    if (this.haeltSchusswaffe(figur)) ohneParade = true;
+    // Schüsse und Würfe lassen sich nicht parieren (eigene Festlegung, wie bei den Fernwaffen der Helden).
+    if (fern || this.haeltSchusswaffe(figur)) ohneParade = true;
+    const greiftAn = fern ? `${npc.name} wirft oder schießt auf ${figur.name}` : `${npc.name} greift ${figur.name} an`;
     this.macheHaendeFrei([figurId]);
     const attacke = werteProbe(werte.attacke, this.zufall(20));
     if (!attacke.gelungen) {
-      const text = `${npc.name} greift ${figur.name} an und verfehlt.`;
+      const text = `${greiftAn} und verfehlt.`;
       this.ereignis("alle", { art: "wurf", figurId, text });
       return text;
     }
     if (ohneParade || zustand(figur.lebensenergie.aktuell) !== "handlungsfaehig") {
-      const text = `${npc.name} greift ${figur.name} an. ${this.npcTrifft(npc, figur)}`;
+      const text = `${greiftAn}. ${this.npcTrifft(npc, figur)}`;
       this.ereignis("alle", { art: "wurf", figurId, text });
       this.speichere();
       return text;

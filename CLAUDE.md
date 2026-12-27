@@ -229,7 +229,7 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
 - Fernwaffen (seit 27.12.2026, "Das Buch der Regeln" S. 40/41, dort freiwillige Zusatzregel): `src/regeln/fernkampf.ts`, Tabellen nur lokal in `regelwerk.json`
   (`fernwaffen`). Geschicklichkeitsprobe mit Zuschlag nach Entfernung und Zielgröße, die nennt der Spielleiter (`kampfrunde` Feld `fern`, `attacke_anfordern`,
   `waffe_bereithalten`). Das Ziel darf der Spieler offen lassen, dann wählt der Spielleiter eines mit freiem Schussfeld (Wunsch des Nutzers). `Stand.schuetzen` zählt das Laden. Mit Bogen in der Hand keine Parade, Waffenwechsel kostet eine Runde. Eigene Festlegungen: Schüsse und
-  Würfe lassen sich nicht parieren, in der letzten Laderunde fällt der Schuss schon, Pfeile sind verbraucht. Die Kampfsimulation rechnet nur Nahkampf.
+  Würfe lassen sich nicht parieren (bei NPCs `npc_angriff` mit `fern`), in der letzten Laderunde fällt der Schuss schon, Pfeile sind verbraucht. Die Kampfsimulation rechnet nur Nahkampf.
 - Markt (seit 27.12.2026): Am Handy, nur vor dem Spielbeginn (`src/regeln/markt.ts`, `Spiel.handeln`): Kauf zu Listenpreisen, Verkauf zum halben (eigene
   Festlegung). 1 Dukaten = 10 Silbertaler = 100 Heller ("Das Buch der Regeln" S. 29).
 - Weitere Regelscans (seit 26.12.2026) in `material/regelwerk/`: "Das Buch der Regeln" (Basis-Spiel) und "Das Buch der Regeln II" (Ausbau-Spiel),
