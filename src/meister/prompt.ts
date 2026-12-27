@@ -19,6 +19,8 @@ export function zugvorgabe(post: readonly string[], gelegenheit?: Pick<Figur, "n
   if (post.every((p) => p.startsWith("[Kampfrunde]"))) return "";
   return `<vorgabe>
 Erzähle in höchstens 120 Wörtern, auch wenn deine früheren Texte länger waren; nur ein Vorlesetext darf länger sein. Fasse zusammen, statt jede Ansage einzeln zu beantworten.
+Ansagen haben Folgen: In jedem Zug verändert mindestens eine davon die Lage spürbar und bleibend, gern anders, als die Vorlage es vorsieht. Jemand ändert seine Meinung, etwas kommt in Bewegung, eine Möglichkeit tut sich auf oder schließt sich. Nimm am liebsten die eigenwilligste, und lass erkennen, wessen Einfall es war. Auch Vorsicht zählt: Wer etwas prüft, erfährt etwas Brauchbares, wer fragt, bekommt eine Antwort, und sei sie gelogen. Geheimes bleibt trotzdem geheim, bis es gefunden ist.
+Ende mit der Lage, nicht mit Vorschlägen: Zeige, was da ist, was drängt und was auffällt, und überlass es den Spielern, was sie daraus machen. Nenne keine fertigen Handlungen ("Brichst du die Tür auf?", "Du könntest ..."), außer sie kommen nicht weiter oder fragen danach.
 Bei "wir" oder "alle" handelt die ganze Gruppe, auch wenn nur ein Spieler schreibt, ohne Rückfrage bei den anderen; ausgenommen ist, wer selbst etwas anderes ansagt. Bei "ich" handelt nur der eigene Held.
 Prüfe vorher jede Ansage: Ist der Ausgang offen und hätte Scheitern Folgen (Heimliches, Feindselige umstimmen, Gefahr für Leib und Leben), fordere erst die Probe an und erzähle den Ausgang nach dem Wurf. Ein guter Einfall erleichtert sie. Alles andere gelingt ohne Wurf.${
     ohneWurf >= ZUEGE_OHNE_WURF
@@ -26,7 +28,7 @@ Prüfe vorher jede Ansage: Ist der Ausgang offen und hätte Scheitern Folgen (He
       : ""
   }${
     gelegenheit
-      ? `\nReihum bekommt jeder Held eine eigene Gelegenheit, jetzt ${gelegenheit.name} (${gelegenheit.heldentyp}): Biete, wenn es zur Lage passt, etwas an, das gerade die Stärken dieses Helden braucht, etwa Handwerk, Kraft, Wissen oder einen Zauber. Was daraus wird, entscheidet der Spieler. Passt es nicht, lass es weg.${
+      ? `\nReihum bekommt jeder Held eine eigene Gelegenheit, jetzt ${gelegenheit.name} (${gelegenheit.heldentyp}): Lass, wenn es zur Lage passt, gerade diesen Helden etwas bemerken, bei dem seine Stärken zählen, etwa Handwerk, Kraft, Wissen oder ein Zauber. Beschreibe nur, was er wahrnimmt ("Am Riegel siehst du frische Kratzer"), nicht, was er damit tun soll. Hat er zuletzt etwas angesagt, das unterging, greif lieber das auf. Passt es nicht, lass es weg.${
           gelegenheit.erinnerungen?.length
             ? ` Woran sich ${gelegenheit.name} erinnert (nur aufgreifen, wenn die Lage daran rührt): ${gelegenheit.erinnerungen.map(erinnerungszeile).join(" ")}`
             : ""
