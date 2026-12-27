@@ -4,9 +4,19 @@ let kontext: AudioContext | undefined;
 /** Browser geben Ton erst nach einer Bedienung frei; der erste Tipp auf der Seite reicht. */
 export function gibTonFrei(): void {
   kontext ??= new AudioContext();
-  if (kontext.state === "suspended") void kontext.resume();
+  // Nicht nur "suspended": iPhone und iPad melden nach einem Anruf oder Sperren "interrupted".
+  if (kontext.state !== "running" && kontext.state !== "closed") kontext.resume().catch(() => undefined);
 }
-if (typeof window !== "undefined") window.addEventListener("pointerdown", gibTonFrei, { passive: true });
+// Nicht jeder Browser wertet jedes dieser Ereignisse als Bedienung (Safari etwa erst das Loslassen).
+if (typeof window !== "undefined") {
+  for (const art of ["pointerdown", "pointerup", "click", "keydown"]) window.addEventListener(art, gibTonFrei, { passive: true });
+}
+
+/** Der gemeinsame Tonausgang der Seite, auch für das Vorlesen. Läuft er einmal, bleibt er frei. */
+export function tonKontext(): AudioContext {
+  kontext ??= new AudioContext();
+  return kontext;
+}
 
 export function wuerfelklang(): void {
   const k = kontext;

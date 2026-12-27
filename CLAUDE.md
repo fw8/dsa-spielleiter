@@ -103,7 +103,8 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Der Spielserver startet ihn als Kindprozess mit dem Python aus `DSA_SPRACHE_PYTHON`. `src/sprache/vorleser.ts` teilt jede Erzählung in Sätze,
   lässt sie nacheinander sprechen und reicht den Ton unter `/sprache/<ereignis>/<n>` an
   die Tischansicht. Vorlesen ist dort nach jedem Laden an (Wunsch des Nutzers, 27.12.2026); verlangt der Browser erst eine
-  Bedienung, gibt der erste Tipp irgendwo auf der Seite den Ton frei, bis dahin gilt die Ansicht dem Server als stumm. Private Nachrichten werden nie
+  Bedienung, gibt der erste Tipp irgendwo auf der Seite den Ton frei, bis dahin gilt die Ansicht dem Server als stumm. Gespielt wird über Web Audio
+  (gemeinsamer Tonausgang in `web/src/klang.ts`), nicht über ein `<audio>`-Element: Damit musste das Vorlesen nach jeder Runde neu eingeschaltet werden. Private Nachrichten werden nie
   gesprochen. Aussprachetabelle optional in `material/aufbereitet/aussprache.tsv`
   (Name, Tab, Sprechweise). Gemessen: 5 s Ton in etwa 4 s.
 - Kampf (seit 23.12.2026): Werkzeug `kampfrunde` bündelt eine ganze Runde. Der Server würfelt

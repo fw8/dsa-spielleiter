@@ -12,7 +12,7 @@ import type { Markt } from "../../src/regeln/markt.js";
 import { zauberVon } from "../../src/regeln/regelwerk.js";
 import { Erschaffung } from "./Erschaffung.js";
 import { EIGENSCHAFT_NAMEN, TYP_NAMEN, ZUSTAND_NAMEN } from "./namen.js";
-import { gibTonFrei, wuerfelklang } from "./klang.js";
+import { gibTonFrei, tonKontext, wuerfelklang } from "./klang.js";
 import { useVerbindung, type Verbindung } from "./verbindung.js";
 
 export function App() {
@@ -846,18 +846,21 @@ function Seitenleiste({
 /**
  * Spielt die Tonstücke einer Erzählung nacheinander ab. Das Vorlesen ist nach jedem Laden eingeschaltet.
  * Browser erlauben Ton oft erst nach einer Bedienung der Seite: Bis dahin ist es `an`, aber nicht `frei`,
- * und der erste Tipp oder Tastendruck irgendwo auf der Seite gibt den Ton frei.
+ * und der erste Tipp oder Tastendruck irgendwo auf der Seite gibt den Ton frei (`klang.ts`).
+ * Gespielt wird über den Tonausgang der Seite (Web Audio), nicht über ein <audio>-Element: Dessen Freigabe
+ * galt in manchen Browsern nur für ein Stück, dann musste das Vorlesen nach jeder Runde neu eingeschaltet werden.
  */
-const STILLE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
-
 function useVorlesen(v: Verbindung) {
   const [an, setAn] = useState(true);
   const [frei, setFrei] = useState(false);
   const [spricht, setSpricht] = useState(false);
-  const spieler = useRef<HTMLAudioElement | null>(null);
+  const freiSeit = useRef(0);
   const schlange = useRef<string[]>([]);
-  // Eigener Merker: `audio.paused` sagt nach dem Ende eines Stücks nicht in jedem Browser dasselbe.
   const laeuft = useRef(false);
+  const quelle = useRef<AudioBufferSourceNode | null>(null);
+  /** Zählt bei jedem Abbruch weiter; was zu einem älteren Lauf gehört, spielt nicht mehr. */
+  const lauf = useRef(0);
+  const geladen = useRef(new Map<string, Promise<AudioBuffer>>());
   // Die jüngste eingereihte Erzählung. Der Server hält die Würfelkarten zurück, bis sie als vorgelesen gemeldet ist.
   const juengste = useRef(0);
   const sende = v.sende;
@@ -865,31 +868,53 @@ function useVorlesen(v: Verbindung) {
     if (juengste.current) sende({ typ: "vorgelesen", ereignisId: juengste.current });
   };
 
-  const weiter = () => {
-    const a = spieler.current;
+  const lade = (url: string): Promise<AudioBuffer> => {
+    let ton = geladen.current.get(url);
+    if (!ton) {
+      ton = fetch(url)
+        .then((antwort) => {
+          if (!antwort.ok) throw new Error(`Ton fehlt: ${antwort.status}`);
+          return antwort.arrayBuffer();
+        })
+        .then((daten) => tonKontext().decodeAudioData(daten));
+      ton.catch(() => undefined);
+      geladen.current.set(url, ton);
+    }
+    return ton;
+  };
+  const weiter = async (): Promise<void> => {
     const naechstes = schlange.current.shift();
-    if (!a || !naechstes) {
+    if (!naechstes) {
       laeuft.current = false;
+      quelle.current = null;
       meldeFertig();
       return setSpricht(false);
     }
     laeuft.current = true;
     setSpricht(true);
-    a.src = naechstes;
-    // Scheitert das Laden, meldet sich onerror; hier nur den Fall "Abspielen nicht erlaubt" abfangen.
-    a.play().catch((err: unknown) => {
-      if (err instanceof DOMException && err.name === "NotAllowedError") {
-        schlange.current = [];
-        laeuft.current = false;
-        setSpricht(false);
-        setFrei(false);
-      }
-    });
+    const meinLauf = lauf.current;
+    const ton = lade(naechstes);
+    // Das folgende Stück schon holen, damit zwischen den Sätzen keine Pause entsteht.
+    if (schlange.current[0]) void lade(schlange.current[0]);
+    const puffer = await ton.catch(() => undefined);
+    geladen.current.delete(naechstes);
+    if (meinLauf !== lauf.current) return;
+    // Ein Stück, das sich nicht laden lässt, wird übersprungen.
+    if (!puffer) return weiter();
+    const k = tonKontext();
+    const q = k.createBufferSource();
+    q.buffer = puffer;
+    q.connect(k.destination);
+    q.onended = () => {
+      if (meinLauf === lauf.current) void weiter();
+    };
+    quelle.current = q;
+    q.start();
   };
   const reihe = (ereignisId: number, teile: number) => {
     juengste.current = Math.max(juengste.current, ereignisId);
     for (let n = 0; n < teile; n++) schlange.current.push(`/sprache/${ereignisId}/${n}?${Date.now()}`);
-    if (!laeuft.current) weiter();
+    if (!laeuft.current) void weiter();
   };
 
   useEffect(() => {
@@ -905,44 +930,35 @@ function useVorlesen(v: Verbindung) {
     if (v.verbunden) sende({ typ: "vorlesen", an: an && frei });
   }, [an, frei, v.verbunden, sende]);
 
-  /** Spielt einmal Stille: Gelingt das, darf diese Seite Ton abspielen. */
-  const gibFrei = () => {
-    if (laeuft.current) return;
-    if (!spieler.current) {
-      const a = new Audio();
-      a.onended = weiter;
-      a.onerror = weiter;
-      spieler.current = a;
-    }
-    spieler.current.src = STILLE;
-    spieler.current.play().then(() => setFrei(true), () => undefined);
-  };
-  // Gleich beim Laden versuchen (manche Browser erlauben es), sonst bei der ersten Bedienung der Seite.
+  // Frei ist der Ton, sobald der Tonausgang läuft. Gleich beim Laden versuchen (manche Browser erlauben es).
   useEffect(() => {
-    if (frei) return;
-    gibFrei();
-    // Bei Knöpfen erst der Klick: Sonst wäre der Ton beim Vorlese-Knopf womöglich schon frei, und der Klick schaltete ihn aus.
-    const beiBedienung = (e: Event) => {
-      if (e.type !== "click" && e.target instanceof Element && e.target.closest("button")) return;
-      gibFrei();
+    const k = tonKontext();
+    const melde = () => {
+      if (k.state === "running") freiSeit.current = Date.now();
+      setFrei(k.state === "running");
     };
-    const arten = ["pointerup", "click", "keydown"];
-    for (const art of arten) document.addEventListener(art, beiBedienung);
-    return () => {
-      for (const art of arten) document.removeEventListener(art, beiBedienung);
-    };
-  }, [frei]);
+    melde();
+    k.addEventListener("statechange", melde);
+    gibTonFrei();
+    return () => k.removeEventListener("statechange", melde);
+  }, []);
 
   const stumm = () => {
+    lauf.current++;
     schlange.current = [];
+    geladen.current.clear();
     laeuft.current = false;
-    spieler.current?.pause();
+    if (quelle.current) {
+      quelle.current.onended = null;
+      quelle.current.stop();
+      quelle.current = null;
+    }
     setSpricht(false);
     meldeFertig();
   };
   const schalte = () => {
-    // Der Knopf bittet dann selbst um den Tipp, der den Ton freigibt; ausschalten soll dieser nicht.
-    if (an && !frei) return gibFrei();
+    // Hat erst dieser Tipp den Ton freigegeben (schon beim Aufsetzen des Fingers), soll sein Klick nicht gleich ausschalten.
+    if (an && (!frei || Date.now() - freiSeit.current < 1000)) return gibTonFrei();
     if (an) stumm();
     setAn(!an);
   };
