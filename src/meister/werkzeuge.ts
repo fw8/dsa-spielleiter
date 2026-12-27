@@ -75,6 +75,20 @@ export const WERKZEUGE: Werkzeug[] = [
     aufruf: (s) => s.rasten(),
   },
   {
+    name: "tageszeit_setzen",
+    beschreibung: "Es wird Nacht oder wieder Tag. Aufrufen, sobald die Dunkelheit hereinbricht oder der Morgen kommt; danach richtet sich auch das Bild des Ortes. Verletzten bringt nur nachtruhe etwas zurück.",
+    felder: { zeit: { type: "string", description: "tag oder nacht", enum: ["tag", "nacht"] } },
+    pflicht: ["zeit"],
+    aufruf: (s, e) => s.tageszeitSetzen(e.zeit),
+  },
+  {
+    name: "nachtruhe",
+    beschreibung: "Die Gruppe hat eine Nacht geschlafen, die Helden bekommen Lebenspunkte zurück und es wird Tag. Gilt nur, wenn dein Auftrag die Nachtruhe nennt. Erst am Morgen aufrufen, wenn feststeht, ob die Nacht gestört wurde. Der Server bucht die Punkte.",
+    felder: { gestoert: schalter("true, wenn die Nacht gestört wurde, etwa durch einen Überfall oder Alarm; dann gibt es weniger") },
+    pflicht: [],
+    aufruf: (s, e) => s.nachtruhe(e.gestoert),
+  },
+  {
     name: "kampfrunde",
     beschreibung:
       "Der Normalfall im Kampf: eine ganze Kampfrunde auf einmal. Du nennst, wer wen angreift. Der Server würfelt für die Gegner, alle beteiligten Spieler würfeln gleichzeitig Attacke, Parade und Trefferpunkte, und du bekommst EIN fertig ausgewertetes Ergebnis für die ganze Runde. Fällt ein Gegner, bevor alle Helden an der Reihe waren, geht ihr Schlag von selbst auf einen anderen Gegner dieser Runde über. Reihenfolge nach Mut, eine Parade je Kämpfer und alle Schadenspunkte rechnet der Server.",

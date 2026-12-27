@@ -221,6 +221,8 @@ interface Stand {
   zuegeOhneWurf?: number;
   /** Szenen, in denen die Gruppe gerastet hat (Hausregel "astralrast"). */
   rasten?: string[];
+  /** Es ist Nacht; ohne Angabe Tag. Wählt das Szenenbild und ist Voraussetzung der Nachtruhe. */
+  nacht?: boolean;
   /** Gezählte Züge und wann welcher Satz des Gedächtnisses zuletzt beim Spielleiter war. */
   vorgelegt?: { zug: number; saetze: Record<number, number> };
   /** Zauber mit kaum Aussicht, vor denen gewarnt wurde: Schlüssel aus Held, Zauber und Art des Opfers. */
@@ -271,6 +273,7 @@ interface SichtBasis {
   /** Fehlt, solange die Helden keinen Raum mit Grundriss betreten haben. */
   karte?: KartenSicht;
   /** Fehlt, wenn zum Abenteuer keine Bilder vorliegen. */
+  nacht?: boolean;
   bilder?: BilderSicht;
   /** Gezeigte Handzettel; das Bild fehlt, wenn keins vorliegt. */
   handzettel: { id: string; titel: string; beschreibung: string; bild?: string }[];
@@ -279,7 +282,7 @@ interface SichtBasis {
 
 /** Bilder, die schon gezeigt werden dürfen: betretene Szenen und Figuren, die hier zu sehen sind. */
 export interface BilderSicht {
-  /** Adresse des Bildes je betretener Szene. */
+  /** Adresse des Bildes je betretener Szene; ein eigenes Nachtbild steht unter `<id>-nacht`. */
   szenen: Record<string, string>;
   /** Figuren in der aktuellen Szene, je Vorlage ein Bild. */
   figuren: { name: string; bild: string; anzahl: number; besiegt: boolean }[];
@@ -790,6 +793,31 @@ export class Spiel {
     this.ereignis("alle", { art: "system", text: "Die Gruppe rastet. Zauberkundige schöpfen neue Astralkraft." });
     this.speichere();
     return `${zeilen.join("; ")}. Lebensenergie kommt durch die Rast nicht zurück. Noch ${regel.hoechstens - this.stand.rasten.length} Rasten möglich.`;
+  }
+
+  tageszeitSetzen(zeit: string): string {
+    if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
+    if (zeit !== "tag" && zeit !== "nacht") throw new Error("Tageszeit: erlaubt sind tag, nacht.");
+    this.stand.nacht = zeit === "nacht";
+    this.speichere();
+    return `Es ist jetzt ${this.stand.nacht ? "Nacht" : "Tag"}.`;
+  }
+
+  /** Die Gruppe hat die Nacht geschlafen: Lebenspunkte zurück, danach ist es Tag. Nur wenn das Abenteuer es vorsieht. */
+  nachtruhe(gestoert = false): string {
+    if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
+    const regel = this.abenteuer.nachtruhe;
+    if (!regel) throw new Error("Eine Nachtruhe bringt in diesem Abenteuer nichts zurück: Lebensenergie erholt sich erst danach.");
+    if (!this.stand.nacht) throw new Error("Es ist noch Tag. Setze erst die Tageszeit auf nacht, erzähle den Abend und ruf nachtruhe auf, wenn die Nacht vorbei ist.");
+    if (this.stand.kampf || this.stand.anforderungen.length) throw new Error("Es wird noch gewürfelt oder gekämpft; die Nacht endet erst danach.");
+    const punkte = gestoert ? regel.gestoert : regel.ungestoert;
+    const zeilen = this.stand.figuren
+      .filter((f) => f.lebensenergie.aktuell < f.lebensenergie.max && zustand(f.lebensenergie.aktuell) !== "tot")
+      .map((f) => this.wertAendern(f.id, "lebensenergie", Math.min(punkte, f.lebensenergie.max - f.lebensenergie.aktuell), gestoert ? "Gestörte Nachtruhe" : "Nachtruhe"));
+    this.stand.nacht = false;
+    this.ereignis("alle", { art: "system", text: gestoert ? "Die unruhige Nacht ist vorbei. Die Helden haben sich etwas erholt." : "Die Nacht ist vorbei. Die Helden haben sich erholt." });
+    this.speichere();
+    return `${zeilen.join("; ") || "Niemand war verletzt"}. Es ist jetzt Tag. Astralenergie kommt durch den Schlaf nicht zurück.`;
   }
 
   private warnschluessel(figurId: string, zauberId: string, zielId?: string): string {
@@ -1677,7 +1705,7 @@ export class Spiel {
     }
     if (ausgang.verborgen) this.merkeEntdeckt(von.id, nach);
     this.betrete(nach, mit);
-    this.ereignis("alle", { art: "szenenwechsel", vonSzeneId: von.id, nachSzeneId: nach, titel: this.szene(nach).titel });
+    this.ereignis("alle", { art: "szenenwechsel", vonSzeneId: von.id, nachSzeneId: nach, titel: this.szene(nach).titel, ...(this.stand.nacht ? { nacht: true } : {}) });
     this.speichere();
     return JSON.stringify(this.meisterSicht());
   }
@@ -1983,6 +2011,7 @@ export class Spiel {
       ...(this.stand.verwahrt?.length ? [this.verwahrtZeile()!] : []),
       ...(this.abenteuer.handzettel?.length ? [`Gezeigte Handzettel: ${this.stand.handzettel?.join(", ") || "keine"}`] : []),
       ...(this.rastZeile() ?? []),
+      ...(this.abenteuer.nachtruhe || this.stand.nacht !== undefined ? [`Tageszeit: ${this.stand.nacht ? "Nacht" : "Tag"}`] : []),
       `Erzählstufe: ${this.kampfstil}`,
     ].join("\n");
   }
@@ -2172,7 +2201,7 @@ export class Spiel {
   /** Ein Bild geht erst hinaus, wenn die Helden die Szene betreten haben oder die Figur dort aufgetreten ist. */
   bildErlaubt(name: string): boolean {
     if (!this.bilder.has(name)) return false;
-    if (name.startsWith("szene-")) return this.stand.besucht.includes(name.slice(6));
+    if (name.startsWith("szene-")) return this.stand.besucht.includes(name.slice(6).replace(/-nacht$/, ""));
     if (name.startsWith("npc-")) return this.stand.npcs.some((n) => n.vorlageId === name.slice(4) && (n.gesehen || this.stand.besucht.includes(n.szeneId)));
     if (name.startsWith("zettel-")) return !!this.stand.handzettel?.includes(name.slice(7));
     return false;
@@ -2181,7 +2210,7 @@ export class Spiel {
   private bilderSicht(): BilderSicht | undefined {
     if (this.bilder.size === 0) return undefined;
     const szenen: Record<string, string> = {};
-    for (const id of this.stand.besucht) if (this.bilder.has(`szene-${id}`)) szenen[id] = `/bilder/szene-${id}.png`;
+    for (const id of this.stand.besucht.flatMap((s) => [s, `${s}-nacht`])) if (this.bilder.has(`szene-${id}`)) szenen[id] = `/bilder/szene-${id}.png`;
     // Zu sehen ist, wer ohne Bedingung in der Szene ist oder vom Spielleiter auf die Karte gestellt wurde.
     const hier = this.stand.npcs.filter(
       (n) => n.szeneId === this.stand.aktuelleSzeneId && (!n.bedingung || this.stand.positionen?.[n.id] !== undefined),
@@ -2257,6 +2286,7 @@ export class Spiel {
       karte: laeuft
         ? kartenSicht(this.abenteuer, this.stand.besucht, this.stand.entdeckt, this.stand.aktuelleSzeneId, this.steine())
         : undefined,
+      nacht: this.stand.nacht || undefined,
       bilder: laeuft ? this.bilderSicht() : undefined,
       handzettel: (this.abenteuer.handzettel ?? [])
         .filter((z) => this.stand.handzettel?.includes(z.id))

@@ -27,6 +27,9 @@ Würfeln und geben die Ergebnisse ein.
   Zutaten, die nicht im Heft stehen, sind mit `[Ergänzt]` bzw. `[Ergänzt, wahlweise]` gekennzeichnet (nur in Feldern des Spielleiters);
   ohne Zutaten: `schwarzer-keiler.original.json`.
   Start mit `pnpm spiel <name> --abenteuer schwarzer-keiler`.
+- **Drittes Abenteuer (27.12.2026):** "Der Wald ohne Wiederkehr", aufbereitet in `material/aufbereitet/wald-ohne-wiederkehr.json` (ignoriert),
+  erzeugt von `wald-ohne-wiederkehr.py` daneben; Änderungen dort, nicht in der JSON-Datei. Ohne Zutaten: `wald-ohne-wiederkehr.original.json`.
+  Der Wald wird erzählt, die Ruine hat eine Karte (Ebene 2 um 80 Spalten nach Osten versetzt).
 - **Spoilerschutz:** An Spieler geht nur, was `spielersicht()` liefert. Felder
   `meister`, `schaetze`, `hinweis`, `verhalten`, `wissen`, `meisterwissen` sind
   nur für den Spielleiter.
@@ -200,6 +203,9 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
 - Hausregel `astralrast` (seit 27.12.2026, eigene Festlegung, mit Komma neben `harte-kaempfe`): Werkzeug `rasten` gibt jedem Zauberkundigen 5 Astralpunkte,
   je Szene einmal, höchstens dreimal im Abenteuer. Anlass: In der Testrunde mit den echten Helden waren die Elfen nach 80 Zügen leer.
   `mitHausregel` setzt dafür `rast` in der Kopie des Abenteuers; Prompt und Kurzstand richten sich danach.
+- Nachtruhe (seit 27.12.2026, Entscheidung des Nutzers): Feld `nachtruhe` im Abenteuer, nur wo die Vorlage es vorsieht (bisher nur "Wald ohne Wiederkehr", bis zu 10
+  Lebenspunkte je Nacht; gestört 5, eigene Festlegung). `tageszeit_setzen` macht Nacht, `nachtruhe` bucht am Morgen und macht wieder Tag (`Stand.nacht`).
+  Nachts zeigt die Oberfläche `szene-<id>-nacht.png`, wenn es das gibt. Astralenergie bringt der Schlaf nicht zurück.
 - Helden mitnehmen (seit 27.12.2026): `pnpm spiel <neu> --abenteuer <datei> --helden <altes Spiel>` kopiert Spieler und überlebende Helden eines
   abgeschlossenen Spiels samt Besitz und Punkten in das neue; das alte bleibt unverändert.
 - Erinnerungen (seit 27.12.2026, Wunsch des Nutzers): hängen am einzelnen Helden (`Figur.erinnerungen`), nicht an der Gruppe, und ziehen mit ihm ins nächste
@@ -211,7 +217,7 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   `gedaechtnis_notieren` (`ersetzt` löst Überholtes ab). Vorgelegt wird es vom Server: zum Auftakt und je Zug höchstens sechs Sätze zu genannten Namen, Ort und
   Anwesenden, denselben frühestens nach 15 Zügen wieder (`gedaechtnisFuer`). Spieler sehen nichts davon. Suche über Namen, bewusst ohne Vektoren oder Graphdatenbank.
   Nachtragen von Hand: `spiele/<name>.gedaechtnis.json`, gelesen beim Übernehmen.
-- Erholung (Regelbuch 1 S. 11 und 17, "Das Buch der Regeln" S. 48): Lebens- und Astralenergie kommen erst zwischen zwei Abenteuern zurück,
+- Erholung (Regelbuch 1 S. 11 und 17, "Das Buch der Regeln" S. 48): Lebens- und Astralenergie kommen, außer durch Nachtruhe oder Rast (siehe dort), erst zwischen zwei Abenteuern zurück,
   dann vollständig; das bucht `abschliessen` in `spiel.ts` (Tote bleiben tot). Regeln späterer Ausgaben (1W6 je Nacht) sind nicht übernommen. Eine Spielrunde dauert 5 Minuten ("Das Buch der Regeln" S. 22).
 - Gegenstände (seit 27.12.2026): ein Werkzeug `gegenstand_bewegen` (von, nach) für Gepäck, Waffen und Geld, statt früher `inventar_aendern`, `waffe_aendern`,
   `waffe_uebergeben`. `Stand.ablagen` hält, was an einem Ort liegt oder ein NPC bekommen hat, `Stand.entnommen`, was aus einer Szene der Vorlage schon weg ist;

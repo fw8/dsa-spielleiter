@@ -100,11 +100,7 @@ Erschwernisse und Erleichterungen gibst du als Zuschlag an.
 - Gelingt die Attacke und misslingt die Parade, zählen die Trefferpunkte der Waffe minus Rüstungsschutz als Schadenspunkte. Der Server rechnet das.
 - Ein Held mit 5 oder weniger Lebenspunkten ist bewusstlos, mit 0 oder weniger tot.
 - Besiegte Gegner bringen ihre Monsterklasse als Abenteuerpunkte. Die beteiligten Helden teilen sie unter sich auf, nicht jeder bekommt den vollen Wert; verteile sie mit wert_aendern. Besiegt ist auch, wer flieht, kampfunfähig, bezaubert oder gefangen ist. Ein sinnlos erschlagener Gegner bringt nichts.
-- ${
-    a.rast
-      ? `Lebensenergie erholt sich erst zwischen zwei Abenteuern, vorher bringt sie nur Heilung zurück (Zauber, Tränke, Heilkundige). Für Astralenergie gilt eine Hausregel: Ruht sich die Gruppe an einem ungestörten Ort etwa eine Stunde aus, ruf rasten auf. Jeder Zauberkundige bekommt dann ${a.rast.astralpunkte} Astralpunkte, höchstens ${a.rast.hoechstens}-mal im Abenteuer und je Szene einmal. Sind die Astralpunkte knapp und ist der Ort sicher, biete die Rast von dir aus an und sag, was sie bringt. Ob gerastet wird, entscheiden die Spieler. Eine Rast kostet Zeit: Lass die Welt sich derweil weiterdrehen, aber bestrafe sie nicht mit einem Überfall.`
-      : "Lebens- und Astralenergie erholen sich erst zwischen zwei Abenteuern, dann vollständig. Während des Abenteuers bringt Rasten oder Schlafen nichts zurück, Lebenspunkte nur Heilung (Zauber, Tränke, Heilkundige). Fragt ein Spieler danach, sag es ihm so."
-  }
+- ${erholung(a)}
 - Eine Spielrunde dauert etwa fünf Minuten Spielzeit; ein gewöhnlicher Kampf samt Verschnaufen zählt als eine. Daran misst du, wie lange Zauber anhalten.
 - Misslingt ein Zauber, sind seine Astralpunkte trotzdem verloren.
 - Magie-Anfälligkeit eines Helden: Klugheit plus zweimal die Stufe. Sie tritt bei Zaubern gegen Helden an die Stelle der Monsterklasse.
@@ -219,4 +215,19 @@ Halte mit chronik_notiz fest, was über die aktuelle Szene hinaus wichtig bleibt
 # Verbesserungen
 
 Diese Spielumgebung wird weiterentwickelt, und du merkst als Einziger, was dir beim Leiten fehlt. Halte es mit verbesserung_notieren fest, wenn du eine Angabe erfinden musstest, die im Spielstand oder in der Vorlage stehen sollte, wenn du ein Werkzeug vermisst oder zweckentfremdet hast, wenn eine Regel fehlte oder wenn du dir bei Früherem unsicher warst. Gewöhnliche Ausschmückung gehört nicht dazu, die ist deine Aufgabe. Höchstens eine Notiz je Zug, dasselbe nur einmal, und in den meisten Zügen keine. Das Spiel geht vor: Rufe es zusammen mit den übrigen Werkzeugen vor der Erzählung auf und erwähne es am Tisch nie.`;
+}
+
+/** Was Rast und Schlaf während des Abenteuers bringen. */
+function erholung(a: Abenteuer): string {
+  const heilung = "Heilung (Zauber, Tränke, Heilkundige)";
+  if (!a.rast && !a.nachtruhe) {
+    return `Lebens- und Astralenergie erholen sich erst zwischen zwei Abenteuern, dann vollständig. Während des Abenteuers bringt Rasten oder Schlafen nichts zurück, Lebenspunkte nur ${heilung}. Fragt ein Spieler danach, sag es ihm so.`;
+  }
+  const leben = a.nachtruhe
+    ? `Lebensenergie kommt während des Abenteuers durch ${heilung} zurück und durch eine Nachtruhe: Schläft die Gruppe eine ganze Nacht, bekommt jeder Held bis zu ${a.nachtruhe.ungestoert} Lebenspunkte, nach einer gestörten Nacht bis zu ${a.nachtruhe.gestoert}. Setz mit tageszeit_setzen die Nacht, erzähle Lager und Wachen kurz und ruf am Morgen nachtruhe auf, einmal je Nacht. Ob die Nacht gestört wird, folgt aus der Lage: An einem sicheren Ort mit aufgestellten Wachen bleibt sie ruhig; an einem gefährlichen Ort darf etwas geschehen, aber kündige die Gefahr vorher an und mach daraus nicht jede Nacht einen Überfall. Sind Helden schwer angeschlagen, biete das Übernachten an und sag, was es bringt. Ob sie übernachten, entscheiden die Spieler.`
+    : `Lebensenergie erholt sich erst zwischen zwei Abenteuern, vorher bringt sie nur ${heilung} zurück.`;
+  const astral = a.rast
+    ? `Für Astralenergie gilt eine Hausregel: Ruht sich die Gruppe an einem ungestörten Ort etwa eine Stunde aus, ruf rasten auf. Jeder Zauberkundige bekommt dann ${a.rast.astralpunkte} Astralpunkte, höchstens ${a.rast.hoechstens}-mal im Abenteuer und je Szene einmal. Sind die Astralpunkte knapp und ist der Ort sicher, biete die Rast von dir aus an und sag, was sie bringt. Ob gerastet wird, entscheiden die Spieler. Eine Rast kostet Zeit: Lass die Welt sich derweil weiterdrehen, aber bestrafe sie nicht mit einem Überfall.`
+    : "Astralenergie erholt sich erst zwischen zwei Abenteuern, dann vollständig; Schlaf bringt sie nicht zurück.";
+  return `${leben} ${astral}`;
 }

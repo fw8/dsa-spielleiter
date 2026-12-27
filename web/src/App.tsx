@@ -669,7 +669,7 @@ function Eintrag({
       return (
         <>
           <h3 className="ort">{e.titel}</h3>
-          {bilder?.[e.nachSzeneId] && <Bild adresse={bilder[e.nachSzeneId]!} text={e.titel} klasse="imtext" beiBild={beiBild} />}
+          {ortsbild(bilder, e.nachSzeneId, e.nacht) && <Bild adresse={ortsbild(bilder, e.nachSzeneId, e.nacht)!} text={e.titel} klasse="imtext" beiBild={beiBild} />}
         </>
       );
     case "handzettel": {
@@ -760,6 +760,10 @@ function useBildschau() {
   return { zeige: setAdresse, schau };
 }
 
+/** Nachts das Nachtbild des Ortes, wenn es eins gibt, sonst das gewöhnliche. */
+const ortsbild = (bilder: Record<string, string> | undefined, id: string, nacht?: boolean): string | undefined =>
+  (nacht ? bilder?.[`${id}-nacht`] : undefined) ?? bilder?.[id];
+
 /** Wer in der Szene zu sehen ist, als kleine Bilder. */
 function Figurenbilder({ sicht, beiBild }: { sicht: Sicht; beiBild?: (adresse: string) => void }) {
   const figuren = sicht.bilder?.figuren ?? [];
@@ -809,7 +813,7 @@ function Seitenleiste({
   beiBild?: (adresse: string) => void;
   children?: React.ReactNode;
 }) {
-  const szenenbild = sicht.szene && sicht.bilder?.szenen[sicht.szene.id];
+  const szenenbild = sicht.szene && ortsbild(sicht.bilder?.szenen, sicht.szene.id, sicht.nacht);
   return (
     <aside className="seite">
       {titel && <h1>{titel}</h1>}

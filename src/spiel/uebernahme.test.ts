@@ -89,6 +89,55 @@ describe("Erinnerungen", () => {
   });
 });
 
+describe("Nachtruhe", () => {
+  const mitNacht = (nachtruhe?: { ungestoert: number; gestoert: number }) => {
+    const spiel = new Spiel({ ...muehle, nachtruhe }, new Speicher());
+    uebernimmGruppe(spiel, gruppeAus(altesSpiel()));
+    spiel.starten();
+    const mira = () => spiel.meisterSicht().helden[0]!;
+    return { spiel, mira };
+  };
+
+  it("bringt nur nachts etwas, gestört weniger und nie über den Höchstwert", () => {
+    const { spiel, mira } = mitNacht({ ungestoert: 10, gestoert: 5 });
+    const voll = mira().lebensenergie.max;
+    spiel.wertAendern(mira().id, "lebensenergie", -12, "Test");
+    expect(() => spiel.nachtruhe()).toThrow(/noch Tag/);
+    spiel.tageszeitSetzen("nacht");
+    expect(spiel.kurzstand()).toContain("Tageszeit: Nacht");
+    spiel.nachtruhe(true);
+    expect(mira().lebensenergie.aktuell).toBe(voll - 7);
+    expect(() => spiel.nachtruhe()).toThrow(/noch Tag/);
+    spiel.tageszeitSetzen("nacht");
+    spiel.nachtruhe();
+    expect(mira().lebensenergie.aktuell).toBe(voll);
+    expect(systemprompt(spiel.abenteuer)).toMatch(/bis zu 10 Lebenspunkte, nach einer gestörten Nacht bis zu 5/);
+  });
+
+  it("weckt keine Toten und gilt nur, wo das Abenteuer sie vorsieht", () => {
+    const { spiel, mira } = mitNacht({ ungestoert: 10, gestoert: 5 });
+    spiel.wertAendern(mira().id, "lebensenergie", -mira().lebensenergie.aktuell, "Test");
+    spiel.tageszeitSetzen("nacht");
+    spiel.nachtruhe();
+    expect(mira().lebensenergie.aktuell).toBe(0);
+    const ohne = mitNacht().spiel;
+    ohne.tageszeitSetzen("nacht");
+    expect(() => ohne.nachtruhe()).toThrow(/nichts zurück/);
+  });
+
+  it("liefert nachts das Nachtbild, aber nur für betretene Orte", () => {
+    const { spiel } = mitNacht({ ungestoert: 10, gestoert: 5 });
+    const hier = muehle.startSzeneId;
+    const fern = muehle.szenen.find((s) => s.id !== hier)!.id;
+    spiel.setzeBilder([`szene-${hier}`, `szene-${hier}-nacht`, `szene-${fern}-nacht`]);
+    spiel.tageszeitSetzen("nacht");
+    expect(spiel.tischSicht().nacht).toBe(true);
+    expect(Object.keys(spiel.tischSicht().bilder!.szenen)).toEqual([hier, `${hier}-nacht`]);
+    expect(spiel.bildErlaubt(`szene-${hier}-nacht`)).toBe(true);
+    expect(spiel.bildErlaubt(`szene-${fern}-nacht`)).toBe(false);
+  });
+});
+
 describe("Rast (Hausregel)", () => {
   const mitMagier = (regeln: Parameters<typeof mitHausregel>[1]) => {
     const spiel = new Spiel(mitHausregel(muehle, regeln), new Speicher());

@@ -208,6 +208,8 @@ export interface Abenteuer {
   handzettel?: Handzettel[];
   /** Hausregel "astralrast", gesetzt von `mitHausregel`: was eine Rast jedem Zauberkundigen bringt und wie oft sie zählt. */
   rast?: { astralpunkte: number; hoechstens: number };
+  /** Nur wenn die Vorlage es vorsieht: Lebenspunkte, die eine Nacht jedem Helden höchstens zurückbringt; eine gestörte bringt weniger. */
+  nachtruhe?: { ungestoert: number; gestoert: number };
   /** Was in der Vorlage fehlt oder unklar ist. */
   luecken: string[];
 }
@@ -236,7 +238,7 @@ export type EreignisInhalt =
   /** Ausgewerteter Wurf, für alle am Tisch lesbar formuliert. */
   | { art: "wurf"; figurId?: string; text: string }
   | { art: "wert_geaendert"; zielId: string; feld: string; alt: unknown; neu: unknown; grund?: string }
-  | { art: "szenenwechsel"; vonSzeneId: string; nachSzeneId: string; titel: string }
+  | { art: "szenenwechsel"; vonSzeneId: string; nachSzeneId: string; titel: string; nacht?: boolean }
   | { art: "handzettel"; zettelId: string; titel: string; text: string }
   | { art: "system"; text: string };
 

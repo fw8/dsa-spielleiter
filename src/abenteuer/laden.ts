@@ -62,6 +62,12 @@ export function pruefeAbenteuer(a: Abenteuer): string[] {
     }
   }
   const zettel = new Set<string>();
+  if (a.nachtruhe) {
+    const { ungestoert, gestoert } = a.nachtruhe;
+    if (![ungestoert, gestoert].every((n) => Number.isInteger(n) && n >= 0) || gestoert > ungestoert) {
+      fehler.push("nachtruhe braucht ganze Zahlen ungestoert und gestoert, gestoert nicht größer als ungestoert");
+    }
+  }
   for (const z of a.handzettel ?? []) {
     if (!/^[\w-]+$/.test(z.id)) fehler.push(`Handzettel: ungültige ID "${z.id}"`);
     if (zettel.has(z.id)) fehler.push(`Handzettel doppelt: ${z.id}`);
