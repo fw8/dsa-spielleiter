@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { ENTFERNUNGEN, ZIELGROESSEN, type Entfernung, type Zielgroesse } from "../regeln/regelwerk.js";
+import { klingtNachRuestung } from "../regeln/schutz.js";
 import { MERKARTEN } from "../spiel/gedaechtnis.js";
 import { AENDERBARE_FELDER, PROBENWERTE, type Spiel } from "../spiel/spiel.js";
 
@@ -172,7 +173,7 @@ export const WERKZEUGE: Werkzeug[] = [
   {
     name: "wert_aendern",
     beschreibung:
-      "Ändert einen Zahlenwert eines Helden (oder die Lebensenergie eines NPC) um einen Betrag: Heilung, Schaden außerhalb des Kampfes, Geld, Abenteuerpunkte.",
+      "Ändert einen Zahlenwert eines Helden (oder die Lebensenergie eines NPC) um einen Betrag: Heilung, Schaden außerhalb des Kampfes, Geld, Abenteuerpunkte. ruestungsschutz nur für Zauber und andere vorübergehende Wirkungen: Rüstungen und Schilde rechnet der Server aus dem Gepäck.",
     felder: {
       ziel: text("ID des Helden oder NPC"),
       feld: { type: "string", description: "Welcher Wert", enum: AENDERBARE_FELDER },
@@ -180,7 +181,12 @@ export const WERKZEUGE: Werkzeug[] = [
       grund: text("Warum; der Spieler liest das"),
     },
     pflicht: ["ziel", "feld", "aenderung", "grund"],
-    aufruf: (s, e) => s.wertAendern(e.ziel, e.feld, e.aenderung, e.grund),
+    aufruf: (s, e) => {
+      if (e.feld === "ruestungsschutz" && klingtNachRuestung(e.grund)) {
+        throw new Error("Rüstungen rechnet der Server: Gib sie dem Helden mit gegenstand_bewegen, bei einer Rüstung außerhalb der Liste mit ruestungsschutz. Getragen wird nur eine, die beste zählt.");
+      }
+      return s.wertAendern(e.ziel, e.feld, e.aenderung, e.grund);
+    },
   },
   {
     name: "gegenstand_bewegen",
@@ -195,6 +201,7 @@ export const WERKZEUGE: Werkzeug[] = [
       stelle: text('Nur beim Ablegen: wo genau, kurz, z. B. "hinter dem Fass"'),
       gewicht: zahl("Unzen je Stück (vierzig sind ein Kilogramm). Nur bei Schwerem nötig, das die Gewichtsliste nicht kennt, oder wenn etwas mehr wiegt als gewöhnlich, etwa eine volle Truhe"),
       sperrig: schalter("true: braucht beide Hände, damit kann niemand kämpfen. false: hängt trotz Gewicht am Gürtel oder auf dem Rücken. Weglassen: Das Gewicht entscheidet"),
+      ruestungsschutz: zahl("Nur bei einer Körperrüstung, die nicht in der Rüstungsliste steht: ihr Rüstungsschutz, gemessen an der Liste. Der Server verrechnet ihn, getragen wird nur eine"),
       anwendungen: zahl("Wie oft es noch reicht, etwa bei einem Trank mit mehreren Schlucken"),
       mit: text("Nur bei einem Helden als Ziel: IDs weiterer Helden, die mit anfassen, mit Komma. Das Gewicht verteilt sich"),
     },
@@ -202,7 +209,7 @@ export const WERKZEUGE: Werkzeug[] = [
     aufruf: (s, e) =>
       s.gegenstandBewegen({
         gegenstand: e.gegenstand, von: e.von.trim(), nach: e.nach.trim(), anzahl: e.anzahl, notiz: e.notiz, stelle: e.stelle,
-        gewicht: e.gewicht, sperrig: e.sperrig, anwendungen: e.anwendungen, mit: liste(e.mit),
+        gewicht: e.gewicht, sperrig: e.sperrig, ruestungsschutz: e.ruestungsschutz, anwendungen: e.anwendungen, mit: liste(e.mit),
       }),
   },
   {

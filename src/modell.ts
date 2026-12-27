@@ -36,6 +36,8 @@ export interface Gegenstand {
   gewicht?: number;
   /** Braucht beide Hände; ohne Angabe entscheidet das Gewicht. */
   sperrig?: boolean;
+  /** Bei einer Rüstung, die nicht in der Rüstungsliste steht. */
+  ruestungsschutz?: number;
   /** Verbleibende Anwendungen, etwa eines Tranks. */
   anwendungen?: number;
   /** IDs weiterer Helden, die mit anfassen. */

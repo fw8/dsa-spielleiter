@@ -15,7 +15,7 @@ import {
 import { alsWaffe, fernwaffe, hoechsterWurf, munitionVon, nahkampfwaffen, schusszuschlag, type Schuss } from "../regeln/fernkampf.js";
 import { marktFuer, type Markt } from "../regeln/markt.js";
 import { istSperrig, lastfolgen, lastVon, stueckgewicht, type Last } from "../regeln/last.js";
-import { istSchild, schutzAusInventar } from "../regeln/schutz.js";
+import { darfTragen, istSchild, klingtNachRuestung, schutzAusInventar, schutzwert } from "../regeln/schutz.js";
 import { magieAnfaelligkeit, stufeAusAp, zustand, type Zustand } from "../regeln/helden.js";
 import { rechne } from "../regeln/formel.js";
 import { brauchtZiel, regelwerk, zauberVon, type ZauberDaten, type ZauberRegel } from "../regeln/regelwerk.js";
@@ -161,6 +161,7 @@ export interface Bewegung {
   stelle?: string;
   gewicht?: number;
   sperrig?: boolean;
+  ruestungsschutz?: number;
   anwendungen?: number;
   /** IDs weiterer Helden, die mit anfassen. */
   mit?: string[];
@@ -1322,8 +1323,11 @@ export class Spiel {
     const nach = e.nach === "verbraucht" ? undefined : this.platz(e.nach);
     if (!von && !nach) throw new Error("Neu und gleich verbraucht: Dafür ist kein Aufruf nötig.");
     const mit = (e.mit ?? []).map((id) => this.figur(id).id).filter((id) => id !== nach?.figur?.id);
-    if (von && nach && von.id === nach.id && !(von.figur && (mit.length || e.anwendungen !== undefined || e.gewicht !== undefined || e.sperrig !== undefined || e.notiz))) {
+    if (von && nach && von.id === nach.id && !(von.figur && (mit.length || e.anwendungen !== undefined || e.gewicht !== undefined || e.sperrig !== undefined || e.ruestungsschutz !== undefined || e.notiz))) {
       throw new Error(`${e.gegenstand} ist schon dort.`);
+    }
+    if (e.ruestungsschutz !== undefined && !(Number.isInteger(e.ruestungsschutz) && e.ruestungsschutz >= 0 && e.ruestungsschutz <= 7)) {
+      throw new Error("Der Rüstungsschutz ist eine ganze Zahl von 0 bis 7.");
     }
     if (mit.length && !nach?.figur) throw new Error("Mit anfassen können andere nur bei etwas, das ein Held trägt.");
 
@@ -1403,7 +1407,15 @@ export class Spiel {
       if (e.gewicht !== undefined) ding.gewicht = e.gewicht;
       if (e.sperrig !== undefined) ding.sperrig = e.sperrig;
       if (e.anwendungen !== undefined) ding.anwendungen = e.anwendungen;
+      if (e.ruestungsschutz !== undefined) ding.ruestungsschutz = e.ruestungsschutz;
       if (mit.length) ding.mit = mit;
+      if (nach?.figur && !istSchild(ding.name)) {
+        const wert = schutzwert(ding);
+        if (wert === undefined && klingtNachRuestung(ding.name)) {
+          hinweise.push(`${ding.name} steht nicht in der Rüstungsliste und schützt deshalb nicht. Ist es eine Körperrüstung, die ${nach.name} trägt, trag ihren Wert nach (von und nach ${nach.id}, ruestungsschutz), gemessen an der Liste: ${regelwerk().ruestungen.map((r) => `${r.name} ${r.ruestungsschutz}`).join(", ")}. Ein Helm allein ist keine.`);
+        } else if (wert && !darfTragen(nach.figur.heldentyp, ding)) hinweise.push(`${nach.name} kann ${ding.name} nicht als Rüstung tragen, es zählt nur als Gepäck.`);
+        else if (wert) hinweise.push("Getragen wird immer nur eine Rüstung, die beste zählt; der Server hat das schon verrechnet.");
+      }
       if (nach && !altesDing && stueckgewicht(ding) === undefined) hinweise.push("Gewicht unbekannt, es zählt als leicht. Ist es schwer, nenne künftig gewicht.");
     }
     const bezeichnung = waffe?.name ?? ding!.name;
@@ -1416,7 +1428,7 @@ export class Spiel {
         ziel.waffen.push(waffe);
       } else {
         // Zusammengelegt wird nur Gleiches: Angebrochenes und gemeinsam Getragenes bleibt für sich.
-        const gleich = ziel.inventar.find((g) => g.name === ding!.name && !g.anwendungen && !ding!.anwendungen && !g.mit && !ding!.mit && g.gewicht === ding!.gewicht && g.sperrig === ding!.sperrig);
+        const gleich = ziel.inventar.find((g) => g.name === ding!.name && !g.anwendungen && !ding!.anwendungen && !g.mit && !ding!.mit && g.gewicht === ding!.gewicht && g.sperrig === ding!.sperrig && g.ruestungsschutz === ding!.ruestungsschutz);
         if (gleich) gleich.anzahl += anzahl;
         else ziel.inventar.push(ding!);
         if (gleich && ding!.notiz) gleich.notiz = ding!.notiz;

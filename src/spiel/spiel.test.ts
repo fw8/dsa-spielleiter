@@ -1014,6 +1014,22 @@ describe("Ausrüstung abnehmen und zurückgeben", () => {
     spiel.gegenstandBewegen({ gegenstand: "Prunkharnisch", von: alrik.id, nach: "verbraucht" });
     expect(alrik.ruestungsschutz).toBe(3);
   });
+
+  it("verrechnet Rüstungen außerhalb der Liste mit eingetragenem Wert und nie zusätzlich zur getragenen", () => {
+    const { spiel, alrik } = aufbau();
+    const gib = (e: object) => ruf(spiel, "gegenstand_bewegen", { gegenstand: "Rostiger Harnisch", von: "neu", nach: alrik.id, ...e });
+    expect(gib({}).text).toContain("steht nicht in der Rüstungsliste");
+    expect(alrik.ruestungsschutz).toBe(1);
+    expect(gib({ von: alrik.id, ruestungsschutz: 3 }).text).toContain("Rüstungsschutz 1 -> 3");
+    expect(alrik.ruestungsschutz).toBe(3); // das Wams mit 1 zählt nicht dazu
+    expect(gib({ gegenstand: "Riesenpanzer", ruestungsschutz: 7 }).text).toContain("nur als Gepäck");
+    expect(gib({ gegenstand: "Hut", ruestungsschutz: 9 }).fehler).toBe(true);
+    expect(alrik.ruestungsschutz).toBe(3);
+    const wert = (grund: string) => ruf(spiel, "wert_aendern", { ziel: alrik.id, feld: "ruestungsschutz", aenderung: 1, grund });
+    expect(wert("Harnisch über dem Wams").fehler).toBe(true);
+    expect(wert("Schutzzauber").fehler).toBe(false);
+    expect(gib({ von: alrik.id, nach: "hier" }).text).toContain("Rüstungsschutz 4 -> 2");
+  });
 });
 
 describe("Abwarten, bis alle reagiert haben", () => {

@@ -185,7 +185,7 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   dafür besten Waffe pariert.
 - Ausrüstung (seit 26.12.2026): `ausruestung_abnehmen` nimmt allen oder einzelnen Helden Waffen, Schilde und Geld auf einmal ab, `Stand.verwahrt`
   merkt sich Besitzer und Ort (steht in jedem Stand an den Spielleiter), `ausruestung_zurueckgeben` gibt jedem sein Eigentum zurück. Der
-  Rüstungsschutz folgt dem Inventar (`src/regeln/schutz.ts`): beste erlaubte Rüstung der Liste plus höchstens ein Schild, gebucht wird nur der
+  Rüstungsschutz folgt dem Inventar (`src/regeln/schutz.ts`): beste erlaubte Rüstung (der Liste oder mit `ruestungsschutz` am Gegenstand, den der Spielleiter schätzt) plus höchstens ein Schild, gebucht wird nur der
   Unterschied. Gegenstände auf "...schild" zählen als Schild.
 - Schluss in zwei Schritten (seit 26.12.2026): Der erste Aufruf von `abenteuer_abschliessen` merkt nur vor (`Stand.schluss`), erst nach einer weiteren
   Ansage eines Spielers wird abgeschlossen. Gruppenpunkte (`abschluss.abenteuerpunkteGruppe`, je Schlussszene) teilt der Server unter den
