@@ -343,7 +343,7 @@ export const WERKZEUGE: Werkzeug[] = [
   {
     name: "gedaechtnis_notieren",
     beschreibung:
-      "Merkt sich über dieses Abenteuer hinaus eine Tatsache über eine Person, einen Ort oder eine Gruppe: wie jemand zu den Helden steht, was versprochen, geschuldet oder angedroht ist, was sich an einem Ort dauerhaft geändert hat, wer tot ist oder entkam. Je Aufruf eine Tatsache. Nur, was in einem späteren Abenteuer noch zählt; für den Rest gibt es chronik_notiz, für Erlebnisse der Helden erinnerung_notieren.",
+      "Merkt sich über dieses Abenteuer hinaus eine Tatsache über eine Person, einen Ort oder eine Gruppe: wie jemand zu den Helden steht, was versprochen, geschuldet oder angedroht ist, was sich an einem Ort dauerhaft geändert hat, wer tot ist oder entkam. Je Aufruf eine Tatsache. Nur, was in einem späteren Abenteuer noch zählt; für den Rest gibt es chronik_notiz, für Erlebnisse der Helden erinnerung_notieren. Steht zu den Genannten schon etwas da, zeigt es dir der Server und merkt sich noch nichts, bis du entschieden hast.",
     felder: {
       ueber: text('Name der Person, des Orts oder der Gruppe, immer gleich geschrieben: "Alrik Brandner", "Gasthof zur Mühle". Kein Held'),
       art: { type: "string", description: "Worum es geht", enum: MERKARTEN },
@@ -352,10 +352,11 @@ export const WERKZEUGE: Werkzeug[] = [
       zu: text("Bei einer Beziehung: zu wem, etwa der Name eines Helden oder einer anderen Person"),
       offen: schalter("true: steht noch aus, etwa ein Versprechen, eine Schuld, eine Drohung, ein Rätsel"),
       geheim: schalter("true: Die Helden wissen es nicht"),
-      ersetzt: zahl("Nummer eines früheren Satzes, der damit nicht mehr gilt, etwa weil das Versprechen eingelöst ist"),
+      ersetzt: text("Nummern früherer Sätze, mit Komma, die damit nicht mehr gelten oder die dein Satz mit enthält, etwa weil das Versprechen eingelöst ist"),
+      geprueft: schalter("true erst, wenn der Server dir gezeigt hat, was schon dasteht, und dein Satz trotzdem neu ist"),
     },
     pflicht: ["ueber", "art", "text"],
-    aufruf: (s, e) => s.gedaechtnisNotieren({ ueber: e.ueber, art: e.art, text: e.text, auch: liste(e.auch), zu: e.zu, offen: e.offen, geheim: e.geheim, ersetzt: e.ersetzt }),
+    aufruf: (s, e) => s.gedaechtnisNotieren({ ueber: e.ueber, art: e.art, text: e.text, auch: liste(e.auch), zu: e.zu, offen: e.offen, geheim: e.geheim, ersetzt: liste(e.ersetzt).map((n) => Number(n.replace(/^Nr\.?\s*/i, ""))), geprueft: e.geprueft }),
   },
   {
     name: "gedaechtnis_nachschlagen",

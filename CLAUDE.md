@@ -214,7 +214,7 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Spielleiter reihum wieder vor. Nachtragen von Hand: `spiele/<name>.erinnerungen.json`, gelesen beim Übernehmen mit `--helden`.
 - Kampagnengedächtnis (seit 27.12.2026) in `src/spiel/gedaechtnis.ts`, Tabelle `gedaechtnis` im Spielstand: Tatsachen über Leute, Orte, Gruppen und Dinge, je Satz mit
   Herkunft, wahlweise `offen` (Versprechen, Schuld), `geheim` und `zu` (Beziehung). Zieht mit `--helden` ins nächste Spiel um. Der Spielleiter schreibt mit
-  `gedaechtnis_notieren` (`ersetzt` löst Überholtes ab). Vorgelegt wird es vom Server: zum Auftakt und je Zug höchstens sechs Sätze zu genannten Namen, Ort und
+  `gedaechtnis_notieren` (`ersetzt` löst Überholtes ab; steht zu den Genannten schon etwas da, zeigt es der Server erst und merkt sich den Satz nur mit `ersetzt` oder `geprueft`). Vorgelegt wird es vom Server: zum Auftakt und je Zug höchstens sechs Sätze zu genannten Namen, Ort und
   Anwesenden, denselben frühestens nach 15 Zügen wieder (`gedaechtnisFuer`). Spieler sehen nichts davon. Suche über Namen, bewusst ohne Vektoren oder Graphdatenbank.
   Nachtragen von Hand: `spiele/<name>.gedaechtnis.json`, gelesen beim Übernehmen.
 - Erholung (Regelbuch 1 S. 11 und 17, "Das Buch der Regeln" S. 48): Lebens- und Astralenergie kommen, außer durch Nachtruhe oder Rast (siehe dort), erst zwischen zwei Abenteuern zurück,

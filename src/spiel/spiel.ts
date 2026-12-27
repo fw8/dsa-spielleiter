@@ -129,6 +129,8 @@ const ERINNERUNGEN_JE_ABENTEUER = 6;
 /** So viele Sätze aus dem Gedächtnis hängt der Server höchstens an eine Nachricht an den Spielleiter. */
 const MERKSAETZE_JE_ZUG = 6;
 const MERKSAETZE_ZUM_AUFTAKT = 15;
+/** So viele bestehende Sätze zeigt er höchstens, bevor ein neuer dazukommt. */
+const MERKSAETZE_ZUR_PRUEFUNG = 8;
 /** Erst nach so vielen Zügen legt er denselben Satz wieder vor. */
 const MERKPAUSE = 15;
 
@@ -1786,18 +1788,35 @@ export class Spiel {
   }
 
   /** Hält eine Tatsache über Leute, Orte oder Gruppen fest, die auch im nächsten Abenteuer noch gilt. */
-  gedaechtnisNotieren(e: { ueber: string; art: Merkart; text: string; auch?: string[]; zu?: string; offen?: boolean; geheim?: boolean; ersetzt?: number }): string {
+  gedaechtnisNotieren(e: { ueber: string; art: Merkart; text: string; auch?: string[]; zu?: string; offen?: boolean; geheim?: boolean; ersetzt?: number[]; geprueft?: boolean }): string {
     const text = e.text.trim();
     const wunsch = e.ueber.trim();
     if (!text || !wunsch) throw new Error("Es fehlt der Name oder der Text.");
     const alle = this.speicher.gedaechtnis();
-    if (e.ersetzt !== undefined && !alle.some((s) => s.id === e.ersetzt)) throw new Error(`Einen Satz Nr. ${e.ersetzt} gibt es im Gedächtnis nicht.`);
+    const alt = [...new Set(e.ersetzt ?? [])].map((nr) => {
+      const s = alle.find((x) => x.id === nr);
+      if (!s) throw new Error(`Einen Satz Nr. ${nr} gibt es im Gedächtnis nicht.`);
+      return s;
+    });
     // Dieselbe Schreibweise wie bisher, sonst zerfällt eine Person in zwei.
     const bekannt = (name: string) => alle.find((s) => [s.ueber, ...(s.auch ?? [])].some((n) => gleichnamig(n, name)))?.ueber ?? name;
     const ueber = bekannt(wunsch);
     if (this.stand.figuren.some((f) => gleichnamig(f.name, ueber))) throw new Error(`${ueber} ist ein Held. Was Helden erleben, gehört in erinnerung_notieren; ein Verhältnis zu jemandem notierst du über diese Person, mit zu: ${ueber}.`);
     if (alle.some((s) => s.ueber === ueber && gleichnamig(s.text, text))) return "Steht schon im Gedächtnis.";
-    const auch = [...(e.auch ?? []), ...(ueber !== wunsch ? [wunsch] : [])].map((n) => n.trim()).filter((n) => n && n !== ueber);
+    if (!alt.length) {
+      // Der Spielleiter denkt nicht von selbst daran, was er früher notiert hat; erst sehen, dann entscheiden.
+      const beruehrt = saetzeUeber(alle, new Set([ueber, ...genannte(alle, [ueber, ...(e.auch ?? []), text].join(" . "), this.heldennamen())])).sort((a, b) => Number(b.ueber === ueber) - Number(a.ueber === ueber)).slice(0, MERKSAETZE_ZUR_PRUEFUNG);
+      // "Geprüft" gilt nur, wenn er sie wirklich vor sich hatte; er setzt es sonst auch auf Verdacht.
+      const v = this.stand.vorgelegt;
+      const gesehen = (s: Merksatz) => v?.saetze[s.id] !== undefined && v.zug - v.saetze[s.id]! < MERKPAUSE;
+      if (beruehrt.length && !(e.geprueft && beruehrt.every(gesehen))) {
+        this.legeVor(beruehrt.map((s) => s.id));
+        this.speichere();
+        return `Noch nicht gemerkt, denn dazu steht schon:\n${beruehrt.map(merkzeile).join("\n")}\nIst damit alles gesagt, lass es dabei. Sagt dein Satz dasselbe genauer oder stimmt etwas davon nicht mehr, ruf noch einmal auf mit ersetzt und allen betroffenen Nummern; was daraus weiter gilt, gehört in deinen Satz. Ist es wirklich etwas Neues und alles Bisherige gilt weiter, ruf noch einmal auf mit geprueft: true.`;
+      }
+    }
+    // Andere Namen eines abgelösten Satzes gelten weiter, sonst findet man die Person darunter nicht mehr.
+    const auch = [...new Set([...(e.auch ?? []), ...(ueber !== wunsch ? [wunsch] : []), ...alt.flatMap((s) => (s.ueber === ueber ? (s.auch ?? []) : []))].map((n) => n.trim()))].filter((n) => n && n !== ueber);
     const id = this.speicher.merke({
       ueber,
       art: e.art,
@@ -1808,10 +1827,10 @@ export class Spiel {
       ...(e.offen ? { offen: true } : {}),
       ...(e.geheim ? { geheim: true } : {}),
     });
-    if (e.ersetzt !== undefined) this.speicher.verwerfe(e.ersetzt);
+    for (const s of alt) this.speicher.verwerfe(s.id);
     this.legeVor([id]);
     this.speichere();
-    return `Gemerkt als Nr. ${id}${e.ersetzt !== undefined ? `, Nr. ${e.ersetzt} gilt nicht mehr` : ""}.`;
+    return `Gemerkt als Nr. ${id}${alt.length ? `, Nr. ${alt.map((s) => s.id).join(", ")} gilt nicht mehr` : ""}.`;
   }
 
   gedaechtnisNachschlagen(suche: string): string {

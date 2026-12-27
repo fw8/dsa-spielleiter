@@ -68,12 +68,34 @@ describe("Kampagnengedächtnis", () => {
 
   it("löst Überholtes ab, hält einen Namen zusammen und weist Helden und falsche Nummern zurück", () => {
     expect(ruf("gedaechtnis_notieren", { ueber: "Alrik", art: "person", text: "Mira verspricht Alrik ein Fass.", auch: "der Müller", offen: true })).toEqual({ text: "Gemerkt als Nr. 1.", fehler: false });
-    expect(ruf("gedaechtnis_notieren", { ueber: "der müller", art: "person", text: "Mira hat das Fass gebracht.", ersetzt: 1 }).text).toBe("Gemerkt als Nr. 2, Nr. 1 gilt nicht mehr.");
+    expect(ruf("gedaechtnis_notieren", { ueber: "der müller", art: "person", text: "Mira hat das Fass gebracht.", ersetzt: "1" }).text).toBe("Gemerkt als Nr. 2, Nr. 1 gilt nicht mehr.");
     expect(speicher.gedaechtnis()).toMatchObject([{ id: 2, ueber: "Alrik", text: "Mira hat das Fass gebracht." }]);
     expect(ruf("gedaechtnis_notieren", { ueber: "Alrik", art: "person", text: "Mira hat das Fass gebracht." }).text).toContain("Steht schon");
     expect(ruf("gedaechtnis_notieren", { ueber: "Mira Hagedorn", art: "person", text: "x" })).toMatchObject({ fehler: true });
-    expect(ruf("gedaechtnis_notieren", { ueber: "Alrik", art: "person", text: "y", ersetzt: 99 })).toMatchObject({ fehler: true });
+    expect(ruf("gedaechtnis_notieren", { ueber: "Alrik", art: "person", text: "y", ersetzt: "99" })).toMatchObject({ fehler: true });
     expect(speicher.gedaechtnis()).toHaveLength(1);
+  });
+
+  it("zeigt vor dem Merken, was schon dasteht, auch unter anderem Namen, und fasst Doppeltes zusammen", () => {
+    const merke = (e: object) => ruf("gedaechtnis_notieren", { ueber: "Alrik", art: "person", ...e });
+    merke({ text: "Alrik reist mit Mira.", auch: "der Müller" });
+    const text = "Miras Pferd steht noch im Stall von Bosper.";
+    expect(merke({ ueber: "Stall", art: "ort", text }).text).toBe("Gemerkt als Nr. 2.");
+
+    const frage = merke({ text: "Alrik holte das Pferd aus dem Stall." });
+    expect(frage.fehler).toBe(false);
+    expect(frage.text).toMatch(/Noch nicht gemerkt[^]*Nr\. 1, Alrik[^]*Nr\. 2, Stall/);
+    expect(speicher.gedaechtnis()).toHaveLength(2);
+    expect(merke({ text: "Alrik reist mit Mira und holte ihr Pferd aus dem Stall.", ersetzt: "Nr. 1, 2" }).text).toBe("Gemerkt als Nr. 3, Nr. 1, 2 gilt nicht mehr.");
+    expect(speicher.gedaechtnis()).toMatchObject([{ id: 3, auch: ["der Müller"] }]);
+
+    expect(merke({ ueber: "der Müller", text: "Alrik fürchtet Gewitter.", geprueft: true }).text).toBe("Gemerkt als Nr. 4.");
+    for (let i = 0; i < 15; i++) spiel.gedaechtnisFuer(ansage("Weiter."));
+    const vorschnell = { text: "Alrik hat eine Schwester.", geprueft: true };
+    expect(merke(vorschnell).text).toContain("Noch nicht gemerkt");
+    expect(merke({ ...vorschnell, ersetzt: "4" }).text).toContain("Nr. 4 gilt nicht mehr");
+    expect(merke({ text: "z", ersetzt: "3, 99" }).fehler).toBe(true);
+    expect(speicher.gedaechtnis()).toHaveLength(2);
   });
 
   it("findet beim Nachschlagen Namen und Stichworte und nennt sonst, was bekannt ist", () => {
