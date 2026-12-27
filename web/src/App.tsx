@@ -844,11 +844,15 @@ function Seitenleiste({
 }
 
 /**
- * Spielt die Tonstücke einer Erzählung nacheinander ab. Browser erlauben Ton
- * erst nach einem Klick, deshalb schaltet ein Knopf das Vorlesen ein.
+ * Spielt die Tonstücke einer Erzählung nacheinander ab. Das Vorlesen ist nach jedem Laden eingeschaltet.
+ * Browser erlauben Ton oft erst nach einer Bedienung der Seite: Bis dahin ist es `an`, aber nicht `frei`,
+ * und der erste Tipp oder Tastendruck irgendwo auf der Seite gibt den Ton frei.
  */
+const STILLE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+
 function useVorlesen(v: Verbindung) {
-  const [an, setAn] = useState(false);
+  const [an, setAn] = useState(true);
+  const [frei, setFrei] = useState(false);
   const [spricht, setSpricht] = useState(false);
   const spieler = useRef<HTMLAudioElement | null>(null);
   const schlange = useRef<string[]>([]);
@@ -878,7 +882,7 @@ function useVorlesen(v: Verbindung) {
         schlange.current = [];
         laeuft.current = false;
         setSpricht(false);
-        setAn(false);
+        setFrei(false);
       }
     });
   };
@@ -889,16 +893,45 @@ function useVorlesen(v: Verbindung) {
   };
 
   useEffect(() => {
-    v.beiSprache.current = an ? reihe : undefined;
+    v.beiSprache.current = an && frei ? reihe : undefined;
     return () => {
       v.beiSprache.current = undefined;
     };
   });
 
   // Auch nach jedem neuen Verbinden: Der Server kennt diese Ansicht dann noch nicht.
+  // Ohne freigegebenen Ton gilt sie ihm als stumm, sonst hielte er die Würfelkarten vergeblich zurück.
   useEffect(() => {
-    if (v.verbunden) sende({ typ: "vorlesen", an });
-  }, [an, v.verbunden, sende]);
+    if (v.verbunden) sende({ typ: "vorlesen", an: an && frei });
+  }, [an, frei, v.verbunden, sende]);
+
+  /** Spielt einmal Stille: Gelingt das, darf diese Seite Ton abspielen. */
+  const gibFrei = () => {
+    if (laeuft.current) return;
+    if (!spieler.current) {
+      const a = new Audio();
+      a.onended = weiter;
+      a.onerror = weiter;
+      spieler.current = a;
+    }
+    spieler.current.src = STILLE;
+    spieler.current.play().then(() => setFrei(true), () => undefined);
+  };
+  // Gleich beim Laden versuchen (manche Browser erlauben es), sonst bei der ersten Bedienung der Seite.
+  useEffect(() => {
+    if (frei) return;
+    gibFrei();
+    // Bei Knöpfen erst der Klick: Sonst wäre der Ton beim Vorlese-Knopf womöglich schon frei, und der Klick schaltete ihn aus.
+    const beiBedienung = (e: Event) => {
+      if (e.type !== "click" && e.target instanceof Element && e.target.closest("button")) return;
+      gibFrei();
+    };
+    const arten = ["pointerup", "click", "keydown"];
+    for (const art of arten) document.addEventListener(art, beiBedienung);
+    return () => {
+      for (const art of arten) document.removeEventListener(art, beiBedienung);
+    };
+  }, [frei]);
 
   const stumm = () => {
     schlange.current = [];
@@ -908,16 +941,9 @@ function useVorlesen(v: Verbindung) {
     meldeFertig();
   };
   const schalte = () => {
+    // Der Knopf bittet dann selbst um den Tipp, der den Ton freigibt; ausschalten soll dieser nicht.
+    if (an && !frei) return gibFrei();
     if (an) stumm();
-    else if (!spieler.current) {
-      const a = new Audio();
-      a.onended = weiter;
-      a.onerror = weiter;
-      spieler.current = a;
-      // Im Klick einmal (stumm) abspielen: Safari gibt Ton sonst später nicht frei.
-      a.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
-      void a.play().catch(() => undefined);
-    }
     setAn(!an);
   };
   /** Liest eine Erzählung (noch einmal) vor; was gerade läuft, bricht ab. */
@@ -926,7 +952,7 @@ function useVorlesen(v: Verbindung) {
     const antwort = await fetch(`/sprache/${ereignisId}`);
     if (antwort.ok) reihe(ereignisId, ((await antwort.json()) as { teile: number }).teile);
   };
-  return { an, spricht, schalte, wiederhole };
+  return { an, frei, spricht, schalte, wiederhole };
 }
 
 /** QR-Code als SVG; die Größe bestimmt das Stylesheet. */
@@ -1001,9 +1027,6 @@ function TischAnsicht({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
               Weiter, ohne zu warten
             </button>
           )}
-          <button className={sicht.abwarten ? "aktiv" : ""} aria-pressed={sicht.abwarten} onClick={() => v.sende({ typ: "abwarten", an: !sicht.abwarten })}>
-            {sicht.abwarten ? "Meister wartet auf alle" : "Meister antwortet sofort"}
-          </button>
           <span className="leise">Kampf erzählen</span>
           <div className="stufen" role="group" aria-label="Erzählstufe im Kampf" title="Wie ausführlich der Meister Kampfrunden erzählt">
             {(["knapp", "normal", "episch"] as const).map((stil) => (
@@ -1018,7 +1041,7 @@ function TischAnsicht({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
             ))}
           </div>
           <button className={vorlesen.an ? "aktiv" : ""} onClick={vorlesen.schalte} aria-pressed={vorlesen.an}>
-            {vorlesen.an ? (vorlesen.spricht ? "Liest vor …" : "Vorlesen an") : "Vorlesen einschalten"}
+            {vorlesen.an ? (vorlesen.spricht ? "Liest vor …" : vorlesen.frei ? "Vorlesen an" : "Vorlesen an – einmal tippen") : "Vorlesen einschalten"}
           </button>
         </div>
       </Seitenleiste>

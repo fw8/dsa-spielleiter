@@ -45,8 +45,6 @@ export type VomClient =
   | { typ: "anforderung_abbrechen"; anforderungId: number }
   /** Erzählstufe für Kampfrunden; darf auch die Tischansicht setzen. */
   | { typ: "kampfstil"; stil: "knapp" | "normal" | "episch" }
-  /** Auf die Reaktion aller Spieler warten oder nicht; Tischansicht und Leitung. */
-  | { typ: "abwarten"; an: boolean }
   /** Der Spielleiter macht weiter, ohne auf die Übrigen zu warten; Tischansicht und Leitung. */
   | { typ: "nicht_warten" }
   /** Tischansicht: ob sie Erzählungen gerade laut vorliest. */

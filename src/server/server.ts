@@ -249,7 +249,6 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     if (typeof n !== "object" || n === null) throw new Error("Ungültige Nachricht.");
     // Die Erzählstufe ist kein Geheimnis und keine Regel: Tisch und Leitung dürfen sie umstellen.
     if (n.typ === "kampfstil" && v.rolle !== "spieler") return spiel.kampfstilSetzen(n.stil);
-    if (n.typ === "abwarten" && v.rolle !== "spieler") return spiel.abwartenSetzen(n.an === true);
     if (n.typ === "vorlesen" && v.rolle === "tisch") {
       v.vorlesen = n.an === true;
       if (!v.vorlesen) fertigGelesen(v);

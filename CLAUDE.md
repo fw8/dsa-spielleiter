@@ -102,7 +102,8 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   HTTP-Server um Voxtral (`mlx-audio`), weil `mlx_audio.server` zusätzlich uvicorn braucht.
   Der Spielserver startet ihn als Kindprozess mit dem Python aus `DSA_SPRACHE_PYTHON`. `src/sprache/vorleser.ts` teilt jede Erzählung in Sätze,
   lässt sie nacheinander sprechen und reicht den Ton unter `/sprache/<ereignis>/<n>` an
-  die Tischansicht (Knopf "Vorlesen einschalten"). Private Nachrichten werden nie
+  die Tischansicht. Vorlesen ist dort nach jedem Laden an (Wunsch des Nutzers, 27.12.2026); verlangt der Browser erst eine
+  Bedienung, gibt der erste Tipp irgendwo auf der Seite den Ton frei, bis dahin gilt die Ansicht dem Server als stumm. Private Nachrichten werden nie
   gesprochen. Aussprachetabelle optional in `material/aufbereitet/aussprache.tsv`
   (Name, Tab, Sprechweise). Gemessen: 5 s Ton in etwa 4 s.
 - Kampf (seit 23.12.2026): Werkzeug `kampfrunde` bündelt eine ganze Runde. Der Server würfelt
@@ -170,8 +171,9 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Kampf. Keine Regel im Prompt darf verlangen, dass jeder Spieler selbst schreibt. Wer selbst etwas anderes ansagt, ist ausgenommen; "ich" gilt nur
   für den eigenen Helden. Steht im Systemprompt, in `zugvorgabe` und bei `szene_wechseln`.
 - Abwarten (seit 26.12.2026): Der Spielleiter bekommt Ansagen erst, wenn jeder handlungsfähige Held reagiert hat (`meisterIstDran` in `spiel.ts`):
-  Ansage, Knopf "Abwarten", oder einer sendet "Für alle". Würfe, Kampfrunden und Leitung gehen sofort durch. Der Tisch kann weitermachen, ohne zu
-  warten, und das Abwarten abschalten. `testrunde` läuft ohne.
+  Ansage, Knopf "Abwarten", oder einer sendet "Für alle". Würfe, Kampfrunden und Leitung gehen sofort durch. Der Tisch kann einmal weitermachen, ohne zu
+  warten. Das Abwarten ist fester Betrieb, kein Schalter mehr (Entscheidung des Nutzers, 27.12.2026); nur Tests
+  stellen es mit `abwartenSetzen` ab. In der `testrunde` zählt "PASSE" wie der Knopf "Abwarten".
 - Würfelkarten nach der Erzählung (seit 26.12.2026): Der Spielleiter fordert Würfe an, bevor er erzählt. `server.ts` zeigt Spielern und Tisch Karte
   und Verlaufszeile erst, wenn sein Zug zu Ende ist und jede Tischansicht mit eingeschaltetem Vorlesen fertig gelesen hat (Nachrichten `vorlesen`,
   `vorgelesen`; höchstens zwei Minuten). Die Leitung sieht sie sofort.

@@ -147,8 +147,6 @@ async function* gemessen(name: string, params: { prompt: string; options: Option
 }
 
 const meister = new ClaudeCodeMeister(abenteuer, spiel, speicher, (p) => gemessen("Spielleiter", p));
-// Die simulierten Spieler sind ohnehin reihum dran, wer passt, meldet sich nicht.
-spiel.abwartenSetzen(false);
 const runde = new Runde(spiel, meister);
 const claude = process.env.DSA_CLAUDE_PFAD ?? execFileSync("which", ["claude"], { encoding: "utf8" }).trim();
 
@@ -279,8 +277,11 @@ try {
         if (!figur || zustand(figur.lebensenergie.aktuell) !== "handlungsfaehig") continue;
         const text = await frage(tisch.get(id)!, id, "Was sagst oder tust du?");
         const a = ablage.spieler[id]!;
-        if (/^\W*PASSE\W*$/i.test(text) || !text) a.gepasst++;
-        else {
+        if (/^\W*PASSE\W*$/i.test(text) || !text) {
+          // Wie der Knopf "Abwarten" am Handy: Der Spielleiter erfährt, wer nichts angesagt hat.
+          spiel.keineReaktion(id);
+          a.gepasst++;
+        } else {
           spiel.aktion(id, text);
           a.beitraege++;
           a.worte += text.split(/\s+/).length;
