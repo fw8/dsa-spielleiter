@@ -188,9 +188,11 @@ function Topf({ name, topf, farbe }: { name: string; topf: { aktuell: number; ma
 }
 
 /** Ein Held in der Leiste: wie es ihm geht und ob die Runde gerade auf ihn wartet. */
-function Held({ g, sicht }: { g: GruppenEintrag; sicht: TischSicht }) {
+function Held({ g, sicht, meisterDran }: { g: GruppenEintrag; sicht: TischSicht; meisterDran: boolean }) {
   const wurf = sicht.anforderungen.find((a) => a.figurId === g.figurId);
-  const reaktion = sicht.reaktionen.find((r) => r.figurId === g.figurId)?.art;
+  // Solange der Meister am Zug ist, wartet niemand auf die Spieler: Ihre Reaktionen sind dann schon abgeräumt
+  // und stünden sonst alle als "überlegt noch" da.
+  const reaktion = meisterDran ? undefined : sicht.reaktionen.find((r) => r.figurId === g.figurId)?.art;
   const lage =
     g.zustand !== "handlungsfaehig"
       ? ZUSTAND_NAMEN[g.zustand]
@@ -358,10 +360,10 @@ export function Buehne({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
       <footer className="helden">
         <ul>
           {sicht.gruppe.map((g) => (
-            <Held key={g.figurId} g={g} sicht={sicht} />
+            <Held key={g.figurId} g={g} sicht={sicht} meisterDran={v.beschaeftigt} />
           ))}
         </ul>
-        {v.beschaeftigt && !vorlesen.spricht && <span className="denkt">Der Meister überlegt …</span>}
+        {v.beschaeftigt && <span className="denkt">{vorlesen.spricht ? "Der Meister erzählt …" : "Der Meister überlegt …"}</span>}
       </footer>
     </main>
   );
