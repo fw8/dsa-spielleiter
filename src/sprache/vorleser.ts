@@ -18,6 +18,9 @@ export function ladeAussprache(pfad: string): Aussprache {
     .sort((a, b) => b[0].length - a[0].length);
 }
 
+/** Der Text ohne Auszeichnung, wie er als Untertitel auf der Bühne steht. */
+const ohneAuszeichnung = (text: string): string => text.replace(/[*_#`]/g, "");
+
 /** Was die Stimme zu lesen bekommt: ohne Auszeichnung, Namen in Sprechweise. Der angezeigte Text bleibt unberührt. */
 export function fuerDieStimme(text: string, aussprache: Aussprache = []): string {
   let laut = text.replace(/[*_#`]/g, "").replace(/\s+/g, " ").trim();
@@ -62,39 +65,40 @@ export interface VorleserEinstellung {
 /**
  * Macht aus Erzählungen des Spielleiters Ton. Die Häppchen werden nacheinander
  * erzeugt (das Modell rechnet ohnehin nur eines zugleich) und im Speicher
- * gehalten, bis die Tischansicht sie abholt.
+ * gehalten, bis die Bühne sie abholt.
  */
 export class Vorleser {
-  private ton = new Map<number, Promise<Buffer>[]>();
+  private ton = new Map<number, { saetze: string[]; teile: Promise<Buffer>[] }>();
   private schlange: Promise<unknown> = Promise.resolve();
 
   constructor(private e: VorleserEinstellung) {}
 
-  /** Stößt die Erzeugung an und sagt, in wie vielen Teilen der Ton kommt. */
-  bereite(ereignisId: number, text: string): number {
-    const teile = teileInSaetze(fuerDieStimme(text, this.e.aussprache));
-    this.ton.set(
-      ereignisId,
-      teile.map((teil) => {
-        const fertig = this.schlange.then(() => this.sprich(teil));
-        this.schlange = fertig.catch(() => undefined);
-        // Den Fehler meldet, wer den Ton abholt; danach gilt die Erzählung als nicht vorhanden,
-        // damit ein Wiederholen sie neu sprechen lässt.
-        fertig.catch(() => this.ton.delete(ereignisId));
-        return fertig;
-      }),
-    );
+  /**
+   * Stößt die Erzeugung an und liefert die Stücke, wie sie zu lesen sind: je Stück ein Ton.
+   * Geteilt wird der Anzeigetext; die Sprechweise der Namen bekommt nur die Stimme.
+   */
+  bereite(ereignisId: number, text: string): string[] {
+    const saetze = teileInSaetze(ohneAuszeichnung(text)).map((s) => s.replace(/\s+/g, " "));
+    const teile = saetze.map((satz) => {
+      const fertig = this.schlange.then(() => this.sprich(fuerDieStimme(satz, this.e.aussprache)));
+      this.schlange = fertig.catch(() => undefined);
+      // Den Fehler meldet, wer den Ton abholt; danach gilt die Erzählung als nicht vorhanden,
+      // damit ein Wiederholen sie neu sprechen lässt.
+      fertig.catch(() => this.ton.delete(ereignisId));
+      return fertig;
+    });
+    this.ton.set(ereignisId, { saetze, teile });
     for (const alt of [...this.ton.keys()].slice(0, -(this.e.merke ?? 30))) this.ton.delete(alt);
-    return teile.length;
+    return saetze;
   }
 
-  /** Anzahl der Teile, falls der Ton dieser Erzählung noch vorliegt. */
-  teileVon(ereignisId: number): number | undefined {
-    return this.ton.get(ereignisId)?.length;
+  /** Die Stücke, falls der Ton dieser Erzählung noch vorliegt. */
+  saetzeVon(ereignisId: number): string[] | undefined {
+    return this.ton.get(ereignisId)?.saetze;
   }
 
   hole(ereignisId: number, teil: number): Promise<Buffer> | undefined {
-    return this.ton.get(ereignisId)?.[teil];
+    return this.ton.get(ereignisId)?.teile[teil];
   }
 
   private async sprich(text: string): Promise<Buffer> {

@@ -127,24 +127,18 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 .schluss tbody tr:last-child td { border: 0; }
 .schluss td .leise { display: block; font-size: .8rem; }
 .schluss tr.eigener b { color: var(--gold); }
-.protokoll.gross .schluss { max-width: 46rem; }
-.protokoll.gross .schluss h1 { font-size: 2.4rem; }
-.protokoll.gross .schluss table { font-size: 1.15rem; }
 
-/* Tisch und Leitung (großer Bildschirm) */
+/* Leitung (großer Bildschirm) */
 .tisch { display: grid; grid-template-columns: minmax(0, 1fr) clamp(15rem, 28vw, 21rem); gap: 1.2rem; height: 100dvh; padding: 1.2rem; padding: max(1.2rem, env(safe-area-inset-top)) max(1.2rem, env(safe-area-inset-right)) max(1.2rem, env(safe-area-inset-bottom)) max(1.2rem, env(safe-area-inset-left)); }
 .buehne { overflow-y: auto; padding-right: .4rem; display: flex; flex-direction: column; }
 .seite { overflow-y: auto; display: flex; flex-direction: column; min-height: 0; }
 .seite > h1 { margin-bottom: .8rem; }
 .seite > * { flex-shrink: 0; }
-.bedienung { margin-top: auto; margin-bottom: 0; display: flex; flex-direction: column; gap: .5rem; position: sticky; bottom: 0; }
-.bedienung .stufen { margin-left: 0; }
-.bedienung .stufen button { flex: 1; }
-.qrkarte { margin-left: 0; margin-right: 0; text-align: center; }
-.qrkarte .qrbild { width: 100%; max-width: 14rem; margin: 0 auto; }
-.qrkarte figcaption { display: flex; flex-direction: column; margin-top: .5rem; font-size: 1.1rem; }
-.protokoll.gross .erzaehlung { font-size: 1.5rem; max-width: 46rem; }
-.protokoll.gross .aktion, .protokoll.gross .wurfzeile { font-size: 1.1rem; }
+/* Am Handy: was für die ganze Runde gilt */
+.buehnenwahl { display: flex; flex-direction: column; gap: .7rem; }
+.buehnenwahl h3 { margin: .6rem 0 0; } .buehnenwahl h3:first-child { margin-top: 0; }
+.buehnenwahl p, .buehnenwahl .wartestand { margin: 0; }
+.buehnenwahl .zeile { justify-content: space-between; align-items: center; }
 .gruppe { list-style: none; padding: 0; }
 .gruppe li { padding: .4rem 0; border-bottom: 1px solid var(--rand); display: flex; flex-wrap: wrap; gap: 0 .5rem; align-items: baseline; }
 .gruppe li:last-child { border: 0; }
@@ -156,7 +150,6 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 .spielerliste .link { display: block; font-size: .8rem; font-family: ui-monospace, monospace; color: var(--blau); overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .tisch { grid-template-columns: 1fr; height: auto; }
-  .protokoll.gross .erzaehlung { font-size: 1.15rem; }
 }
 .nochmal { display: inline-block; margin-left: .6rem; padding: .1rem .5rem; font: .8rem system-ui, sans-serif; color: var(--leise); vertical-align: middle; opacity: .55; }
 .nochmal:hover, .nochmal:focus-visible { opacity: 1; color: var(--gold); border-color: var(--gold); }
@@ -203,8 +196,6 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 .plan figcaption i { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .3rem; }
 .plan figcaption .besiegt { opacity: .5; text-decoration: line-through; }
 .plankarte { display: flex; flex-direction: column; gap: .5rem; }
-.plankarte.gross { position: sticky; top: 0; z-index: 1; flex: none; box-shadow: 0 8px 20px #000a; }
-.plankarte.gross .plan svg { max-height: 48dvh; }
 .seite .plankarte { padding: .7rem; }
 .seite .plankarte .plan svg { max-height: 13rem; }
 .seite .plankarte button { padding: .3rem .6rem; font-size: .85rem; }
@@ -224,3 +215,68 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 .bild.zettel { height: auto; }
 details summary { cursor: pointer; padding: .5rem 0; }
 .ware { margin: .4rem 0; }
+
+/* Bühne: der gemeinsame Bildschirm (Fernseher). Nichts rollt, nichts ist zu bedienen; die Schrift wächst mit dem Bildschirm. */
+.schirm { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; font-size: clamp(13px, 1.25vw, 30px); background: #000; cursor: none; }
+.flaeche { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+.flaeche.mitkarte { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.flaeche.kampf { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+.schauplatz { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.schauplatz .hinten { position: absolute; inset: -5%; width: 110%; height: 110%; object-fit: cover; filter: blur(2em) brightness(.45); }
+.schauplatz .vorn { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* Im Kampf gehört die Fläche der Karte; das Bild füllt nur noch seine Spalte. */
+.flaeche.kampf .schauplatz .vorn { object-fit: cover; }
+.ortstitel { position: absolute; top: 2.5vh; left: 2.5vw; margin: 0; padding: .3em .8em; font-size: 1.5em; color: var(--gold); background: #000a; border-radius: .4em; }
+.ohnebild { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 6vh 6vw 22vh; background: radial-gradient(ellipse at 30% 30%, #3a2f22, var(--grund) 70%); }
+.ohnebild span { color: var(--leise); font-size: 1.1em; }
+.ohnebild h1 { font-size: 3.6em; margin: .1em 0 .4em; }
+.ohnebild p { font: 1.7em/1.45 Georgia, serif; max-width: 34em; margin: 0; }
+.flaeche.kampf .ohnebild h1 { font-size: 2.4em; } .flaeche.kampf .ohnebild p { font-size: 1.3em; }
+.auftritt { position: absolute; top: 2.5vh; right: 1.5vw; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: .7em; }
+.auftritt li { width: 7em; text-align: center; font-size: .9em; line-height: 1.2; }
+.auftritt img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: .5em; border: 2px solid var(--rand); background: #fff; box-shadow: 0 .3em 1em #000a; }
+.auftritt span { display: inline-block; margin-top: .25em; padding: .05em .5em; background: #000a; border-radius: .3em; }
+.auftritt .besiegt img { filter: grayscale(1) brightness(.45); }
+.grundriss { min-width: 0; min-height: 0; display: grid; place-items: center; padding: 3vh 2vw 25vh; background: var(--grund); border-left: 1px solid var(--rand); }
+.grundriss .plan { width: 100%; }
+.grundriss .plan svg { max-height: 54vh; }
+.grundriss .plan figcaption { font-size: 1em; justify-content: center; }
+.untertitel { position: absolute; left: 0; right: 0; bottom: 3.5vh; margin: 0; padding: 0 6vw; display: flex; justify-content: center; pointer-events: none; }
+.untertitel span { max-width: 44em; max-height: 34vh; overflow: hidden; padding: .45em 1em; font: 1.9em/1.4 Georgia, serif; text-align: center; text-wrap: balance; background: #000c; border-radius: .5em; box-shadow: 0 .3em 1.5em #000a; }
+/* Ohne Stimme steht die ganze Erzählung da: kleiner und linksbündig; vom entstehenden Text bleibt das Ende im Blick. */
+.untertitel.ganz span, .untertitel.entsteht span { font-size: 1.35em; text-align: left; text-wrap: wrap; white-space: pre-line; max-height: 30vh; }
+.untertitel.entsteht span { display: flex; flex-direction: column-reverse; color: var(--leise); }
+.tonhinweis { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); margin: 0; padding: .7em 1.4em; font-size: 1.8em; background: var(--gold); color: #1c1814; border-radius: .5em; box-shadow: 0 .5em 2em #000; white-space: nowrap; }
+.mitte { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4vh 5vw; text-align: center; background: radial-gradient(ellipse at 50% 30%, #3a2f22, var(--grund) 70%); overflow: hidden; }
+.mitte .schluss { width: min(100%, 52em); margin: 0; padding: 1.5em 2em; }
+.mitte .schluss h1 { font-size: 2.8em; } .mitte .schluss dd { font-size: 1.8em; } .mitte .schluss dt, .mitte .schluss th, .mitte .schluss td .leise { font-size: .9em; }
+.mitte .schluss table { font-size: 1.2em; } .mitte .schluss > .leise { font-size: 1em; }
+.einchecken h1 { font-size: 4em; margin-bottom: .3em; }
+.einchecken p { text-wrap: balance; font-size: 1.6em; color: var(--leise); max-width: 34em; }
+.codes { list-style: none; margin: 2vh 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2em; }
+.codes li { display: flex; flex-direction: column; align-items: center; gap: .4em; font-size: 1.6em; }
+.codes .qrbild { width: min(16vw, 34vh); border-radius: .4em; }
+.codes.nachzuegler { position: absolute; top: 2.5vh; left: 50%; transform: translateX(-50%); margin: 0; padding: 1em 1.4em; background: #000c; border-radius: .6em; }
+.codes.nachzuegler .qrbild { width: min(13vw, 28vh); }
+.einblendung { position: absolute; inset: 0; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; padding: 4vh 5vw 27vh; background: #000c; animation: einblenden .5s; }
+.einblendung img { min-height: 0; max-width: 100%; max-height: 50vh; border-radius: .6em; background: #fff; box-shadow: 0 .6em 3em #000; }
+.einblendung figcaption { order: -1; max-width: 40em; text-align: center; font-size: 1.5em; }
+.einblendung figcaption b { font: 600 1.5em Georgia, serif; color: var(--gold); }
+.einblendung figcaption p { margin: .4em 0 0; font-family: Georgia, serif; }
+@keyframes einblenden { from { opacity: 0; } }
+.helden { font-size: .85em; flex: none; display: flex; align-items: stretch; gap: 1em; padding: .8em max(1.5vw, env(safe-area-inset-left)) max(.8em, env(safe-area-inset-bottom)); background: var(--grund); border-top: 1px solid var(--rand); min-height: 5.6em; }
+.helden ul { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; display: flex; gap: .8em; }
+.held { flex: 1 1 0; min-width: 0; max-width: 24em; padding: .5em .8em; background: var(--flaeche); border: 2px solid var(--rand); border-radius: .5em; display: flex; flex-direction: column; gap: .2em; }
+.held.dran, .held.wuerfelt { border-color: var(--gold); }
+.held.tot { opacity: .55; } .held.tot .wer b { text-decoration: line-through; }
+.held.bewusstlos { border-color: var(--rot); } .held.bewusstlos .lage, .held.tot .lage { color: var(--rot); }
+.held .wer { display: flex; align-items: baseline; gap: .5em; white-space: nowrap; overflow: hidden; }
+.held .wer b { font: 600 1.25em Georgia, serif; }
+.held .wer span { color: var(--leise); font-size: .8em; overflow: hidden; text-overflow: ellipsis; }
+.topf { display: flex; align-items: center; gap: .5em; font-variant-numeric: tabular-nums; }
+.topf small { color: var(--leise); font-size: .75em; width: 1.6em; }
+.topf .spur { flex: 1; height: .55em; margin: 0; background: #0008; }
+.topf b { min-width: 3.4em; text-align: right; }
+.held .lage { margin-top: auto; min-height: 1.4em; font-size: .9em; color: var(--leise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.held.dran .lage, .held.wuerfelt .lage { color: var(--gold); }
+.helden .denkt { align-self: center; color: var(--leise); font-style: italic; white-space: nowrap; }

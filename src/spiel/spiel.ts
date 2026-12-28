@@ -259,6 +259,8 @@ export interface GruppenEintrag {
   zustand: Zustand;
   /** Sieht die ganze Runde: die Treffer stehen ohnehin für alle im Protokoll. */
   lebensenergie: { aktuell: number; max: number };
+  /** Nur bei Zauberkundigen; steht auf der Bühne neben der Lebensenergie. */
+  astralenergie?: { aktuell: number; max: number };
 }
 
 export interface Reaktion {
@@ -287,6 +289,15 @@ interface SichtBasis {
   /** Gezeigte Handzettel; das Bild fehlt, wenn keins vorliegt. */
   handzettel: { id: string; titel: string; beschreibung: string; bild?: string }[];
   anforderungen: OffeneAnforderung[];
+  /** Hier wurde gekämpft, und von den Gegnern steht noch jemand. */
+  imKampf: boolean;
+  /**
+   * Trägt der Server ein, nicht das Spiel: "aus" ohne Stimme, "stumm" solange keine Bühne zuhört, die sie spielt.
+   * Fehlt bei Sichten, die nicht über den Server gehen.
+   */
+  sprachausgabe?: "aus" | "stumm" | "an";
+  /** Trägt der Server ein, wenn es Musik gibt: das Stück zur Lage (unter /musik/<stueck>) und wie laut die Bühne es spielt. */
+  musik?: { stueck?: string; stufe: "aus" | "leise" | "normal" };
 }
 
 /** Bilder, die schon gezeigt werden dürfen: betretene Szenen und Figuren, die hier zu sehen sind. */
@@ -305,8 +316,6 @@ export interface SpielerSicht extends SichtBasis {
   markt?: Markt;
   /** Für die Schnellwahl: Namen der Figuren hier, die die Runde schon kennt. Ob jemand feindlich ist, steht nicht dabei. */
   figurenHier: string[];
-  /** Hier wurde gekämpft, und von den Gegnern steht noch jemand. */
-  imKampf: boolean;
 }
 export interface TischSicht extends SichtBasis {
   rolle: "tisch";
@@ -2276,7 +2285,6 @@ export class Spiel {
       last: figur && lastVon(figur, this.stand.figuren),
       markt: figur && this.stand.phase === "vorbereitung" ? marktFuer(figur) : undefined,
       figurenHier: this.figurenHier(),
-      imKampf: this.imKampf,
     };
   }
 
@@ -2320,6 +2328,17 @@ export class Spiel {
     }
   }
 
+  /**
+   * Welche Hintergrundmusik zur Lage passt, die liebste Stimmung zuerst; gespielt wird die erste, zu der ein Stück
+   * vorliegt. Kampfmusik erst, wenn gekämpft wird: Ein Hinterhalt kündigt sich nicht an.
+   */
+  musikwunsch(): string[] {
+    if (this.stand.phase === "vorbereitung") return ["auftakt", "erkunden"];
+    if (this.stand.phase === "beendet") return ["ausklang", "erkunden"];
+    const ort = this.abenteuer.szenen.find((s) => s.id === this.stand.aktuelleSzeneId)?.musik;
+    return [this.imKampf ? "kampf" : undefined, ort, this.stand.nacht ? "nacht" : undefined, "erkunden"].filter((x): x is string => !!x);
+  }
+
   tischSicht(): TischSicht {
     return { ...this.sichtBasis(() => true), rolle: "tisch" };
   }
@@ -2355,7 +2374,9 @@ export class Spiel {
         spieler: this.spieler(f.spielerId).name,
         zustand: zustand(f.lebensenergie.aktuell),
         lebensenergie: { ...f.lebensenergie },
+        astralenergie: f.astralenergie && { ...f.astralenergie },
       })),
+      imKampf: this.imKampf,
       szene: laeuft
         ? spielersicht(this.abenteuer, this.stand.aktuelleSzeneId, new Set(this.stand.entdeckt))
         : undefined,

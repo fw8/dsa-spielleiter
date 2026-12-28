@@ -11,15 +11,16 @@ import type { Speicher } from "../spiel/speicher.js";
 import type { Vorleser } from "../sprache/vorleser.js";
 import { regelwerk } from "../regeln/regelwerk.js";
 import { sichtbar, type Sicht, type Spiel } from "../spiel/spiel.js";
+import { MUSIK_MIME, MUSIKSTUFEN, Musikwahl, type Musikstufe } from "./musik.js";
 import type { QrCode, VomClient, VomServer } from "./protokoll.js";
 
 interface Verbindung {
   ws: WebSocket;
   rolle: "spieler" | "tisch" | "leitung";
   spielerId?: string;
-  /** Nur Tischansicht: Sie liest Erzählungen laut vor. */
+  /** Nur Bühne: Sie liest Erzählungen laut vor. */
   vorlesen?: boolean;
-  /** Nur Tischansicht: die jüngste Erzählung, die sie noch nicht zu Ende gelesen hat. */
+  /** Nur Bühne: die jüngste Erzählung, die sie noch nicht zu Ende gelesen hat. */
   liest?: { ereignisId: number; frist: NodeJS.Timeout };
 }
 
@@ -49,14 +50,16 @@ export interface ServerTeile {
   webVerzeichnis: string;
   /** Verzeichnis mit den Bildern zum Abenteuer (`szene-<id>.png`, `npc-<id>.png`). */
   bilderVerzeichnis?: string;
+  /** Verzeichnis mit Hintergrundmusik, je Stimmung ein Stück oder mehrere (`kampf.mp3`, `nacht-2.ogg`). Fehlt es, bleibt es still. */
+  musikVerzeichnis?: string;
 }
 
 /**
  * HTTP für die Oberfläche, WebSocket für das Spiel. Wer welchen Ausschnitt
  * sieht, entscheidet allein der Token im Link: Spieler, Leitung oder (ohne
- * Token) die Tischansicht.
+ * Token) die Bühne, der gemeinsame Bildschirm.
  */
-export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basisUrl, webVerzeichnis, bilderVerzeichnis }: ServerTeile): {
+export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basisUrl, webVerzeichnis, bilderVerzeichnis, musikVerzeichnis }: ServerTeile): {
   server: Server;
   leitungToken: string;
 } {
@@ -66,22 +69,13 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     speicher.schreibe("leitung", leitungToken);
   }
 
+  const musikwahl = new Musikwahl(musikVerzeichnis);
+  const gemerkt = speicher.lies<Musikstufe>("musik");
+  let musikstufe: Musikstufe = gemerkt && MUSIKSTUFEN.includes(gemerkt) ? gemerkt : "normal";
+
   const wurzel = resolve(webVerzeichnis);
   const server = createServer((req, res) => {
     const pfad = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
-    // Wiederholen: Ton einer früheren Erzählung (neu) bereitstellen und sagen, wie viele Teile es sind.
-    const nochmal = /^\/sprache\/(\d+)$/.exec(pfad);
-    if (nochmal) {
-      const id = Number(nochmal[1]);
-      const e = vorleser && spiel.ereignisseFuer().find((x) => x.id === id);
-      if (!vorleser || !e || e.art !== "erzaehlung") {
-        res.writeHead(404).end();
-        return;
-      }
-      const teile = vorleser.teileVon(id) ?? vorleser.bereite(id, e.text);
-      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ teile }));
-      return;
-    }
     const sprache = /^\/sprache\/(\d+)\/(\d+)$/.exec(pfad);
     if (sprache) {
       const ton = vorleser?.hole(Number(sprache[1]), Number(sprache[2]));
@@ -96,6 +90,33 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
           res.writeHead(503).end();
         },
       );
+      return;
+    }
+    // Hintergrundmusik. Safari holt Ton nur in Teilen (Range), deshalb wird das hier bedient.
+    const musik = /^\/musik\/([^/]+)$/.exec(pfad);
+    if (musik) {
+      const datei = musikVerzeichnis && musikwahl.kennt(musik[1]!) ? join(musikVerzeichnis, musik[1]!) : undefined;
+      if (!datei || !existsSync(datei)) {
+        res.writeHead(404).end();
+        return;
+      }
+      const groesse = statSync(datei).size;
+      const kopf = { "content-type": MUSIK_MIME[extname(datei).slice(1).toLowerCase()] ?? "application/octet-stream", "accept-ranges": "bytes", "cache-control": "private, max-age=3600" };
+      const teil = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+      if (!teil || (!teil[1] && !teil[2])) {
+        res.writeHead(200, { ...kopf, "content-length": groesse });
+        createReadStream(datei).pipe(res);
+        return;
+      }
+      // "bytes=-500" meint die letzten 500 Bytes.
+      const von = teil[1] ? Number(teil[1]) : Math.max(0, groesse - Number(teil[2]));
+      const bis = teil[1] && teil[2] ? Math.min(Number(teil[2]), groesse - 1) : groesse - 1;
+      if (von > bis || von >= groesse) {
+        res.writeHead(416, { "content-range": `bytes */${groesse}` }).end();
+        return;
+      }
+      res.writeHead(206, { ...kopf, "content-range": `bytes ${von}-${bis}/${groesse}`, "content-length": bis - von + 1 });
+      createReadStream(datei, { start: von, end: bis }).pipe(res);
       return;
     }
     // Bilder zum Abenteuer: nur, was die Runde schon gesehen hat (siehe `bildErlaubt`).
@@ -158,13 +179,24 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     gibKartenFrei();
   };
 
+  /** Ob es eine Stimme gibt und ob gerade eine Bühne zuhört, die sie auch spielt. */
+  const sprachausgabe = (): Sicht["sprachausgabe"] =>
+    !vorleser ? "aus" : [...verbindungen].some((v) => v.rolle === "tisch" && v.vorlesen) ? "an" : "stumm";
+  /** Was Spiel und Regeln nicht kennen: ob gesprochen wird und welche Musik zur Lage läuft. */
+  const drumherum = () => ({
+    sprachausgabe: sprachausgabe(),
+    musik: musikwahl.gibtEs ? { stueck: musikwahl.waehle(spiel.musikwunsch()), stufe: musikstufe } : undefined,
+  });
   const sicht = (v: Verbindung): Sicht => {
-    if (v.rolle === "leitung") return spiel.leitungSicht();
+    if (v.rolle === "leitung") return { ...spiel.leitungSicht(), ...drumherum() };
     const s = v.rolle === "spieler" && v.spielerId ? spiel.spielerSicht(v.spielerId) : spiel.tischSicht();
-    return zurueckgehalten.length ? { ...s, anforderungen: [] } : s;
+    return { ...s, ...drumherum(), ...(zurueckgehalten.length ? { anforderungen: [] } : {}) };
+  };
+  const sendeSichten = () => {
+    for (const v of verbindungen) sende(v, { typ: "sicht", sicht: sicht(v) });
   };
 
-  // Ein Spieler-Link ist ein Schlüssel zu dessen Geheimnissen. Die Tischansicht kennt ihn
+  // Ein Spieler-Link ist ein Schlüssel zu dessen Geheimnissen. Die Bühne kennt ihn
   // deshalb nur, solange die Leitung ihn dort ausdrücklich zeigen lässt; gespeichert wird das nicht.
   const qrGezeigt = new Set<string>();
   const qrCodes = (): QrCode[] =>
@@ -181,16 +213,16 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     const zurueck = e.art === "anforderung" && kartenZurueck();
     if (zurueck) zurueckgehalten.push(e);
     for (const v of verbindungen) if (sichtbar(e, v.spielerId) && (!zurueck || v.rolle === "leitung")) sende(v, { typ: "ereignis", ereignis: e });
-    // Vorgelesen wird nur, was alle hören dürfen, und nur am Tisch.
+    // Vorgelesen wird nur, was alle hören dürfen, und nur auf der Bühne.
     if (vorleser && e.art === "erzaehlung" && e.sichtbarFuer === "alle") {
-      const teile = vorleser.bereite(e.id, e.text);
+      const saetze = vorleser.bereite(e.id, e.text);
       for (const v of verbindungen) {
         if (v.rolle !== "tisch") continue;
         if (v.vorlesen) {
           clearTimeout(v.liest?.frist);
           v.liest = { ereignisId: e.id, frist: setTimeout(() => fertigGelesen(v), VORLESEFRIST_MS).unref() };
         }
-        sende(v, { typ: "sprache", ereignisId: e.id, teile });
+        sende(v, { typ: "sprache", ereignisId: e.id, saetze });
       }
     }
   };
@@ -201,7 +233,7 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     sichtGeplant = true;
     setImmediate(() => {
       sichtGeplant = false;
-      for (const v of verbindungen) sende(v, { typ: "sicht", sicht: sicht(v) });
+      sendeSichten();
     });
   };
   meister.beiTeil = (text) => anAlle({ typ: "teil", text });
@@ -221,8 +253,10 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     const v: Verbindung = { ws, rolle: spieler ? "spieler" : token ? "leitung" : "tisch", spielerId: spieler?.id };
     verbindungen.add(v);
     const getrennt = () => {
-      verbindungen.delete(v);
+      if (!verbindungen.delete(v)) return;
       fertigGelesen(v);
+      // Ohne zuhörende Bühne bieten die Handys das Vorlesen nicht mehr an.
+      if (v.vorlesen) sendeSichten();
     };
     ws.on("close", getrennt);
     ws.on("error", getrennt);
@@ -247,11 +281,30 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
 
   function verarbeite(v: Verbindung, n: VomClient): string | void {
     if (typeof n !== "object" || n === null) throw new Error("Ungültige Nachricht.");
-    // Die Erzählstufe ist kein Geheimnis und keine Regel: Tisch und Leitung dürfen sie umstellen.
-    if (n.typ === "kampfstil" && v.rolle !== "spieler") return spiel.kampfstilSetzen(n.stil);
+    // Die Erzählstufe ist kein Geheimnis und keine Regel: Jeder am Tisch darf sie umstellen (die Bühne hat keine Knöpfe).
+    if (n.typ === "kampfstil" && v.rolle !== "tisch") return spiel.kampfstilSetzen(n.stil);
+    if (n.typ === "musik" && v.rolle !== "tisch") {
+      if (!MUSIKSTUFEN.includes(n.stufe)) throw new Error("Unbekannte Lautstärke.");
+      musikstufe = n.stufe;
+      speicher.schreibe("musik", musikstufe);
+      return sendeSichten();
+    }
     if (n.typ === "vorlesen" && v.rolle === "tisch") {
+      const vorher = sprachausgabe();
       v.vorlesen = n.an === true;
       if (!v.vorlesen) fertigGelesen(v);
+      if (sprachausgabe() !== vorher) sendeSichten();
+      return;
+    }
+    if (n.typ === "nochmal_vorlesen" && v.rolle !== "tisch") {
+      const id = ganzzahl(n.ereignisId);
+      const e = spiel.ereignisseFuer().find((x) => x.id === id);
+      if (!vorleser || !e || e.art !== "erzaehlung") throw new Error("Das lässt sich nicht vorlesen.");
+      const buehnen = [...verbindungen].filter((x) => x.rolle === "tisch" && x.vorlesen);
+      if (!buehnen.length) throw new Error("Gerade hört keine Bühne mit Ton zu.");
+      const saetze = vorleser.saetzeVon(id) ?? vorleser.bereite(id, e.text);
+      // Würfelkarten hält eine Wiederholung nicht zurück.
+      for (const x of buehnen) sende(x, { typ: "sprache", ereignisId: id, saetze });
       return;
     }
     if (n.typ === "vorgelesen" && v.rolle === "tisch") {
@@ -261,7 +314,7 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     }
     // Ein Tipp, während der Meister noch erzählt, gälte sonst schon für die nächste Frage.
     if ((n.typ === "nicht_warten" || n.typ === "keine_reaktion") && runde.beschaeftigt) throw new Error("Der Meister ist noch dran.");
-    if (n.typ === "nicht_warten" && v.rolle !== "spieler") return spiel.nichtWarten();
+    if (n.typ === "nicht_warten" && v.rolle !== "tisch") return spiel.nichtWarten();
     if (v.rolle === "spieler" && v.spielerId) {
       switch (n.typ) {
         case "aktion":
@@ -320,9 +373,14 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
         case "anforderung_abbrechen":
           return spiel.anforderungAbbrechen(ganzzahl(n.anforderungId));
         case "qr_zeigen": {
-          const id = text(n.spielerId, 40);
-          if (n.an === true && spiel.leitungSicht().spieler.some((s) => s.id === id)) qrGezeigt.add(id);
-          else qrGezeigt.delete(id);
+          const alle = spiel.leitungSicht().spieler.map((s) => s.id);
+          // Ohne Angabe alle auf einmal (Einchecken), außer wer sein Handy schon verbunden hat.
+          const verbunden = new Set([...verbindungen].map((x) => x.spielerId));
+          const ids = n.spielerId === undefined ? alle.filter((id) => n.an !== true || !verbunden.has(id)) : [text(n.spielerId, 40)];
+          for (const id of ids) {
+            if (n.an === true && alle.includes(id)) qrGezeigt.add(id);
+            else qrGezeigt.delete(id);
+          }
           sendeQr();
           return;
         }

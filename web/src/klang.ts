@@ -7,9 +7,18 @@ export function gibTonFrei(): void {
   // Nicht nur "suspended": iPhone und iPad melden nach einem Anruf oder Sperren "interrupted".
   if (kontext.state !== "running" && kontext.state !== "closed") kontext.resume().catch(() => undefined);
 }
+const mitBedienung: (() => void)[] = [];
+/** Ruft `tu` bei jeder Bedienung der Seite, noch im Ereignis selbst: Nur dort lässt sich gesperrter Ton starten. */
+export function beiBedienung(tu: () => void): void {
+  mitBedienung.push(tu);
+}
 // Nicht jeder Browser wertet jedes dieser Ereignisse als Bedienung (Safari etwa erst das Loslassen).
 if (typeof window !== "undefined") {
-  for (const art of ["pointerdown", "pointerup", "click", "keydown"]) window.addEventListener(art, gibTonFrei, { passive: true });
+  const bedient = () => {
+    gibTonFrei();
+    for (const tu of mitBedienung) tu();
+  };
+  for (const art of ["pointerdown", "pointerup", "click", "keydown"]) window.addEventListener(art, bedient, { passive: true });
 }
 
 /** Der gemeinsame Tonausgang der Seite, auch für das Vorlesen. Läuft er einmal, bleibt er frei. */

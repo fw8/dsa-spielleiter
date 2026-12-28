@@ -44,7 +44,10 @@ describe("Vorleser", () => {
     });
     const v = new Vorleser({ url: "http://x", stimme: "de_male", aussprache: [["Havena", "Hawehna"]] });
     const lang = "Die Gassen von Havena liegen still und dunkel vor euch, nur das Wasser gluckst.";
-    expect(v.bereite(7, `${lang} ${lang}`)).toBe(2);
+    // Zu lesen ist der Text, wie er geschrieben steht; die Sprechweise der Namen hört nur die Stimme.
+    expect(v.bereite(7, `**${lang}**\n\n${lang}`)).toEqual([lang, lang]);
+    expect(v.saetzeVon(7)).toEqual([lang, lang]);
+    expect(v.saetzeVon(8)).toBeUndefined();
     expect(String(await v.hole(7, 1))).toBe(`ton:${lang.replace("Havena", "Hawehna")}`);
     expect(gesprochen).toHaveLength(2);
     expect(gesprochen[0]).toMatch(/^de_male: Die Gassen von Hawehna/);

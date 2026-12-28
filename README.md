@@ -11,11 +11,15 @@ Regelwerte und Abenteuer aus den Büchern sind **nicht** Teil dieses Repos, sieh
 ## Wie ein Abend abläuft
 
 - Der Server läuft auf einem Rechner im WLAN.
-- **Tischansicht** auf einem gemeinsamen Bildschirm (etwa einem iPad im Querformat): die
-  Erzählung, die Gruppe mit ihrer Lebensenergie, eine Karte der erkundeten Räume. Auf Wunsch
-  liest eine Stimme die Erzählung vor.
+- **Bühne** auf einem gemeinsamen Bildschirm (Fernseher, oder ein iPad im Querformat): das Bild
+  zum Ort, eine Karte der erkundeten Räume, die Helden mit Lebens- und Astralenergie. Eine Stimme
+  liest die Erzählung vor, der gerade gesprochene Satz steht als Untertitel da. Zu bedienen ist
+  dort nichts. Liegt Musik in `material/musik/` (`erkunden.mp3`, `kampf.mp3`, `nacht.mp3` ...), spielt die
+  Bühne das Stück zur Lage und dreht es leiser, solange erzählt wird.
 - **Jeder Spieler am eigenen Handy:** Heldenbogen, Geschehen, eigene Würfe, private
-  Nachrichten des Spielleiters. Den Link gibt es als QR-Code auf der Tischansicht.
+  Nachrichten des Spielleiters. Den Link gibt es als QR-Code auf der Bühne.
+  Was für die ganze Runde gilt (weiter ohne zu warten, Erzählstufe im Kampf, noch einmal vorlesen),
+  stellt jeder dort um.
 - **Leitung:** legt Spieler an, startet das Abenteuer und greift ein, wenn etwas hakt.
 
 Die Spieler schreiben, was ihre Helden tun. Verlangt der Spielleiter einen Wurf, erscheint
@@ -61,7 +65,7 @@ pnpm beispiel
 Das startet den Server mit frei erfundenen Beispielregeln, dem kleinen Beispielabenteuer
 „Der Mühlenkeller“ und einer Attrappe statt eines Sprachmodells. So lässt sich die
 Oberfläche ohne Zugang und ohne eigenes Material ansehen. Die Konsole nennt die Links für
-Leitung und Tischansicht.
+Leitung und Bühne.
 
 Mit einem echten Spielleiter:
 

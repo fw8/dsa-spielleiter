@@ -10,7 +10,7 @@ Würfeln und geben die Ergebnisse ein.
   bisher nur das Basis-Regelbuch 1 "Der Weg ins Abenteuer" (1984). Ausbau-Regeln
   ("Die Helden des Schwarzen Auges") erst umsetzen, wenn sie gescannt vorliegen.
 - **Runde:** gemeinsam am Tisch, 4 bis 5 Spieler. Server läuft lokal im WLAN,
-  Handys als Spieleransicht, ein gemeinsamer Bildschirm als Tischansicht.
+  Handys als Spieleransicht, ein gemeinsamer Bildschirm als Bühne (bis 28.12.2026 Tischansicht mit Verlauf).
 - **Stack:** TypeScript durchgehend. Node-Server mit WebSockets, SQLite,
   React-Oberfläche, Claude-API als Spielleiter. Paketmanager: pnpm.
 - **Material:** Handy-Scans ohne Textebene in `material/` (gut lesbar, direkt
@@ -96,14 +96,14 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Spielwerkzeuge (MCP-Server im Prozess), keine eingebauten Werkzeuge, keine
   Einstellungen des Rechners. Am 22.12.2026 echt geprüft: Eröffnung, Zug, Szenenwechsel.
 - `src/server/`: HTTP und WebSocket (`ws`). Der Token im Link bestimmt die Rolle:
-  Spieler, Leitung oder ohne Token die Tischansicht.
+  Spieler, Leitung oder ohne Token die Bühne.
 - `web/`: React-Oberfläche (Vite), teilt Typen und Regeln mit `src/`.
 - Sprachausgabe (seit 22.12.2026): `sprache/sprachserver.py` ist ein eigener kleiner
   HTTP-Server um Voxtral (`mlx-audio`), weil `mlx_audio.server` zusätzlich uvicorn braucht.
   Der Spielserver startet ihn als Kindprozess mit dem Python aus `DSA_SPRACHE_PYTHON`. `src/sprache/vorleser.ts` teilt jede Erzählung in Sätze,
   lässt sie nacheinander sprechen und reicht den Ton unter `/sprache/<ereignis>/<n>` an
-  die Tischansicht. Vorlesen ist dort nach jedem Laden an (Wunsch des Nutzers, 27.12.2026); verlangt der Browser erst eine
-  Bedienung, gibt der erste Tipp irgendwo auf der Seite den Ton frei, bis dahin gilt die Ansicht dem Server als stumm. Gespielt wird über Web Audio
+  die Bühne (siehe dort). Vorlesen ist dort immer an (Wunsch des Nutzers, 27.12.2026); verlangt der Browser erst eine
+  Bedienung, gibt der erste Tipp oder Tastendruck irgendwo auf der Seite den Ton frei, bis dahin gilt die Ansicht dem Server als stumm. Gespielt wird über Web Audio
   (gemeinsamer Tonausgang in `web/src/klang.ts`), nicht über ein `<audio>`-Element: Damit musste das Vorlesen nach jeder Runde neu eingeschaltet werden. Private Nachrichten werden nie
   gesprochen. Aussprachetabelle optional in `material/aufbereitet/aussprache.tsv`
   (Name, Tab, Sprechweise). Gemessen: 5 s Ton in etwa 4 s.
@@ -112,7 +112,7 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Parade (nur wenn nötig) und Trefferpunkte, alle würfeln gleichzeitig, ausgewertet wird nach
   Mut am Stück (`werteKampfrundeAus` in `spiel.ts`). Gleichstand beim Mut: Helden zuerst, das
   ist eine eigene Festlegung. Erzählregeln für Kampfrunden stehen im Systemprompt;
-  die Erzählstufe (`knapp`, `normal`, `episch`) stellt die Runde in der Tischansicht um, sie
+  die Erzählstufe (`knapp`, `normal`, `episch`) stellt die Runde am Handy um (Reiter "Bühne"), sie
   steht in jedem Stand an den Spielleiter; `DSA_KAMPFSTIL` setzt nur die Vorgabe. Kritische Treffer, Patzer und Moral gibt es
   nicht, solange sie nicht gegen das Regelbuch geprüft sind.
 - Karte und Kampfraster (seit 23.12.2026, als Versuch): `src/spiel/karte.ts` baut aus den `plan`-Rechtecken
@@ -134,9 +134,9 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   in der Seitenleiste; erst die jetzige Fassung am Tisch ausprobieren.
 - Bilder (seit 24.12.2026): liegen lokal in `material/bilder/<abenteuer-id>/` (`DSA_BILDER`), je Szene `szene-<szeneId>.png`,
   je NPC-Vorlage `npc-<vorlageId>.png`; fehlt der Ordner, läuft alles ohne Bilder. Der Server liefert ein Bild erst aus,
-  wenn die Szene betreten ist bzw. die Figur aufgetreten ist (`bildErlaubt` in `spiel.ts`). Tischansicht: Szenenbild fest
-  oben in der Seitenleiste, darunter die Figuren der Szene; im Text steht das Bild einmal dort, wo die Gruppe den Ort zum
-  ersten Mal betritt (auch am Handy). Tipp auf ein Bild zeigt es groß. Erzeugt sind die Bilder vorab mit `mflux`
+  wenn die Szene betreten ist bzw. die Figur aufgetreten ist (`bildErlaubt` in `spiel.ts`). Bühne: Szenenbild groß,
+  die Figuren der Szene am Rand; am Handy steht das Bild im Text einmal dort, wo die Gruppe den Ort zum
+  ersten Mal betritt. Tipp auf ein Bild zeigt es groß. Erzeugt sind die Bilder vorab mit `mflux`
   (FLUX.2 klein 4B, etwa 20 s je Bild auf dem M4 Pro) aus `prompts.json` im Bilderordner; Skripte `material/bilder/erzeuge.py`
   und `blatt.py`, Verfahren und Erfahrungen in `material/bilder/LIESMICH.md`. Jedes Bild ist gegen die Szenenbeschreibung durchgesehen; Verborgenes kommt in keinem Prompt vor.
 - `szene_wechseln` deckt einen Ort für alle auf (Verlauf, Karte, Bild). Was hinter einer verschlossenen Tür ist, liest der Spielleiter mit
@@ -172,15 +172,35 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Kampf. Keine Regel im Prompt darf verlangen, dass jeder Spieler selbst schreibt. Wer selbst etwas anderes ansagt, ist ausgenommen; "ich" gilt nur
   für den eigenen Helden. Steht im Systemprompt, in `zugvorgabe` und bei `szene_wechseln`.
 - Abwarten (seit 26.12.2026): Der Spielleiter bekommt Ansagen erst, wenn jeder handlungsfähige Held reagiert hat (`meisterIstDran` in `spiel.ts`):
-  Ansage, Knopf "Abwarten", oder einer sendet "Für alle". Würfe, Kampfrunden und Leitung gehen sofort durch. Der Tisch kann einmal weitermachen, ohne zu
+  Ansage, Knopf "Abwarten", oder einer sendet "Für alle". Würfe, Kampfrunden und Leitung gehen sofort durch. Jeder kann am Handy (Reiter "Bühne") einmal weitermachen lassen, ohne zu
   warten. Das Abwarten ist fester Betrieb, kein Schalter mehr (Entscheidung des Nutzers, 27.12.2026); nur Tests
   stellen es mit `abwartenSetzen` ab. In der `testrunde` zählt "PASSE" wie der Knopf "Abwarten".
 - Schnellwahl (seit 27.12.2026, Wunsch des Nutzers) in `web/src/Schnellwahl.tsx`: Knöpfe am Handy neben dem Freitext. "Angriff" und "Zaubern" füllen nur das
   Textfeld, "Ich folge den anderen" und "Wie eben" (nur im Kampf) gehen sofort ab. Der Server rechnet sie aus der Lage, der Spielleiter schlägt nichts vor und
   bekommt gewöhnlichen Text. Ziele (`figurenHier`) sind nur Figuren, die auf der Karte stehen, erzählt wurden oder gekämpft haben (`Stand.genannt`), sonst
   verriete die Auswahl einen Hinterhalt; wer feindlich ist, steht nicht dabei.
+- Bühne statt Tischansicht (seit 28.12.2026, Entscheidung des Nutzers): Am Tisch sahen zuletzt alle nur aufs Handy, der gemeinsame Bildschirm war nur
+  noch Lautsprecher. Er zeigt deshalb keinen Verlauf mehr, sondern ist Bühne für den Fernseher (`web/src/Buehne.tsx`, Rolle `tisch`, Adresse ohne Token):
+  Szenenbild groß (ohne Bild Titel und Beschreibung), Karte daneben (im Kampf groß), der gerade gesprochene Satz als Untertitel, Leiste der Helden mit
+  Lebens- und Astralenergie, wer überlegt und wer würfelt, zum Einchecken die QR-Codes (Leitung: "Alle Codes auf die Bühne"), am Ende die Schlusstafel.
+  Neue Figuren und Handzettel blendet sie einige Sekunden groß ein; das erkennt sie selbst am Vergleich der Sichten. Die Bühne hat keine Knöpfe: "Weiter,
+  ohne zu warten" und die Erzählstufe stehen am Handy im Reiter "Bühne", "▶ vorlesen" an jeder Erzählung im Verlauf (`nochmal_vorlesen`, nur solange eine
+  Bühne mit Ton zuhört: `Sicht.sprachausgabe`, vom Server eingetragen). Vorlesen ist dort immer an, laut und leise macht die Fernbedienung. Der Vorleser
+  liefert zu jedem Tonstück den Wortlaut (`saetze`); geteilt wird der Anzeigetext, die Aussprachetabelle hört nur die Stimme. Ohne Stimme steht die
+  letzte Erzählung als Text da. Apple TV hat keinen Browser: Mac oder iPad per AirPlay spiegeln; am Smart-TV selbst noch nicht ausprobiert.
+- Hintergrundmusik (seit 28.12.2026, Wunsch des Nutzers): lokale Dateien in `material/musik/` (`DSA_MUSIK`), für alle Abenteuer dieselben; der Name bis zum
+  ersten Bindestrich ist die Stimmung (`erkunden.mp3`, `kampf-2.ogg`), mehrere je Stimmung wählt der Zufall. Fehlt der Ordner, bleibt es still. YouTube
+  eingebettet ist verworfen (Player müsste sichtbar bleiben, Werbung, Internet). `Spiel.musikwunsch()` nennt die Stimmungen zur Lage, die liebste zuerst:
+  `kampf` (erst wenn gekämpft wird), Feld `musik` der Szene, `nacht`, `erkunden`; vor dem Start `auftakt`, nach dem Ende `ausklang`. `src/server/musik.ts`
+  sucht das Stück aus, der Server trägt es als `Sicht.musik` ein und liefert es unter `/musik/<datei>` (mit Range). Die Bühne spielt in Schleife
+  (`web/src/musik.ts`): zwei `<audio>` durch den gemeinsamen Tonausgang, Überblenden beim Wechsel, leiser solange der Meister spricht. Lautstärke
+  (aus, leise, normal) am Handy im Reiter "Bühne", gemerkt im Spielstand. Geprüft mit Probetönen in Chromium und WebKit, nicht am iPad oder Fernseher.
+- Online (geplant, noch nicht gebaut; Entscheidung 28.12.2026): Zugang von außen über einen Tunnel zum Mac (Tailscale Funnel oder Cloudflare Tunnel),
+  kein eigener Server im Netz, weil Stimme und Claude-Code-Login auf dem Mac bleiben. Dafür nötig: Ton wahlweise am eigenen Handy, `DSA_BASIS_URL` für
+  Links und QR-Codes, ein Token auch für die Bühne (heute für jeden im Netz offen), längere Spieler-Token. Gespräch der Spieler über einen gewöhnlichen
+  Anruf daneben, nicht selbst bauen.
 - Würfelkarten nach der Erzählung (seit 26.12.2026): Der Spielleiter fordert Würfe an, bevor er erzählt. `server.ts` zeigt Spielern und Tisch Karte
-  und Verlaufszeile erst, wenn sein Zug zu Ende ist und jede Tischansicht mit eingeschaltetem Vorlesen fertig gelesen hat (Nachrichten `vorlesen`,
+  und Verlaufszeile erst, wenn sein Zug zu Ende ist und jede Bühne mit freigegebenem Ton fertig gelesen hat (Nachrichten `vorlesen`,
   `vorgelesen`; höchstens zwei Minuten). Die Leitung sieht sie sofort.
 - Text vor einem Werkzeugaufruf gilt unter 25 Wörtern als Zwischenruf und wird nicht erzählt (`istZwischenruf` in `src/meister/meister.ts`).
 - Mehrere Attacken je Runde (seit 26.12.2026): `werte.attacken` und `werte.angriffe` (Arten mit eigenen Trefferpunkten, je Runde einmal) in
@@ -268,7 +288,7 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   einen schon laufenden Sprachserver.
 - `pnpm spiel [<name>] [--abenteuer <datei>] [--helden <altes Spiel>]` (seit 26.12.2026): mehrere Spiele nebeneinander, Angaben in `spiele/<name>.json` (ignoriert),
   Spielstand daneben. Der Spielstand ist an sein Abenteuer gebunden (`src/spiel/zuordnung.ts`), das gilt auch für `pnpm start` und `testrunde`.
-- `DSA_DB` (Standard `spiel.sqlite`) und `DSA_ABENTEUER` wählen Spielstand und Abenteuer, `DSA_BILDER` den Bilderordner.
+- `DSA_DB` (Standard `spiel.sqlite`) und `DSA_ABENTEUER` wählen Spielstand und Abenteuer, `DSA_BILDER` den Bilderordner, `DSA_MUSIK` den Musikordner.
 - `pnpm verbesserungen` zeigt, was der Spielleiter im Spiel vermisst hat.
 - `pnpm kampfsimulation [--anzahl 1000] [--helden 3,4,5] [--gruppe <spielstand.sqlite>] [--namen]` rechnet die Kämpfe durch, mit `--gruppe` für die Helden eines Spielstands (`--namen` verrät die Begegnungen).
 - `pnpm testrunde [--zuege 10] [--spielermodell claude-haiku-5-5] [--helden <spielstand.sqlite>] [--weiter <ordner>]` spielt mit simulierten Spielern;

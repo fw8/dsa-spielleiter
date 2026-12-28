@@ -55,9 +55,9 @@ async function aufbau() {
       spiel.erzaehle("Vor dir gähnt ein Graben.");
     },
   };
-  const vorleser = { bereite: () => 1 } as unknown as Vorleser;
+  const vorleser = { bereite: () => ["Vor dir gähnt ein Graben."], saetzeVon: () => undefined } as unknown as Vorleser;
   const runde = new Runde(spiel, meister);
-  const { server } = erstelleServer({ spiel, runde, meister, speicher, vorleser, webVerzeichnis: "gibt-es-nicht" });
+  const { server, leitungToken } = erstelleServer({ spiel, runde, meister, speicher, vorleser, webVerzeichnis: "gibt-es-nicht" });
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   aufraeumen.push(() => server.close());
 
@@ -73,9 +73,10 @@ async function aufbau() {
       karten: () => post.flatMap((n) => (n.typ === "sicht" ? [n.sicht.anforderungen.length] : [])).at(-1),
       arten: () => post.flatMap((n) => (n.typ === "ereignis" ? [n.ereignis.art] : [])),
       erzaehlung: () => post.flatMap((n) => (n.typ === "sprache" ? [n.ereignisId] : [])).at(-1),
+      post,
     };
   };
-  return { anna: await verbinde(spieler.token), tisch: await verbinde(), istAngefordert, erzaehle: () => erzaehle() };
+  return { anna: await verbinde(spieler.token), tisch: await verbinde(), istAngefordert, erzaehle: () => erzaehle(), spiel, spieler, leitung: () => verbinde(leitungToken) };
 }
 
 const kurz = () => new Promise((ok) => setTimeout(ok, 60));
@@ -125,5 +126,56 @@ describe("Würfelkarten kommen nach der Erzählung", () => {
       else tisch.sende({ typ: "vorlesen", an: false });
       await expect.poll(() => anna.karten()).toBe(1);
     }
+  });
+});
+
+describe("Bühne ohne Knöpfe", () => {
+  const letzte = <T extends VomServer["typ"]>(post: VomServer[], typ: T) => post.findLast((n): n is Extract<VomServer, { typ: T }> => n.typ === typ);
+
+  it("die Erzählstufe stellt jedes Handy um, die Bühne selbst nicht", async () => {
+    const { anna, tisch, spiel } = await aufbau();
+    anna.sende({ typ: "kampfstil", stil: "episch" });
+    await expect.poll(() => spiel.tischSicht().kampfstil).toBe("episch");
+    tisch.sende({ typ: "kampfstil", stil: "knapp" });
+    await expect.poll(() => letzte(tisch.post, "fehler")).toBeDefined();
+    expect(spiel.tischSicht().kampfstil).toBe("episch");
+  });
+
+  it("sagt den Handys, ob eine Bühne zuhört, und liest ihr auf Wunsch noch einmal vor", async () => {
+    const { anna, tisch, istAngefordert, erzaehle } = await aufbau();
+    expect(letzte(anna.post, "sicht")?.sicht.sprachausgabe).toBe("stumm");
+    anna.sende({ typ: "aktion", text: "Ich springe." });
+    await istAngefordert;
+    erzaehle();
+    await expect.poll(() => anna.arten()).toContain("erzaehlung");
+    const erzaehlung = anna.post.flatMap((n) => (n.typ === "ereignis" && n.ereignis.art === "erzaehlung" ? [n.ereignis.id] : [])).at(-1)!;
+
+    // Ohne Bühne mit Ton gibt es nichts zu wiederholen.
+    anna.sende({ typ: "nochmal_vorlesen", ereignisId: erzaehlung });
+    await expect.poll(() => letzte(anna.post, "fehler")?.text).toMatch(/Bühne/);
+
+    tisch.sende({ typ: "vorlesen", an: true });
+    await expect.poll(() => letzte(anna.post, "sicht")?.sicht.sprachausgabe).toBe("an");
+    const vorher = tisch.post.filter((n) => n.typ === "sprache").length;
+    anna.sende({ typ: "nochmal_vorlesen", ereignisId: erzaehlung });
+    await expect.poll(() => tisch.post.filter((n) => n.typ === "sprache").length).toBe(vorher + 1);
+    expect(letzte(tisch.post, "sprache")).toMatchObject({ ereignisId: erzaehlung, saetze: ["Vor dir gähnt ein Graben."] });
+    expect(anna.post.some((n) => n.typ === "sprache")).toBe(false);
+
+    tisch.ws.close();
+    await expect.poll(() => letzte(anna.post, "sicht")?.sicht.sprachausgabe).toBe("stumm");
+  });
+
+  it("zeigt zum Einchecken die Codes aller, die noch kein Handy verbunden haben", async () => {
+    const { tisch, spiel, spieler, leitung } = await aufbau();
+    const bert = spiel.spielerAnlegen("Bert");
+    const l = await leitung();
+    l.sende({ typ: "qr_zeigen", an: true });
+    // Anna ist schon verbunden, ihr Code bleibt weg.
+    await expect.poll(() => letzte(tisch.post, "qr")?.codes.map((c) => c.spielerId)).toEqual([bert.id]);
+    expect(letzte(tisch.post, "qr")?.codes[0]?.link).toContain(bert.token);
+    expect(JSON.stringify(tisch.post)).not.toContain(spieler.token);
+    l.sende({ typ: "qr_zeigen", an: false });
+    await expect.poll(() => letzte(tisch.post, "qr")?.codes).toEqual([]);
   });
 });

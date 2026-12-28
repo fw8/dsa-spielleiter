@@ -14,11 +14,11 @@ export interface Verbindung {
   /** Erzählung, die der Spielleiter gerade schreibt. */
   teil: string;
   beschaeftigt: boolean;
-  /** Spieler-Links, die der Tisch gerade als QR-Code zeigt (nur Tisch und Leitung). */
+  /** Spieler-Links, die die Bühne gerade als QR-Code zeigt (nur Bühne und Leitung). */
   qr: QrCode[];
   meldung?: { art: "fehler" | "hinweis"; text: string };
-  /** Wird gerufen, wenn eine Erzählung als Ton bereitliegt (nur Tischansicht). */
-  beiSprache: { current?: (ereignisId: number, teile: number) => void };
+  /** Wird gerufen, wenn eine Erzählung als Ton bereitliegt (nur Bühne); `saetze` ist der Wortlaut je Stück. */
+  beiSprache: { current?: (ereignisId: number, saetze: string[]) => void };
   sende: (n: VomClient) => void;
   schliesseMeldung: () => void;
 }
@@ -34,7 +34,7 @@ export function useVerbindung(): Verbindung {
   const [meldung, setMeldung] = useState<Verbindung["meldung"]>();
   const [qr, setQr] = useState<QrCode[]>([]);
   const ws = useRef<WebSocket | null>(null);
-  const beiSprache = useRef<(ereignisId: number, teile: number) => void>(undefined);
+  const beiSprache = useRef<(ereignisId: number, saetze: string[]) => void>(undefined);
 
   useEffect(() => {
     let beendet = false;
@@ -72,7 +72,7 @@ export function useVerbindung(): Verbindung {
           case "wuerfelklang":
             return wuerfelklang();
           case "sprache":
-            return beiSprache.current?.(n.ereignisId, n.teile);
+            return beiSprache.current?.(n.ereignisId, n.saetze);
           case "hinweis":
           case "fehler":
             return setMeldung({ art: n.typ, text: n.text });

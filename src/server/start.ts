@@ -13,6 +13,7 @@ import { Spiel } from "../spiel/spiel.js";
 import { bindeAnAbenteuer } from "../spiel/zuordnung.js";
 import { existsSync, readdirSync } from "node:fs";
 import { ladeAussprache, starteSprachserver, Vorleser } from "../sprache/vorleser.js";
+import { musikstuecke } from "./musik.js";
 import { erstelleServer } from "./server.js";
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -72,15 +73,20 @@ const bilder = existsSync(bilderVerzeichnis)
   : [];
 spiel.setzeBilder(bilder);
 
-const { server, leitungToken } = erstelleServer({ spiel, runde, meister, speicher, vorleser, basisUrl: basis, webVerzeichnis: join(wurzel, "web", "dist"), bilderVerzeichnis });
+// Hintergrundmusik für die Bühne, für alle Abenteuer dieselbe: je Stimmung ein Stück oder mehrere (erkunden.mp3, kampf-2.ogg ...).
+const musikVerzeichnis = process.env.DSA_MUSIK ?? join(wurzel, "material", "musik");
+const stimmungen = [...musikstuecke(musikVerzeichnis).keys()];
+
+const { server, leitungToken } = erstelleServer({ spiel, runde, meister, speicher, vorleser, basisUrl: basis, webVerzeichnis: join(wurzel, "web", "dist"), bilderVerzeichnis, musikVerzeichnis });
 
 server.listen(port, "0.0.0.0", () => {
   console.log(`Abenteuer: ${abenteuer.titel}`);
   if (hausregel.length || process.env.DSA_HAUSREGEL) console.log(`Hausregel in diesem Spielstand: ${hausregel.join(", ") || "aus (steht seit Spielbeginn fest)"}`);
   console.log(`Spielleiter: ${{ api: "Claude-API", "claude-code": "lokales Claude Code", attrappe: "Attrappe, kein Sprachmodell" }[weg]}`);
   console.log(`Leitung (Spieler anlegen, starten): ${basis}/?t=${leitungToken}`);
-  console.log(`Tischansicht:                       ${basis}/`);
+  console.log(`Bühne (Fernseher, ohne Bedienung):  ${basis}/`);
   console.log(bilder.length > 0 ? `Bilder: ${bilder.length} aus ${bilderVerzeichnis}` : "Bilder: keine");
+  console.log(stimmungen.length ? `Musik: ${stimmungen.join(", ")} aus ${musikVerzeichnis}` : "Musik: keine");
   if (!vorleser) console.log("Sprachausgabe: aus");
   else if (!spracheBereit) console.log(`Sprachausgabe: ${sprachUrl}`);
   else {

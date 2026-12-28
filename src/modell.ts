@@ -167,6 +167,11 @@ export interface Szene {
    * x = Spalte ab 1, y = Zeile ab 1 für A, Norden oben). Für Karte und Kampfraster.
    */
   plan?: { x: number; y: number; breite: number; hoehe: number }[];
+  /**
+   * Stimmung der Hintergrundmusik an diesem Ort, z. B. "taverne": gespielt wird ein Stück dieses Namens aus dem
+   * Musikordner, wenn es eines gibt. Die Bühne verrät den Namen nicht, er sollte trotzdem nichts vorwegnehmen.
+   */
+  musik?: string;
 }
 
 /** Etwas, das die Spieler selbst ansehen sollen: Brief, Zeichnung, Inschrift. */

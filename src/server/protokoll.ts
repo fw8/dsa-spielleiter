@@ -13,12 +13,15 @@ export type VomServer =
   /** Erzählung im Entstehen; `null` verwirft das bisher Gezeigte. */
   | { typ: "teil"; text: string | null }
   | { typ: "status"; beschaeftigt: boolean }
-  /** Jemand hat den Server für sich würfeln lassen: die Tischansicht lässt Würfel rollen. */
+  /** Jemand hat den Server für sich würfeln lassen: die Bühne lässt Würfel rollen. */
   | { typ: "wuerfelklang" }
-  /** Spieler-Links, die der Tisch gerade als QR-Code zeigt. Nur an Tischansicht und Leitung, nur auf deren Wunsch. */
+  /** Spieler-Links, die die Bühne gerade als QR-Code zeigt. Nur an Bühne und Leitung, nur auf Wunsch der Leitung. */
   | { typ: "qr"; codes: QrCode[] }
-  /** Eine Erzählung liegt als Ton bereit: `teile` Stücke unter /sprache/<ereignisId>/<n>. Nur an die Tischansicht. */
-  | { typ: "sprache"; ereignisId: number; teile: number }
+  /**
+   * Eine Erzählung liegt als Ton bereit: je Satz ein Stück unter /sprache/<ereignisId>/<n>, `saetze` ist der Wortlaut
+   * dazu (Untertitel). Nur an die Bühne. Kommt dieselbe Erzählung noch einmal, will jemand sie wieder hören.
+   */
+  | { typ: "sprache"; ereignisId: number; saetze: string[] }
   | { typ: "hinweis"; text: string }
   | { typ: "fehler"; text: string };
 
@@ -43,16 +46,20 @@ export type VomClient =
   | { typ: "spieler_entfernen"; spielerId: string }
   | { typ: "starten" }
   | { typ: "anforderung_abbrechen"; anforderungId: number }
-  /** Erzählstufe für Kampfrunden; darf auch die Tischansicht setzen. */
+  /** Erzählstufe für Kampfrunden; darf jeder am Tisch setzen. */
   | { typ: "kampfstil"; stil: "knapp" | "normal" | "episch" }
-  /** Der Spielleiter macht weiter, ohne auf die Übrigen zu warten; Tischansicht und Leitung. */
+  /** Der Spielleiter macht weiter, ohne auf die Übrigen zu warten; darf jeder am Tisch. */
   | { typ: "nicht_warten" }
-  /** Tischansicht: ob sie Erzählungen gerade laut vorliest. */
+  /** Bühne: ob sie Erzählungen gerade laut vorliest. */
   | { typ: "vorlesen"; an: boolean }
-  /** Tischansicht: alles bis zu dieser Erzählung ist vorgelesen oder abgebrochen. */
+  /** Bühne: alles bis zu dieser Erzählung ist vorgelesen oder abgebrochen. */
   | { typ: "vorgelesen"; ereignisId: number }
-  /** Zeigt (oder verbirgt) den Link eines Spielers als QR-Code auf der Tischansicht. */
-  | { typ: "qr_zeigen"; spielerId: string; an: boolean }
+  /** Wie laut die Bühne die Hintergrundmusik spielt; darf jeder am Tisch. */
+  | { typ: "musik"; stufe: "aus" | "leise" | "normal" }
+  /** Die Bühne soll eine Erzählung, die alle kennen, noch einmal vorlesen; darf jeder am Tisch. */
+  | { typ: "nochmal_vorlesen"; ereignisId: number }
+  /** Zeigt (oder verbirgt) den Link eines Spielers als QR-Code auf der Bühne; ohne `spielerId` die Links aller. */
+  | { typ: "qr_zeigen"; spielerId?: string; an: boolean }
   | { typ: "erneut" };
 
 export interface QrCode {

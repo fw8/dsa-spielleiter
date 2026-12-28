@@ -1,8 +1,7 @@
-import qrcode from "qrcode-generator";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plan } from "./Plan.js";
 import { EIGENSCHAFTEN, type Ereignis, type Figur, type Heldentyp } from "../../src/modell.js";
-import type { GruppenEintrag, LeitungSicht, OffeneAnforderung, Sicht, SpielerSicht, TischSicht } from "../../src/spiel/spiel.js";
+import type { GruppenEintrag, LeitungSicht, OffeneAnforderung, Sicht, SpielerSicht } from "../../src/spiel/spiel.js";
 import { waffenwerte } from "../../src/regeln/waffen.js";
 import type { Schlusstafel } from "../../src/spiel/schluss.js";
 import { parseWurf, wurfBereich } from "../../src/regeln/wuerfel.js";
@@ -13,7 +12,8 @@ import { zauberVon } from "../../src/regeln/regelwerk.js";
 import { Erschaffung } from "./Erschaffung.js";
 import { FOLGEN, Schnellwahl } from "./Schnellwahl.js";
 import { EIGENSCHAFT_NAMEN, TYP_NAMEN, ZUSTAND_NAMEN } from "./namen.js";
-import { gibTonFrei, tonKontext, wuerfelklang } from "./klang.js";
+import { Buehne } from "./Buehne.js";
+import { gibTonFrei, wuerfelklang } from "./klang.js";
 import { useVerbindung, type Verbindung } from "./verbindung.js";
 
 export function App() {
@@ -23,7 +23,7 @@ export function App() {
   return (
     <>
       {v.sicht.rolle === "spieler" && <SpielerAnsicht v={v} sicht={v.sicht} />}
-      {v.sicht.rolle === "tisch" && <TischAnsicht v={v} sicht={v.sicht} />}
+      {v.sicht.rolle === "tisch" && <Buehne v={v} sicht={v.sicht} />}
       {v.sicht.rolle === "leitung" && <LeitungAnsicht v={v} sicht={v.sicht} />}
       {!v.verbunden && <div className="band">Verbindung unterbrochen, verbinde neu …</div>}
       {v.meldung && (
@@ -36,12 +36,15 @@ export function App() {
   );
 }
 
+/** Solange eine Bühne mit Ton zuhört, lässt sich jede Erzählung dort noch einmal vorlesen. */
+const nochmal = (v: Verbindung, sicht: Sicht) => (sicht.sprachausgabe === "an" ? (ereignisId: number) => v.sende({ typ: "nochmal_vorlesen", ereignisId }) : undefined);
+
 const Hinweisseite = ({ text }: { text: string }) => <main className="hinweisseite">{text}</main>;
 
 // ------------------------------------------------------------------ Spieler
 
 function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
-  const [reiter, setReiter] = useState<"geschehen" | "held" | "karte">("geschehen");
+  const [reiter, setReiter] = useState<"geschehen" | "held" | "karte" | "buehne">("geschehen");
   const [ganzeKarte, setGanzeKarte] = useState(false);
   const [text, setText] = useState("");
   const eingabe = useRef<HTMLTextAreaElement>(null);
@@ -64,6 +67,8 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
     setText("");
   };
   const meine = sicht.reaktionen.find((x) => x.figurId === figur.id)?.art;
+  // Der Reiter "Bühne" lohnt nur, wenn dort etwas zu stellen ist.
+  const mitBuehne = sicht.phase === "spiel" || !!sicht.musik;
 
   return (
     <main className="spieler">
@@ -84,6 +89,11 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
               Karte
             </button>
           )}
+          {mitBuehne && (
+            <button className={reiter === "buehne" ? "aktiv" : ""} title="Was für die ganze Runde und die Bühne gilt" onClick={() => setReiter("buehne")}>
+              Bühne
+            </button>
+          )}
         </nav>
         {/* Die Werte, die man im Spiel ständig braucht, bleiben immer im Blick. */}
         <div className="leiste" aria-label="Wichtigste Werte">
@@ -98,7 +108,51 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
         </div>
       </header>
 
-      {reiter === "held" ? (
+      {reiter === "buehne" && mitBuehne ? (
+        /* Was früher am gemeinsamen Bildschirm umzustellen war; die Bühne selbst hat keine Knöpfe. */
+        <div className="karte buehnenwahl">
+          {sicht.phase === "spiel" && (
+            <>
+              <h3>Der Meister</h3>
+              {sicht.abwarten && (
+                <>
+                  <p className="leise">Er antwortet, sobald jeder angesagt hat oder abwartet.</p>
+                  <Wartestand v={v} sicht={sicht} />
+                  <button disabled={v.beschaeftigt || sicht.reaktionen.length === 0} onClick={() => v.sende({ typ: "nicht_warten" })}>
+                    Weiter, ohne zu warten
+                  </button>
+                </>
+              )}
+              <div className="zeile">
+                <span>Kampf erzählen</span>
+                <div className="stufen" role="group" aria-label="Erzählstufe im Kampf" title="Wie ausführlich der Meister Kampfrunden erzählt">
+                  {(["knapp", "normal", "episch"] as const).map((stil) => (
+                    <button key={stil} className={sicht.kampfstil === stil ? "aktiv" : ""} aria-pressed={sicht.kampfstil === stil} onClick={() => v.sende({ typ: "kampfstil", stil })}>
+                      {stil}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+          {sicht.musik && (
+            <>
+              <h3>Musik</h3>
+              <div className="zeile">
+                <span>Lautstärke auf der Bühne</span>
+                <div className="stufen" role="group" aria-label="Hintergrundmusik auf der Bühne">
+                  {(["aus", "leise", "normal"] as const).map((stufe) => (
+                    <button key={stufe} className={sicht.musik?.stufe === stufe ? "aktiv" : ""} aria-pressed={sicht.musik?.stufe === stufe} onClick={() => v.sende({ typ: "musik", stufe })}>
+                      {stufe}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+          {sicht.sprachausgabe === "an" && <p className="leise">Noch einmal hören: „▶ vorlesen“ an der Erzählung unter „Geschehen“.</p>}
+        </div>
+      ) : reiter === "held" ? (
         <>
           <Heldenbogen figur={figur} last={sicht.last} />
           <Handzettelkarte sicht={sicht} beiBild={bildschau.zeige} />
@@ -133,7 +187,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
             </div>
           )}
           {sicht.markt && <Marktstand markt={sicht.markt} silbertaler={figur.silbertaler} handeln={(was, name) => v.sende({ typ: "handeln", was, name })} />}
-          <Protokoll v={v} ich={sicht.spieler.id} bilder={sicht.bilder?.szenen} zettel={sicht.handzettel} beiBild={bildschau.zeige} schluss={sicht.schluss && <Schluss tafel={sicht.schluss} titel={sicht.abenteuer} eigener={figur.id} />} />
+          <Protokoll v={v} ich={sicht.spieler.id} vorlesen={nochmal(v, sicht)} bilder={sicht.bilder?.szenen} zettel={sicht.handzettel} beiBild={bildschau.zeige} schluss={sicht.schluss && <Schluss tafel={sicht.schluss} titel={sicht.abenteuer} eigener={figur.id} />} />
           {bildschau.schau}
         </>
       )}
@@ -374,7 +428,7 @@ function Wurfkarte({ a, eintragen, wuerfeln }: { a: OffeneAnforderung; wuerfeln:
  * Farbe für die Lebensenergie: grün bei voller Kraft, über Gelb und Orange nach Rot.
  * Ab 5 Lebenspunkten (bewusstlos) ist sie ganz rot.
  */
-function lebensfarbe(topf: { aktuell: number; max: number }): string {
+export function lebensfarbe(topf: { aktuell: number; max: number }): string {
   const anteil = Math.max(0, Math.min(1, (topf.aktuell - 5) / Math.max(1, topf.max - 5)));
   return `hsl(${Math.round(anteil * 120)} 62% 52%)`;
 }
@@ -518,7 +572,7 @@ const Wert = ({ name, wert }: { name: string; wert: number }) => (
 const spielzeit = (minuten: number) => (minuten < 60 ? `${minuten} min` : `${Math.floor(minuten / 60)} h ${minuten % 60} min`);
 
 /** Rückblick nach dem Ende: am Handy steht der eigene Held oben, am Tisch sind alle gleich. */
-function Schluss({ tafel, titel, eigener }: { tafel: Schlusstafel; titel: string; eigener?: string }) {
+export function Schluss({ tafel, titel, eigener }: { tafel: Schlusstafel; titel: string; eigener?: string }) {
   const ich = tafel.helden.find((h) => h.figurId === eigener);
   const zahlen: [wert: string | number, name: string][] = [
     [spielzeit(tafel.minuten), "gespielt"],
@@ -579,7 +633,6 @@ function Schluss({ tafel, titel, eigener }: { tafel: Schlusstafel; titel: string
 function Protokoll({
   v,
   ich,
-  gross,
   ruhig,
   vorlesen,
   bilder,
@@ -591,9 +644,8 @@ function Protokoll({
   /** Steht nach dem letzten Eintrag, sobald der Meister ausgeredet hat. */
   schluss?: React.ReactNode;
   ich?: string;
-  gross?: boolean;
   ruhig?: boolean;
-  /** Ist es gesetzt, bekommt jede Erzählung einen Knopf zum (erneuten) Vorlesen. */
+  /** Ist es gesetzt, bekommt jede Erzählung einen Knopf: Die Bühne liest sie noch einmal vor. */
   vorlesen?: (ereignisId: number) => void;
   /** Bilder der betretenen Szenen; sie erscheinen im Text an der Stelle, an der die Gruppe den Ort betritt. */
   bilder?: Record<string, string>;
@@ -618,7 +670,7 @@ function Protokoll({
   }
 
   return (
-    <section className={gross ? "protokoll gross" : "protokoll"} aria-live="polite">
+    <section className="protokoll" aria-live="polite">
       {v.ereignisse.map((e) => (
         <Eintrag key={e.id} e={e} ich={ich} vorlesen={vorlesen} bilder={erstmals.has(e.id) ? bilder : undefined} zettel={zettel} beiBild={beiBild} />
       ))}
@@ -650,8 +702,8 @@ function Eintrag({
       return (
         <p className="erzaehlung">
           {e.text}
-          {vorlesen && (
-            <button className="nochmal" title="Diesen Text vorlesen" aria-label="Diesen Text vorlesen" onClick={() => vorlesen(e.id)}>
+          {vorlesen && e.sichtbarFuer === "alle" && (
+            <button className="nochmal" title="Die Bühne liest diesen Text noch einmal vor" aria-label="Diesen Text noch einmal vorlesen lassen" onClick={() => vorlesen(e.id)}>
               ▶ vorlesen
             </button>
           )}
@@ -713,7 +765,7 @@ const FELD_NAMEN: Record<string, string> = {
   ruestungsschutz: "Rüstungsschutz",
 };
 
-// -------------------------------------------------------------------- Tisch
+// ------------------------------------------------------- Seitenleiste (Leitung)
 
 function Gruppe({ gruppe }: { gruppe: GruppenEintrag[] }) {
   if (!gruppe.length) return <p className="leise">Noch keine Helden.</p>;
@@ -775,7 +827,7 @@ function useBildschau() {
 }
 
 /** Nachts das Nachtbild des Ortes, wenn es eins gibt, sonst das gewöhnliche. */
-const ortsbild = (bilder: Record<string, string> | undefined, id: string, nacht?: boolean): string | undefined =>
+export const ortsbild = (bilder: Record<string, string> | undefined, id: string, nacht?: boolean): string | undefined =>
   (nacht ? bilder?.[`${id}-nacht`] : undefined) ?? bilder?.[id];
 
 /** Wer in der Szene zu sehen ist, als kleine Bilder. */
@@ -857,228 +909,6 @@ function Seitenleiste({
   );
 }
 
-/**
- * Spielt die Tonstücke einer Erzählung nacheinander ab. Das Vorlesen ist nach jedem Laden eingeschaltet.
- * Browser erlauben Ton oft erst nach einer Bedienung der Seite: Bis dahin ist es `an`, aber nicht `frei`,
- * und der erste Tipp oder Tastendruck irgendwo auf der Seite gibt den Ton frei (`klang.ts`).
- * Gespielt wird über den Tonausgang der Seite (Web Audio), nicht über ein <audio>-Element: Dessen Freigabe
- * galt in manchen Browsern nur für ein Stück, dann musste das Vorlesen nach jeder Runde neu eingeschaltet werden.
- */
-function useVorlesen(v: Verbindung) {
-  const [an, setAn] = useState(true);
-  const [frei, setFrei] = useState(false);
-  const [spricht, setSpricht] = useState(false);
-  const freiSeit = useRef(0);
-  const schlange = useRef<string[]>([]);
-  const laeuft = useRef(false);
-  const quelle = useRef<AudioBufferSourceNode | null>(null);
-  /** Zählt bei jedem Abbruch weiter; was zu einem älteren Lauf gehört, spielt nicht mehr. */
-  const lauf = useRef(0);
-  const geladen = useRef(new Map<string, Promise<AudioBuffer>>());
-  // Die jüngste eingereihte Erzählung. Der Server hält die Würfelkarten zurück, bis sie als vorgelesen gemeldet ist.
-  const juengste = useRef(0);
-  const sende = v.sende;
-  const meldeFertig = () => {
-    if (juengste.current) sende({ typ: "vorgelesen", ereignisId: juengste.current });
-  };
-
-  const lade = (url: string): Promise<AudioBuffer> => {
-    let ton = geladen.current.get(url);
-    if (!ton) {
-      ton = fetch(url)
-        .then((antwort) => {
-          if (!antwort.ok) throw new Error(`Ton fehlt: ${antwort.status}`);
-          return antwort.arrayBuffer();
-        })
-        .then((daten) => tonKontext().decodeAudioData(daten));
-      ton.catch(() => undefined);
-      geladen.current.set(url, ton);
-    }
-    return ton;
-  };
-  const weiter = async (): Promise<void> => {
-    const naechstes = schlange.current.shift();
-    if (!naechstes) {
-      laeuft.current = false;
-      quelle.current = null;
-      meldeFertig();
-      return setSpricht(false);
-    }
-    laeuft.current = true;
-    setSpricht(true);
-    const meinLauf = lauf.current;
-    const ton = lade(naechstes);
-    // Das folgende Stück schon holen, damit zwischen den Sätzen keine Pause entsteht.
-    if (schlange.current[0]) void lade(schlange.current[0]);
-    const puffer = await ton.catch(() => undefined);
-    geladen.current.delete(naechstes);
-    if (meinLauf !== lauf.current) return;
-    // Ein Stück, das sich nicht laden lässt, wird übersprungen.
-    if (!puffer) return weiter();
-    const k = tonKontext();
-    const q = k.createBufferSource();
-    q.buffer = puffer;
-    q.connect(k.destination);
-    q.onended = () => {
-      if (meinLauf === lauf.current) void weiter();
-    };
-    quelle.current = q;
-    q.start();
-  };
-  const reihe = (ereignisId: number, teile: number) => {
-    juengste.current = Math.max(juengste.current, ereignisId);
-    for (let n = 0; n < teile; n++) schlange.current.push(`/sprache/${ereignisId}/${n}?${Date.now()}`);
-    if (!laeuft.current) void weiter();
-  };
-
-  useEffect(() => {
-    v.beiSprache.current = an && frei ? reihe : undefined;
-    return () => {
-      v.beiSprache.current = undefined;
-    };
-  });
-
-  // Auch nach jedem neuen Verbinden: Der Server kennt diese Ansicht dann noch nicht.
-  // Ohne freigegebenen Ton gilt sie ihm als stumm, sonst hielte er die Würfelkarten vergeblich zurück.
-  useEffect(() => {
-    if (v.verbunden) sende({ typ: "vorlesen", an: an && frei });
-  }, [an, frei, v.verbunden, sende]);
-
-  // Frei ist der Ton, sobald der Tonausgang läuft. Gleich beim Laden versuchen (manche Browser erlauben es).
-  useEffect(() => {
-    const k = tonKontext();
-    const melde = () => {
-      if (k.state === "running") freiSeit.current = Date.now();
-      setFrei(k.state === "running");
-    };
-    melde();
-    k.addEventListener("statechange", melde);
-    gibTonFrei();
-    return () => k.removeEventListener("statechange", melde);
-  }, []);
-
-  const stumm = () => {
-    lauf.current++;
-    schlange.current = [];
-    geladen.current.clear();
-    laeuft.current = false;
-    if (quelle.current) {
-      quelle.current.onended = null;
-      quelle.current.stop();
-      quelle.current = null;
-    }
-    setSpricht(false);
-    meldeFertig();
-  };
-  const schalte = () => {
-    // Hat erst dieser Tipp den Ton freigegeben (schon beim Aufsetzen des Fingers), soll sein Klick nicht gleich ausschalten.
-    if (an && (!frei || Date.now() - freiSeit.current < 1000)) return gibTonFrei();
-    if (an) stumm();
-    setAn(!an);
-  };
-  /** Liest eine Erzählung (noch einmal) vor; was gerade läuft, bricht ab. */
-  const wiederhole = async (ereignisId: number) => {
-    stumm();
-    const antwort = await fetch(`/sprache/${ereignisId}`);
-    if (antwort.ok) reihe(ereignisId, ((await antwort.json()) as { teile: number }).teile);
-  };
-  return { an, frei, spricht, schalte, wiederhole };
-}
-
-/** QR-Code als SVG; die Größe bestimmt das Stylesheet. */
-function QrBild({ text }: { text: string }) {
-  const svg = useMemo(() => {
-    const qr = qrcode(0, "M");
-    qr.addData(text);
-    qr.make();
-    return qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
-  }, [text]);
-  return <div className="qrbild" dangerouslySetInnerHTML={{ __html: svg }} />;
-}
-
-function TischAnsicht({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
-  const vorlesen = useVorlesen(v);
-  const [planGross, setPlanGross] = useState(false);
-  // Die Schlusstafel wartet das Vorlesen des Ausklangs ab und bleibt dann stehen, auch wenn später etwas wiederholt wird.
-  const [schlussZeigen, setSchlussZeigen] = useState(false);
-  useEffect(() => {
-    if (sicht.schluss && !v.beschaeftigt && !vorlesen.spricht) setSchlussZeigen(true);
-  }, [sicht.schluss, v.beschaeftigt, vorlesen.spricht]);
-  const bildschau = useBildschau();
-  const plan = sicht.karte && (
-    <div className={planGross ? "karte plankarte gross" : "karte plankarte"}>
-      <Plan karte={sicht.karte} ausschnitt={planGross ? "szene" : "alles"} />
-      <button onClick={() => setPlanGross(!planGross)}>{planGross ? "Karte verkleinern" : "Karte vergrößern"}</button>
-    </div>
-  );
-  return (
-    <main className="tisch">
-      {/* Links läuft nur die Geschichte; alles zum Bedienen steht fest in der rechten Spalte. */}
-      <div className="buehne">
-        {planGross && plan}
-        {sicht.phase === "vorbereitung" && <p className="leise">Die Helden werden erschaffen. Jeder Spieler öffnet seinen Link am Handy.</p>}
-        <Protokoll
-          v={v}
-          gross
-          vorlesen={vorlesen.an ? (id) => void vorlesen.wiederhole(id) : undefined}
-          bilder={sicht.bilder?.szenen}
-          zettel={sicht.handzettel}
-          beiBild={bildschau.zeige}
-          schluss={schlussZeigen && sicht.schluss && <Schluss tafel={sicht.schluss} titel={sicht.abenteuer} />}
-        />
-      </div>
-      {bildschau.schau}
-      <Seitenleiste sicht={sicht} titel={sicht.abenteuer} plan={!planGross && plan} beiBild={bildschau.zeige}>
-        {sicht.anforderungen.length > 0 && (
-          <div className="karte wurf">
-            <h3>Würfeln</h3>
-            <ul>
-              {sicht.anforderungen.map((a) => (
-                <li key={a.id}>
-                  <b>{a.figurName}</b> {a.text}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {v.qr.map((c) => (
-          <figure key={c.spielerId} className="karte qrkarte">
-            <QrBild text={c.link.startsWith("/") ? location.origin + c.link : c.link} />
-            <figcaption>
-              <b>{c.name}</b>
-              <span className="leise">mit der Handykamera scannen</span>
-            </figcaption>
-          </figure>
-        ))}
-        <div className="karte bedienung">
-          <Wartestand v={v} sicht={sicht} />
-          {sicht.abwarten && sicht.phase === "spiel" && (
-            <button disabled={v.beschaeftigt || sicht.anforderungen.length > 0} onClick={() => v.sende({ typ: "nicht_warten" })}>
-              Weiter, ohne zu warten
-            </button>
-          )}
-          <span className="leise">Kampf erzählen</span>
-          <div className="stufen" role="group" aria-label="Erzählstufe im Kampf" title="Wie ausführlich der Meister Kampfrunden erzählt">
-            {(["knapp", "normal", "episch"] as const).map((stil) => (
-              <button
-                key={stil}
-                className={sicht.kampfstil === stil ? "aktiv" : ""}
-                aria-pressed={sicht.kampfstil === stil}
-                onClick={() => v.sende({ typ: "kampfstil", stil })}
-              >
-                {stil}
-              </button>
-            ))}
-          </div>
-          <button className={vorlesen.an ? "aktiv" : ""} onClick={vorlesen.schalte} aria-pressed={vorlesen.an}>
-            {vorlesen.an ? (vorlesen.spricht ? "Liest vor …" : vorlesen.frei ? "Vorlesen an" : "Vorlesen an – einmal tippen") : "Vorlesen einschalten"}
-          </button>
-        </div>
-      </Seitenleiste>
-    </main>
-  );
-}
-
 // ------------------------------------------------------------------ Leitung
 
 function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
@@ -1118,10 +948,10 @@ function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
                     <button
                       className={gezeigt ? "aktiv" : ""}
                       aria-pressed={gezeigt}
-                      title="Zeigt den Link dieses Spielers als QR-Code auf der Tischansicht, bis er ihn geöffnet hat"
+                      title="Zeigt den Link dieses Spielers als QR-Code auf der Bühne, bis er ihn geöffnet hat"
                       onClick={() => v.sende({ typ: "qr_zeigen", spielerId: s.id, an: !gezeigt })}
                     >
-                      {gezeigt ? "QR am Tisch ausblenden" : "QR am Tisch zeigen"}
+                      {gezeigt ? "QR ausblenden" : "QR auf die Bühne"}
                     </button>
                   );
                 })()}
@@ -1150,6 +980,14 @@ function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
             <input value={name} placeholder="Name des Spielers" maxLength={40} onChange={(e) => setName(e.target.value)} />
             <button disabled={!name.trim()}>Spieler anlegen</button>
           </form>
+          {sicht.spieler.length > 0 && (
+            <div className="zeile">
+              <span className="leise">Zum Einchecken: Die Bühne zeigt die Codes aller, die ihr Handy noch nicht verbunden haben.</span>
+              <button className={v.qr.length ? "aktiv" : ""} aria-pressed={v.qr.length > 0} onClick={() => v.sende({ typ: "qr_zeigen", an: v.qr.length === 0 })}>
+                {v.qr.length ? "Alle Codes ausblenden" : "Alle Codes auf die Bühne"}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="karte zeile">
@@ -1173,7 +1011,7 @@ function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
             </>
           )}
         </div>
-        <Protokoll v={v} ruhig bilder={sicht.bilder?.szenen} zettel={sicht.handzettel} beiBild={bildschau.zeige} schluss={sicht.schluss && <Schluss tafel={sicht.schluss} titel={sicht.abenteuer} />} />
+        <Protokoll v={v} ruhig vorlesen={nochmal(v, sicht)} bilder={sicht.bilder?.szenen} zettel={sicht.handzettel} beiBild={bildschau.zeige} schluss={sicht.schluss && <Schluss tafel={sicht.schluss} titel={sicht.abenteuer} />} />
         {bildschau.schau}
       </div>
       <Seitenleiste
