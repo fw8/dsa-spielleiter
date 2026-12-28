@@ -1,7 +1,9 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { ENTFERNUNGEN, ZIELGROESSEN, type Entfernung, type Zielgroesse } from "../regeln/regelwerk.js";
 import { klingtNachRuestung } from "../regeln/schutz.js";
+import { MANOEVER } from "../regeln/symbolkampf.js";
 import { MERKARTEN } from "../spiel/gedaechtnis.js";
+import type { Abenteuer } from "../modell.js";
 import { AENDERBARE_FELDER, PROBENWERTE, type Spiel } from "../spiel/spiel.js";
 
 type Schema = { type: "string" | "integer" | "boolean"; description: string; enum?: readonly string[] };
@@ -400,12 +402,145 @@ export const WERKZEUGE: Werkzeug[] = [
   },
 ];
 
-export const WERKZEUG_DEFINITIONEN: Anthropic.Beta.BetaTool[] = WERKZEUGE.map((w) => ({
-  name: w.name,
-  description: w.beschreibung,
-  eager_input_streaming: true,
-  input_schema: { type: "object", properties: w.felder, required: w.pflicht, additionalProperties: false },
-}));
+/** Proben mit Symbolwürfeln; Fertigkeiten und Schwierigkeitsgrade nennt der Auftrag, weil sie aus den lokalen Regeldaten kommen. */
+const SYMBOLWERKZEUGE: Werkzeug[] = [
+  {
+    name: "symbolprobe_anfordern",
+    beschreibung:
+      "Lässt einen Helden eine Probe auf eine Fertigkeit machen. Der Server baut den Würfelpool aus Eigenschaft, Rang und Schwierigkeitsgrad, würfelt, sobald der Spieler seine Karte antippt, und wertet aus; das Ergebnis kommt mit der nächsten Nachricht. Vorteile und Bedrohungen bucht der Server als Erschöpfung (je Vorteil eine weniger, je Bedrohung eine mehr), außer du setzt frei.",
+    felder: {
+      held: HELD,
+      fertigkeit: text("ID der Fertigkeit aus der Liste deines Auftrags"),
+      schwierigkeit: text("Schwierigkeitsgrad aus der Liste deines Auftrags"),
+      grund: text("Kurz, wofür die Probe ist; der Spieler liest das"),
+      guenstig: zahl("Zahl der Würfel für günstige Umstände (guter Einfall, Hilfe, passendes Werkzeug), meist 0 oder 1"),
+      unguenstig: zahl("Zahl der Würfel für ungünstige Umstände (Dunkelheit, Eile, Misstrauen), meist 0 oder 1"),
+      aufwerten: zahl("So viele Würfel der Schwierigkeit werden aufgewertet; nur wenn ernste Gefahr im Spiel ist"),
+      frei: schalter("true: Vorteile und Bedrohungen bucht der Server nicht, du deutest sie in der Erzählung"),
+    },
+    pflicht: ["held", "fertigkeit", "schwierigkeit", "grund"],
+    aufruf: (s, e) => s.symbolprobeAnfordern(e.held, e.fertigkeit, e.schwierigkeit, e.grund, { guenstig: e.guenstig, unguenstig: e.unguenstig, aufwerten: e.aufwerten, frei: e.frei }),
+  },
+  {
+    name: "belastung_aendern",
+    beschreibung:
+      "Bucht Wunden oder Erschöpfung eines Helden. Positiv heißt mehr Wunden bzw. mehr Erschöpfung, negativ Erholung. Was eine Probe an Erschöpfung bringt, hat der Server schon gebucht.",
+    felder: {
+      held: HELD,
+      feld: { type: "string", description: "Was sich ändert", enum: ["wunden", "erschoepfung"] },
+      um: zahl("Um wie viel, positiv oder negativ"),
+      grund: text("Kurz, warum; die Runde liest das"),
+    },
+    pflicht: ["held", "feld", "um", "grund"],
+    aufruf: (s, e) => s.belastungAendern(e.held, e.feld, e.um, e.grund),
+  },
+];
+
+const MANOEVERWAHL = { type: "string" as const, enum: MANOEVER };
+const paare = (e: string | undefined): Record<string, string> =>
+  Object.fromEntries(
+    liste(e).map((x) => {
+      const [id, wert] = x.split(":").map((t) => t.trim());
+      if (!id || !wert) throw new Error(`"${x}": erwartet wird held_2:kurz`);
+      return [id, wert];
+    }),
+  );
+
+SYMBOLWERKZEUGE.push(
+  {
+    name: "kampf_beginnen",
+    beschreibung:
+      "Beginnt einen Kampf. Du nennst die Gegner, die Zugfolge und wie weit die Helden von den Gegnern entfernt sind. Jeder Platz der Zugfolge gehört einer Seite, nicht einer Figur: Auf einem Platz der Helden handelt der Held, den die Spieler wählen. Gibt es weniger Plätze als Kämpfer einer Seite, teilen sie sich die Plätze.",
+    felder: {
+      gegner: text("IDs der Gegner, mit Komma getrennt"),
+      plaetze: text('Zugfolge von vorn nach hinten, mit Komma getrennt, je Platz "held" oder "gegner", z. B. "held,held,gegner,held"'),
+      entfernung: text("Entfernung der Helden zu den Gegnern, wenn nichts anderes angegeben ist; Namen der Reichweiten stehen in deinem Auftrag"),
+      einzeln: text('Abweichende Entfernung einzelner Helden, z. B. "held_2:mittel,held_4:nahkampf"'),
+    },
+    pflicht: ["gegner", "plaetze", "entfernung"],
+    aufruf: (s, e) =>
+      s.kampfBeginnen(
+        liste(e.gegner),
+        liste(e.plaetze).map((p) => {
+          if (!/^(held|gegner)/i.test(p)) throw new Error(`Platz "${p}": erlaubt sind held und gegner.`);
+          return /^held/i.test(p) ? ("helden" as const) : ("gegner" as const);
+        }),
+        e.entfernung.toLowerCase(),
+        paare(e.einzeln?.toLowerCase()),
+      ),
+  },
+  {
+    name: "kampfzug",
+    beschreibung:
+      "Der Zug eines Helden oder Gegners im Kampf: eine Aktion und ein Manöver, in beliebiger Reihenfolge. Ein zweites Manöver kostet Erschöpfung, außer die Aktion entfällt (aktion keine). Manöver wirken sofort. Für den Angriff eines Helden bekommt der Spieler eine Würfelkarte; für Gegner würfelt der Server. Sage die Züge in der Zugfolge an, alle einer Runde in einem Zug von dir; ausgewertet wird in dieser Reihenfolge, sobald die Spieler gewürfelt haben, und das Ergebnis kommt als eine Nachricht. Schaden, Absorption, Wunden und kritische Verletzungen rechnet der Server.",
+    felder: {
+      wer: text("ID des Helden oder Gegners, der am Zug ist"),
+      aktion: { type: "string", description: "angriff, andere (eine Fertigkeit, die du mit symbolprobe_anfordern würfeln lässt, oder sonst etwas) oder keine", enum: ["angriff", "andere", "keine"] },
+      ziel: text("Bei angriff: ID des Ziels"),
+      waffe: text("Bei angriff: Name der Waffe; ohne Angabe die erste, die bis zum Ziel reicht"),
+      manoever_vorher: { ...MANOEVERWAHL, description: "Manöver vor der Aktion: zielen (ein günstiger Würfel auf den eigenen Angriff), deckung (Angriffe auf ihn sind erschwert), deckung_verlassen, naeher oder weiter (eine Reichweite auf den genannten Gegner zu oder von ihm weg), heilmittel (Stimpack oder Reparaturset anwenden), sonstiges (Waffe ziehen, Tür öffnen, Tisch umwerfen)" },
+      manoever_vorher_ziel: text("Bei naeher und weiter: ID des Gegners; bei heilmittel: ID des Behandelten, ohne Angabe er selbst"),
+      manoever_nachher: { ...MANOEVERWAHL, description: "Manöver nach der Aktion, wie manoever_vorher" },
+      manoever_nachher_ziel: text("Wie manoever_vorher_ziel"),
+      guenstig: zahl("Zusätzliche günstige Würfel für den Angriff, etwa aus übrigen Vorteilen; Zielen rechnet der Server selbst"),
+      unguenstig: zahl("Zusätzliche ungünstige Würfel für den Angriff; Deckung des Ziels rechnet der Server selbst"),
+      schaden_bonus: zahl("Zuschlag auf den Schaden aus einer Sonderregel des Angreifers, sonst weglassen"),
+    },
+    pflicht: ["wer", "aktion"],
+    aufruf: (s, e) =>
+      s.kampfzug(e.wer, {
+        aktion: e.aktion,
+        ziel: e.ziel,
+        waffe: e.waffe,
+        vorher: e.manoever_vorher,
+        vorherZiel: e.manoever_vorher_ziel,
+        nachher: e.manoever_nachher,
+        nachherZiel: e.manoever_nachher_ziel,
+        guenstig: e.guenstig,
+        unguenstig: e.unguenstig,
+        schadenBonus: e.schaden_bonus,
+      }),
+  },
+  {
+    name: "kampf_beenden",
+    beschreibung: "Beendet den Kampf, wenn eine Seite besiegt ist, flieht oder aufgibt. Die Helden erholen sich dabei von einem Teil ihrer Erschöpfung; das bucht der Server.",
+    felder: {},
+    pflicht: [],
+    aufruf: (s) => s.kampfBeenden(),
+  },
+);
+
+/** Diese Werkzeuge rechnen nach dem Basis-Spiel von DSA und fehlen in einem Abenteuer mit Symbolwürfeln. */
+const NUR_BASIS_SPIEL = new Set([
+  "probe_anfordern",
+  "wurf_anfordern",
+  "zaubern",
+  "rasten",
+  "nachtruhe",
+  "kampfrunde",
+  "attacke_anfordern",
+  "waffe_bereithalten",
+  "npc_angriff",
+  "meisterwurf",
+  "wert_aendern",
+  "gegenstand_bewegen",
+  "ausruestung_abnehmen",
+  "ausruestung_zurueckgeben",
+]);
+
+/** Die Werkzeuge des Spielleiters für dieses Abenteuer, je nach Regelsystem. */
+export function werkzeugeFuer(a: Pick<Abenteuer, "regelsystem">): Werkzeug[] {
+  return a.regelsystem === "symbol" ? [...SYMBOLWERKZEUGE, ...WERKZEUGE.filter((w) => !NUR_BASIS_SPIEL.has(w.name))] : WERKZEUGE;
+}
+
+export function werkzeugDefinitionen(a: Pick<Abenteuer, "regelsystem">): Anthropic.Beta.BetaTool[] {
+  return werkzeugeFuer(a).map((w) => ({
+    name: w.name,
+    description: w.beschreibung,
+    eager_input_streaming: true,
+    input_schema: { type: "object", properties: w.felder, required: w.pflicht, additionalProperties: false },
+  }));
+}
 
 /**
  * Führt einen Werkzeugaufruf des Modells aus. Die Eingabe wird hier geprüft,
@@ -414,7 +549,7 @@ export const WERKZEUG_DEFINITIONEN: Anthropic.Beta.BetaTool[] = WERKZEUGE.map((w
  */
 export function fuehreWerkzeugAus(spiel: Spiel, name: string, eingabe: unknown): { text: string; fehler: boolean } {
   try {
-    const w = WERKZEUGE.find((x) => x.name === name);
+    const w = werkzeugeFuer(spiel.abenteuer).find((x) => x.name === name);
     if (!w) throw new Error(`Unbekanntes Werkzeug: ${name}`);
     if (typeof eingabe !== "object" || eingabe === null || Array.isArray(eingabe)) {
       throw new Error("Die Eingabe muss ein Objekt sein.");

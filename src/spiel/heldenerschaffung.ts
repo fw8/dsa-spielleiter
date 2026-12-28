@@ -99,6 +99,7 @@ export function erschaffeHeld(id: string, spielerId: string, e: HeldEingabe): { 
     waffen,
     inventar,
     silbertaler,
+    waffengefecht: false,
   };
   return { figur, offen };
 }

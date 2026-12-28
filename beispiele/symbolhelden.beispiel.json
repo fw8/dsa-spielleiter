@@ -1,0 +1,95 @@
+{
+  "quelle": "Frei erfunden als Vorlage und für die Tests.",
+  "helden": [
+    {
+      "id": "mira",
+      "name": "Mira Feldwebel",
+      "spezies": "Mensch",
+      "laufbahn": "Kundschafterin",
+      "eigenschaften": {
+        "kraft": 2,
+        "geschick": 3,
+        "verstand": 2
+      },
+      "fertigkeiten": {
+        "schleichen": 2,
+        "klettern": 1,
+        "schleudern": 1
+      },
+      "absorption": 2,
+      "wundenlimit": 12,
+      "erschoepfungslimit": 11,
+      "waffen": [
+        {
+          "name": "Steinschleuder",
+          "fertigkeit": "schleudern",
+          "reichweite": "fern",
+          "schaden": 4,
+          "kritisch": 3
+        },
+        {
+          "name": "Fäuste",
+          "fertigkeit": "raufen",
+          "reichweite": "hautnah",
+          "schaden": 2,
+          "kritisch": 5
+        }
+      ],
+      "ausruestung": [
+        {
+          "name": "Seil",
+          "anzahl": 1
+        },
+        {
+          "name": "Verbandszeug",
+          "anzahl": 2,
+          "notiz": "Heilt 3 Wunden, danach verbraucht."
+        }
+      ],
+      "credits": 120
+    },
+    {
+      "id": "brock",
+      "name": "Brock",
+      "spezies": "Hüne",
+      "laufbahn": "Schmied",
+      "eigenschaften": {
+        "kraft": 4,
+        "geschick": 1,
+        "verstand": 2
+      },
+      "fertigkeiten": {
+        "raufen": 2,
+        "tuefteln": 1
+      },
+      "absorption": 4,
+      "wundenlimit": 16,
+      "erschoepfungslimit": 9,
+      "waffen": [
+        {
+          "name": "Schmiedehammer",
+          "fertigkeit": "raufen",
+          "reichweite": "hautnah",
+          "schaden": 6,
+          "kritisch": 4,
+          "eigenschaften": [
+            "Wuchtig: wirft das Ziel bei zwei Vorteilen um."
+          ]
+        }
+      ],
+      "ausruestung": [
+        {
+          "name": "Werkzeugtasche",
+          "anzahl": 1
+        }
+      ],
+      "credits": 40,
+      "besonderheiten": [
+        {
+          "name": "Dickes Fell",
+          "text": "Die Absorption zählt auch gegen Betäubung."
+        }
+      ]
+    }
+  ]
+}

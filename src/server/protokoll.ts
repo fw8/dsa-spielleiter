@@ -1,4 +1,4 @@
-import type { Ereignis } from "../modell.js";
+import type { Eigenschaft, Ereignis } from "../modell.js";
 import type { HeldEingabe } from "../spiel/heldenerschaffung.js";
 import type { Regelwerk } from "../regeln/regelwerk.js";
 import type { Sicht } from "../spiel/spiel.js";
@@ -37,8 +37,12 @@ export type VomClient =
   /** Alle Würfel eines Helden für eine Kampfrunde; je nach Karte fehlen einzelne. Nur die Augen. */
   | { typ: "kampfwurf"; anforderungId: number; attacke?: number; parade?: number; trefferpunkte?: number }
   | { typ: "held_erschaffen"; eingabe: HeldEingabe }
+  /** Abenteuer mit fertigen Helden: einen davon nehmen. */
+  | { typ: "held_waehlen"; heldId: string }
   /** Markt vor dem Aufbruch. */
   | { typ: "handeln"; was: "kaufen" | "verkaufen"; name: string }
+  /** Stufenanstieg eintragen; `wurf` ist der selbst geworfene W6, ohne Angabe würfelt der Server. */
+  | { typ: "steigern"; eigenschaft?: Eigenschaft; kampfwert?: "attacke" | "parade"; energie: "lebensenergie" | "astralenergie"; wurf?: number }
   /** Spielstein auf der Karte verschieben: Spieler nur den eigenen Helden (ohne `id`), die Leitung jeden. */
   | { typ: "bewegen"; id?: string; x: number; y: number }
   // Nur die Leitung:

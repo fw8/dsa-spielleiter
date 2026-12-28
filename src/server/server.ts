@@ -67,6 +67,8 @@ export interface ServerTeile {
   bilderVerzeichnis?: string;
   /** Verzeichnis mit Hintergrundmusik, je Stimmung ein Stück oder mehrere (`kampf.mp3`, `nacht-2.ogg`). Fehlt es, bleibt es still. */
   musikVerzeichnis?: string;
+  /** Unterordner darin, vom Besonderen zum Allgemeinen ("" ist der Ordner selbst); ohne Angabe nur der Ordner selbst. */
+  musikOrdner?: readonly string[];
 }
 
 /**
@@ -74,7 +76,7 @@ export interface ServerTeile {
  * sieht, entscheidet allein der Token im Link: Spieler, Leitung oder die Bühne,
  * der gemeinsame Bildschirm (im WLAN ohne Token, online mit eigenem).
  */
-export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vertreter = MITLAEUFER, basisUrl, online = false, webVerzeichnis, bilderVerzeichnis, musikVerzeichnis }: ServerTeile): {
+export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vertreter = MITLAEUFER, basisUrl, online = false, webVerzeichnis, bilderVerzeichnis, musikVerzeichnis, musikOrdner }: ServerTeile): {
   server: Server;
   leitungToken: string;
   /** Link der Bühne ab der Basisadresse: online mit Token, sonst "/". */
@@ -109,7 +111,7 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
     return !!wert && !!rolleVon(wert);
   };
 
-  const musikwahl = new Musikwahl(musikVerzeichnis);
+  const musikwahl = new Musikwahl(musikVerzeichnis, undefined, musikOrdner);
   const gemerkt = speicher.lies<Musikstufe>("musik");
   let musikstufe: Musikstufe = gemerkt && MUSIKSTUFEN.includes(gemerkt) ? gemerkt : "normal";
 
@@ -138,9 +140,11 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
       return;
     }
     // Hintergrundmusik. Safari holt Ton nur in Teilen (Range), deshalb wird das hier bedient.
-    const musik = /^\/musik\/([^/]+)$/.exec(pfad);
+    const musik = /^\/musik\/(.+)$/.exec(pfad);
     if (musik) {
-      const datei = musikVerzeichnis && musikwahl.kennt(musik[1]!) ? join(musikVerzeichnis, musik[1]!) : undefined;
+      // Stücke aus einem Unterordner heißen "<ordner>/<datei>"; ausgeliefert wird nur, was die Musikwahl selbst kennt.
+      const stueck = musik[1]!;
+      const datei = musikVerzeichnis && musikwahl.kennt(stueck) ? join(musikVerzeichnis, stueck) : undefined;
       if (!datei || !existsSync(datei)) {
         res.writeHead(404).end();
         return;
@@ -409,9 +413,20 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
             trefferpunkte: oder(n.trefferpunkte),
           });
         }
+        case "steigern": {
+          if (n.eigenschaft !== undefined && !(EIGENSCHAFTEN as readonly string[]).includes(n.eigenschaft)) throw new Error("Unbekannte Eigenschaft.");
+          if (n.kampfwert !== undefined && n.kampfwert !== "attacke" && n.kampfwert !== "parade") throw new Error("Attacke oder Parade?");
+          if (n.energie !== "lebensenergie" && n.energie !== "astralenergie") throw new Error("Lebens- oder Astralenergie?");
+          if (n.wurf !== undefined && typeof n.wurf !== "number") throw new Error("Der Wurf muss eine Zahl sein.");
+          spiel.steigern(v.spielerId, { eigenschaft: n.eigenschaft, kampfwert: n.kampfwert, energie: n.energie }, n.wurf);
+          return;
+        }
         case "handeln":
           if (n.was !== "kaufen" && n.was !== "verkaufen") throw new Error("Kaufen oder verkaufen?");
           return spiel.handeln(v.spielerId, n.was, text(n.name, 60));
+        case "held_waehlen":
+          spiel.heldWaehlen(v.spielerId, text(n.heldId, 60));
+          return;
         case "held_erschaffen": {
           const { offen } = spiel.heldErschaffen(v.spielerId, heldEingabe(n.eingabe));
           return offen.length ? `Noch offen: ${offen.join("; ")}.` : undefined;

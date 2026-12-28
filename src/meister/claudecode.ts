@@ -6,7 +6,7 @@ import type { Speicher } from "../spiel/speicher.js";
 import type { Spiel } from "../spiel/spiel.js";
 import { istZwischenruf, lesbar, type Spielleiter } from "./meister.js";
 import { systemprompt } from "./prompt.js";
-import { fuehreWerkzeugAus, WERKZEUGE } from "./werkzeuge.js";
+import { fuehreWerkzeugAus, werkzeugeFuer } from "./werkzeuge.js";
 
 const MCP_NAME = "dsa";
 const FORTSETZEN = "Dein letzter Zug wurde unterbrochen. Lies bei Bedarf den Zustand und setze ihn fort.";
@@ -40,7 +40,8 @@ export class ClaudeCodeMeister implements Spielleiter {
     private abfrage: Abfrage = query,
   ) {
     this.ablage = speicher.lies<Ablage>("claude_code") ?? {};
-    const werkzeuge = WERKZEUGE.map((w) => {
+    const eigene = werkzeugeFuer(abenteuer);
+    const werkzeuge = eigene.map((w) => {
       const form = Object.fromEntries(
         Object.entries(w.felder).map(([name, f]) => {
           const typ =
@@ -65,7 +66,7 @@ export class ClaudeCodeMeister implements Spielleiter {
       // Keine eingebauten Werkzeuge, nur die des Spiels; alles andere wird abgelehnt.
       tools: [],
       mcpServers: { [MCP_NAME]: createSdkMcpServer({ name: MCP_NAME, tools: werkzeuge }) },
-      allowedTools: WERKZEUGE.map((w) => `mcp__${MCP_NAME}__${w.name}`),
+      allowedTools: eigene.map((w) => `mcp__${MCP_NAME}__${w.name}`),
       permissionMode: "dontAsk",
       // Weder CLAUDE.md noch Hooks, Plugins oder MCP-Server des Rechners laden.
       settingSources: [],

@@ -3,7 +3,7 @@ import type { Abenteuer } from "../modell.js";
 import type { Speicher } from "../spiel/speicher.js";
 import type { Spiel } from "../spiel/spiel.js";
 import { systemprompt } from "./prompt.js";
-import { fuehreWerkzeugAus, WERKZEUG_DEFINITIONEN } from "./werkzeuge.js";
+import { fuehreWerkzeugAus, werkzeugDefinitionen } from "./werkzeuge.js";
 
 type Nachricht = Anthropic.Beta.BetaMessageParam;
 type Antwort = Anthropic.Beta.BetaMessage;
@@ -64,6 +64,7 @@ const HOECHSTENS_SCHRITTE = 20;
 export class Meister implements Spielleiter {
   private verlauf: Nachricht[];
   private system: string;
+  private werkzeuge: ReturnType<typeof werkzeugDefinitionen>;
   /** Erzählung im Entstehen; `null` verwirft, was bisher gestreamt wurde. */
   beiTeil?: (delta: string | null) => void;
 
@@ -74,6 +75,7 @@ export class Meister implements Spielleiter {
     private llm: Llm,
   ) {
     this.system = systemprompt(abenteuer);
+    this.werkzeuge = werkzeugDefinitionen(abenteuer);
     this.verlauf = speicher.verlauf<Nachricht>();
   }
 
@@ -130,7 +132,7 @@ export class Meister implements Spielleiter {
     for (let versuch = 0; ; versuch++) {
       try {
         return await this.llm.antworte(
-          { system: this.system, tools: WERKZEUG_DEFINITIONEN, messages: this.verlauf },
+          { system: this.system, tools: this.werkzeuge, messages: this.verlauf },
           (delta) => this.beiTeil?.(delta),
         );
       } catch (err) {

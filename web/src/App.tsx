@@ -11,9 +11,11 @@ import type { Markt } from "../../src/regeln/markt.js";
 import { zauberVon } from "../../src/regeln/regelwerk.js";
 import { Erschaffung } from "./Erschaffung.js";
 import { FOLGEN, Schnellwahl } from "./Schnellwahl.js";
+import { Steigerung } from "./Steigerung.js";
 import { EIGENSCHAFT_NAMEN, TYP_NAMEN, ZUSTAND_NAMEN } from "./namen.js";
 import { Buehne } from "./Buehne.js";
 import { gibTonFrei, wuerfelklang } from "./klang.js";
+import { Heldenwahl, Kampflagekarte, Symbolbogen, Symbolkarte, Wurfbild } from "./Symbol.js";
 import { useVerbindung, type Verbindung } from "./verbindung.js";
 import { useEigenerTon, useMusik, useVorlesen } from "./vorlesen.js";
 
@@ -23,6 +25,15 @@ export function App() {
   useEffect(() => {
     document.title = titel;
   }, [titel]);
+  // Die Gestaltung des Abenteuers gilt der ganzen Seite: Das Stylesheet hängt Farben und Schrift an dieses Merkmal.
+  const gestaltung = v.sicht?.gestaltung;
+  useEffect(() => {
+    const wurzel = document.documentElement;
+    if (gestaltung) wurzel.dataset.gestaltung = gestaltung;
+    else delete wurzel.dataset.gestaltung;
+    const grund = getComputedStyle(wurzel).getPropertyValue("--grund").trim();
+    if (grund) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", grund);
+  }, [gestaltung]);
   if (v.abgewiesen) return <Hinweisseite text="Dieser Link ist nicht gültig. Bitte die Leitung um deinen persönlichen Link." />;
   if (!v.sicht) return <Hinweisseite text="Verbinde mit dem Spielserver …" />;
   return (
@@ -72,6 +83,15 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
   const [ersetze, setErsetze] = useState<string>();
   const wuerfeltNeu = sicht.phase === "vorbereitung" && ersetze !== undefined && ersetze === JSON.stringify(figur);
 
+  // Abenteuer mit fertigen Helden: wählen statt erschaffen, bis zum Spielbeginn auch tauschen.
+  if (sicht.heldenwahl && (!figur || sicht.phase === "vorbereitung")) {
+    return (
+      <main className="spieler">
+        <Heldenwahl sicht={sicht} waehlen={(heldId) => v.sende({ typ: "held_waehlen", heldId })} />
+        {sicht.symbolbogen && figur && <Symbolbogen name={figur.name} bogen={sicht.symbolbogen} />}
+      </main>
+    );
+  }
   if (!figur || wuerfeltNeu) {
     return (
       <main className="spieler">
@@ -115,6 +135,14 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
         </nav>
         {/* Die Werte, die man im Spiel ständig braucht, bleiben immer im Blick. */}
         <div className="leiste" aria-label="Wichtigste Werte">
+          {sicht.symbolbogen ? (
+            <>
+              <Kurzwert name="Wunden" wert={`${sicht.symbolbogen.wunden.aktuell}/${sicht.symbolbogen.wunden.max}`} />
+              <Kurzwert name="Erschöpfung" wert={`${sicht.symbolbogen.erschoepfung.aktuell}/${sicht.symbolbogen.erschoepfung.max}`} />
+              <Kurzwert name="Absorption" wert={sicht.symbolbogen.absorption} />
+            </>
+          ) : (
+            <>
           <Kurzwert name="LE" wert={`${figur.lebensenergie.aktuell}/${figur.lebensenergie.max}`} farbe={lebensfarbe(figur.lebensenergie)} />
           {figur.astralenergie && <Kurzwert name="AE" wert={`${figur.astralenergie.aktuell}/${figur.astralenergie.max}`} />}
           <Kurzwert name="AT" wert={figur.attacke} />
@@ -123,6 +151,8 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
           <span className="kurzwaffe">
             {figur.waffen.length ? figur.waffen.map((w) => `${w.name} ${waffenwerte(w)}`).join(" · ") : "unbewaffnet"}
           </span>
+            </>
+          )}
         </div>
       </header>
 
@@ -187,7 +217,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
         </div>
       ) : reiter === "held" ? (
         <>
-          <Heldenbogen figur={figur} last={sicht.last} />
+          {sicht.symbolbogen ? <Symbolbogen name={figur.name} bogen={sicht.symbolbogen} /> : <Heldenbogen figur={figur} last={sicht.last} />}
           <Handzettelkarte sicht={sicht} beiBild={bildschau.zeige} />
           {bildschau.schau}
         </>
@@ -227,6 +257,8 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
 
       {/* Unten angeheftet, direkt über der Eingabe: so ist der Wurf ohne Scrollen erreichbar. */}
       <div className="fuss">
+        {/* Ein offener Stufenanstieg bleibt hier stehen, bis er eingetragen ist, auch nach dem Abschluss. */}
+        <Steigerung figur={figur} sende={v.sende} />
         {sicht.autopilot && (
           <div className="karte autopilot" role="status">
             <span>
@@ -237,8 +269,11 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
             </button>
           </div>
         )}
+        {sicht.kampflage && reiter === "geschehen" && <Kampflagekarte lage={sicht.kampflage} />}
         {!sicht.autopilot && sicht.anforderungen.map((a) =>
-          a.kampf ? (
+          a.symbol ? (
+            <Symbolkarte key={a.id} a={a} wuerfeln={() => v.sende({ typ: "wuerfle_fuer_mich", anforderungId: a.id })} />
+          ) : a.kampf ? (
             <Kampfkarte key={a.id} a={a} wuerfeln={() => v.sende({ typ: "wuerfle_fuer_mich", anforderungId: a.id })} eintragen={(w) => v.sende({ typ: "kampfwurf", anforderungId: a.id, ...w })} />
           ) : (
             <Wurfkarte key={`${a.id}-${a.wuerfel}`} a={a} wuerfeln={() => v.sende({ typ: "wuerfle_fuer_mich", anforderungId: a.id })} eintragen={(ergebnis) => v.sende({ typ: "wurf", anforderungId: a.id, ergebnis })} />
@@ -656,7 +691,7 @@ export function Schluss({ tafel, titel, eigener }: { tafel: Schlusstafel; titel:
               <td>
                 <b>{h.name}</b>
                 <span className="leise">
-                  {TYP_NAMEN[h.heldentyp as Heldentyp]}
+                  {TYP_NAMEN[h.heldentyp as Heldentyp] ?? h.heldentyp}
                   {h.tot ? " · gefallen" : ""}
                 </span>
               </td>
@@ -765,8 +800,14 @@ function Eintrag({
         </p>
       );
     case "anforderung":
-    case "wurf":
       return <p className="wurfzeile">{e.text}</p>;
+    case "wurf":
+      return (
+        <div className="wurfzeile">
+          {e.text}
+          {e.symbole && <Wurfbild wuerfel={e.symbole} />}
+        </div>
+      );
     case "wert_geaendert":
       return (
         <p className="wurfzeile">
@@ -818,7 +859,7 @@ function Gruppe({ gruppe }: { gruppe: GruppenEintrag[] }) {
         <li key={g.figurId} className={g.zustand}>
           <b>{g.name}</b>
           <span className="leise">
-            {TYP_NAMEN[g.heldentyp as Heldentyp]} · {g.spieler}
+            {TYP_NAMEN[g.heldentyp as Heldentyp] ?? g.heldentyp} · {g.spieler}
           </span>
           {g.zustand !== "handlungsfaehig" ? <em>{ZUSTAND_NAMEN[g.zustand]}</em> : g.autopilot && <em className="auto">Autopilot</em>}
           {/* Fehlt bei einer Sicht von einem älteren Server; dann bleibt die Zeile ohne Balken. */}

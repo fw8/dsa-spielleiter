@@ -1,4 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
 /** Wie laut die Bühne Musik spielt; stellt jeder am Handy um. */
 export const MUSIKSTUFEN = ["aus", "leise", "normal"] as const;
@@ -19,13 +20,25 @@ export const MUSIK_MIME: Record<string, string> = {
 /**
  * Die Stücke im Musikordner, nach Stimmung: `kampf.mp3`, `kampf-2.mp3`, `nacht-regen.ogg` ...
  * Der Dateiname bis zum ersten Bindestrich ist die Stimmung. Fehlt der Ordner, gibt es keine Musik.
+ *
+ * `ordner` nennt Unterordner vom Besonderen zum Allgemeinen, "" ist der Musikordner selbst: etwa erst der des
+ * Abenteuers, dann der des Regelsystems. Je Stimmung gelten die Stücke des ersten Ordners, der welche dafür hat;
+ * sie heißen dann "<ordner>/<datei>".
  */
-export function musikstuecke(verzeichnis: string | undefined): Map<string, string[]> {
+export function musikstuecke(verzeichnis: string | undefined, ordner: readonly string[] = [""]): Map<string, string[]> {
   const stuecke = new Map<string, string[]>();
-  if (!verzeichnis || !existsSync(verzeichnis)) return stuecke;
-  for (const datei of readdirSync(verzeichnis).sort()) {
-    const stimmung = DATEI.exec(datei)?.[1]?.toLowerCase();
-    if (stimmung) stuecke.set(stimmung, [...(stuecke.get(stimmung) ?? []), datei]);
+  if (!verzeichnis) return stuecke;
+  for (const unter of ordner) {
+    // Ein Ordnername kommt aus dem Abenteuer: nichts, was aus dem Musikordner hinausführt.
+    if (unter && !/^[\w-]+$/.test(unter)) continue;
+    const pfad = unter ? join(verzeichnis, unter) : verzeichnis;
+    if (!existsSync(pfad)) continue;
+    const hier = new Map<string, string[]>();
+    for (const datei of readdirSync(pfad).sort()) {
+      const stimmung = DATEI.exec(datei)?.[1]?.toLowerCase();
+      if (stimmung) hier.set(stimmung, [...(hier.get(stimmung) ?? []), unter ? `${unter}/${datei}` : datei]);
+    }
+    for (const [stimmung, dateien] of hier) if (!stuecke.has(stimmung)) stuecke.set(stimmung, dateien);
   }
   return stuecke;
 }
@@ -40,16 +53,17 @@ export class Musikwahl {
   constructor(
     private verzeichnis: string | undefined,
     private zufall: () => number = Math.random,
+    private ordner: readonly string[] = [""],
   ) {}
 
   get gibtEs(): boolean {
-    return musikstuecke(this.verzeichnis).size > 0;
+    return musikstuecke(this.verzeichnis, this.ordner).size > 0;
   }
 
-  /** Die Datei, wie sie unter /musik/<datei> zu holen ist. */
+  /** Die Datei, wie sie unter /musik/<datei> zu holen ist; aus einem Unterordner als "<ordner>/<datei>". */
   waehle(wunsch: string[]): string | undefined {
     // Jedes Mal neu nachsehen: So lassen sich Stücke nachlegen, während das Spiel läuft.
-    const stuecke = musikstuecke(this.verzeichnis);
+    const stuecke = musikstuecke(this.verzeichnis, this.ordner);
     const stimmung = wunsch.map((w) => w.toLowerCase()).find((w) => stuecke.has(w));
     if (!stimmung) return (this.jetzt = undefined);
     const auswahl = stuecke.get(stimmung)!;
@@ -61,6 +75,6 @@ export class Musikwahl {
 
   /** Nur Dateien, die als Musik erkannt sind, werden ausgeliefert. */
   kennt(datei: string): boolean {
-    return [...musikstuecke(this.verzeichnis).values()].some((d) => d.includes(datei));
+    return [...musikstuecke(this.verzeichnis, this.ordner).values()].some((d) => d.includes(datei));
   }
 }

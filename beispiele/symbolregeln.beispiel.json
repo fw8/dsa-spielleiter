@@ -1,0 +1,216 @@
+{
+  "quelle": "Frei erfunden als Vorlage und für die Tests; Würfel, Eigenschaften und Fertigkeiten stammen aus keinem Regelbuch.",
+  "wuerfel": {
+    "gunst": {
+      "name": "Gunstwürfel",
+      "farbe": "gruen",
+      "aufgewertet": "meisterschaft",
+      "seiten": [
+        [],
+        [
+          "erfolg"
+        ],
+        [
+          "vorteil"
+        ],
+        [
+          "erfolg",
+          "vorteil"
+        ]
+      ]
+    },
+    "meisterschaft": {
+      "name": "Meisterwürfel",
+      "farbe": "gelb",
+      "seiten": [
+        [],
+        [
+          "erfolg"
+        ],
+        [
+          "erfolg",
+          "erfolg"
+        ],
+        [
+          "vorteil"
+        ],
+        [
+          "erfolg",
+          "vorteil"
+        ],
+        [
+          "triumph"
+        ]
+      ]
+    },
+    "muehe": {
+      "name": "Mühewürfel",
+      "farbe": "violett",
+      "aufgewertet": "verhaengnis",
+      "seiten": [
+        [],
+        [
+          "fehlschlag"
+        ],
+        [
+          "bedrohung"
+        ],
+        [
+          "fehlschlag",
+          "bedrohung"
+        ]
+      ]
+    },
+    "verhaengnis": {
+      "name": "Verhängniswürfel",
+      "farbe": "rot",
+      "seiten": [
+        [],
+        [
+          "fehlschlag"
+        ],
+        [
+          "fehlschlag",
+          "fehlschlag"
+        ],
+        [
+          "bedrohung"
+        ],
+        [
+          "fehlschlag",
+          "bedrohung"
+        ],
+        [
+          "verzweiflung"
+        ]
+      ]
+    },
+    "rueckenwind": {
+      "name": "Rückenwindwürfel",
+      "farbe": "blau",
+      "seiten": [
+        [],
+        [],
+        [
+          "erfolg"
+        ],
+        [
+          "vorteil"
+        ]
+      ]
+    },
+    "gegenwind": {
+      "name": "Gegenwindwürfel",
+      "farbe": "schwarz",
+      "seiten": [
+        [],
+        [],
+        [
+          "fehlschlag"
+        ],
+        [
+          "bedrohung"
+        ]
+      ]
+    },
+    "schicksal": {
+      "name": "Schicksalswürfel",
+      "farbe": "weiss",
+      "seiten": [
+        [
+          "dunkel"
+        ],
+        [
+          "dunkel"
+        ],
+        [
+          "hell"
+        ],
+        [
+          "hell",
+          "hell"
+        ]
+      ]
+    }
+  },
+  "schwierigkeiten": {
+    "wuerfel": "muehe",
+    "stufen": {
+      "mühelos": 0,
+      "leicht": 1,
+      "knifflig": 2,
+      "hart": 3
+    }
+  },
+  "grundwuerfel": "gunst",
+  "zusatzwuerfel": {
+    "guenstig": "rueckenwind",
+    "unguenstig": "gegenwind"
+  },
+  "eigenschaften": {
+    "kraft": "Kraft",
+    "geschick": "Geschick",
+    "verstand": "Verstand"
+  },
+  "fertigkeiten": {
+    "klettern": {
+      "name": "Klettern",
+      "eigenschaft": "kraft"
+    },
+    "schleichen": {
+      "name": "Schleichen",
+      "eigenschaft": "geschick"
+    },
+    "tuefteln": {
+      "name": "Tüfteln",
+      "eigenschaft": "verstand"
+    },
+    "raufen": {
+      "name": "Raufen",
+      "eigenschaft": "kraft",
+      "kampf": true
+    },
+    "schleudern": {
+      "name": "Schleudern",
+      "eigenschaft": "geschick",
+      "kampf": true
+    }
+  },
+  "reichweiten": [
+    "hautnah",
+    "nah",
+    "fern"
+  ],
+  "kampf": {
+    "angriff": {
+      "hautnah": "knifflig",
+      "nah": "leicht",
+      "fern": "knifflig"
+    },
+    "imNahkampf": {
+      "schleudern": "hart"
+    },
+    "bewegung": {
+      "hautnah>nah": 1,
+      "nah>hautnah": 1,
+      "nah>fern": 1,
+      "fern>nah": 1
+    },
+    "zweitesManoever": 1,
+    "erholung": {
+      "eigenschaft": "verstand",
+      "fertigkeit": "klettern"
+    },
+    "kritisch": [
+      {
+        "erschoepfung": 1
+      },
+      {
+        "naechsteAktion": 1
+      },
+      {
+        "ausserGefecht": true
+      }
+    ]
+  }
+}

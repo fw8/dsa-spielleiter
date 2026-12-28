@@ -24,10 +24,14 @@ export class AttrappenLlm implements Llm {
     } else {
       const held = /\((held_\d+)\)/.exec(letzte.split("</stand>")[1] ?? "")?.[1];
       if (held && /probe/i.test(letzte.split("</stand>")[1] ?? "")) {
-        return antwort(
-          [{ type: "tool_use", id: `toolu_attrappe_${++this.zaehler}`, name: "probe_anfordern", input: { held, wert: "mut", zuschlag: 0, grund: "Attrappe" } }],
-          "tool_use",
-        );
+        // In einem Abenteuer mit Symbolwürfeln gibt es probe_anfordern nicht; die erste Fertigkeit und Stufe aus dem Auftrag genügen.
+        const symbol = anfrage.tools.some((t) => t.name === "symbolprobe_anfordern");
+        const fertigkeit = /^- ([\w-]+): .*\(.*\)/m.exec(anfrage.system.split("Fertigkeiten (ID")[1] ?? "")?.[1];
+        const stufe = /Pool kommen: ([^(]+) \(\d+\)/.exec(anfrage.system)?.[1];
+        const aufruf = symbol
+          ? { name: "symbolprobe_anfordern", input: { held, fertigkeit, schwierigkeit: stufe, grund: "Attrappe" } }
+          : { name: "probe_anfordern", input: { held, wert: "mut", zuschlag: 0, grund: "Attrappe" } };
+        return antwort([{ type: "tool_use", id: `toolu_attrappe_${++this.zaehler}`, ...aufruf }], "tool_use");
       }
       // Nur wiedergeben, was die Spieler ohnehin kennen: nie die Meistersicht.
       const bekannt = letzte

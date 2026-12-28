@@ -10,17 +10,22 @@ import {
   type Figur,
   type NpcVorlage,
   type Waffe,
+  type Wurfbild,
+  gestaltungVon,
   Szene,
 } from "../modell.js";
 import { alsWaffe, fernwaffe, hoechsterWurf, munitionVon, nahkampfwaffen, schusszuschlag, type Schuss } from "../regeln/fernkampf.js";
 import { marktFuer, type Markt } from "../regeln/markt.js";
 import { istSperrig, lastfolgen, lastVon, stueckgewicht, type Last } from "../regeln/last.js";
 import { darfTragen, istSchild, klingtNachRuestung, schutzAusInventar, schutzwert } from "../regeln/schutz.js";
-import { magieAnfaelligkeit, stufeAusAp, zustand, type Zustand } from "../regeln/helden.js";
+import { magieAnfaelligkeit, offeneSteigerungen, steigere, stufeAusAp, zustand, type Steigerungswahl, type Zustand } from "../regeln/helden.js";
 import { rechne } from "../regeln/formel.js";
 import { brauchtZiel, regelwerk, zauberVon, type ZauberDaten, type ZauberRegel } from "../regeln/regelwerk.js";
 import { schadenspunkte, werteAngriff } from "../regeln/kampf.js";
 import { werteProbe } from "../regeln/probe.js";
+import { ausserGefecht, poolwuerfel, probenpool, symbolbogen, symbolspiel, type Poolwuerfel, type Symbolbogen } from "../regeln/symbolheld.js";
+import { amZug, angriffspool, arbeiteAb, entfernung, erholung, fuehreManoeverAus, kampfregeln, kampfstand, leide, MANOEVER, nimmZug, waffeVon, type Kaempfer, type Manoever, type Seite, type Symbolkampf } from "../regeln/symbolkampf.js";
+import { erfolgschance, ergebniszeile, poolzeile, vereine, werteAuf, werteAus, wuerfle, type GeworfenerWuerfel, type Pool, type Wuerfelsatz } from "../regeln/symbolwuerfel.js";
 import { angriffshinweis, besteZurParade, waffenwerte } from "../regeln/waffen.js";
 import { augenverteilung, istMoeglichesErgebnis, parseWurf, wurfBereich } from "../regeln/wuerfel.js";
 import { erschaffeHeld, type HeldEingabe } from "./heldenerschaffung.js";
@@ -44,6 +49,8 @@ export interface NpcInstanz {
   name: string;
   szeneId: string;
   lebensenergie?: { aktuell: number; max: number };
+  /** Nur mit Symbolwürfeln: erlittene Wunden. Die Lebensenergie zeigt dem Kern dann nur, ob die Figur noch steht. */
+  wunden?: number;
   /** Unter welcher Bedingung dieser NPC überhaupt auftritt. */
   bedingung?: string;
   /** Die Runde ist der Figur schon begegnet, auch wenn sie jetzt woanders ist. */
@@ -66,6 +73,10 @@ export type Anforderung = {
   | { art: "zauber"; zauberId: string; zielId?: string; menge?: number }
   | { art: "attacke"; npcId: string; waffe: Waffe; fern?: number; ohneParade: boolean; attackeWurf?: number; paradeWurf?: number }
   | { art: "parade"; npcId: string }
+  /** Probe mit Symbolwürfeln; die wirft immer der Server. `frei`: Vorteile und Bedrohungen deutet der Spielleiter. */
+  | { art: "symbolprobe"; fertigkeit: string; stufe: string; pool: Pool; frei: boolean }
+  /** Angriff in einem Kampf mit Symbolwürfeln; der Pool steht in der Schlange des Kampfes. */
+  | { art: "symbolangriff" }
   /** Alle Würfe eines Helden für eine gebündelte Kampfrunde, auf einmal einzutragen. */
   | { art: "kampf"; attacke?: { npcId: string; waffe: Waffe; fern?: number }; parade: boolean; hinweise?: string[] }
 );
@@ -125,6 +136,11 @@ type Phase = "vorbereitung" | "spiel" | "beendet";
 
 /** Unter dieser Wahrscheinlichkeit warnt der Server vor einem Zauber. */
 const KAUM_AUSSICHT = 0.25;
+/** Platzhalter in der Lebensenergie eines Helden mit Symbolwürfeln: `zustand()` liest daraus handlungsfähig oder bewusstlos. */
+const SYMBOL_WOHLAUF = 100;
+const SYMBOL_AUSSER_GEFECHT = 1;
+/** Wie die Würfelkarte die Aussicht einer Probe nennt: grob, wie bei den Zaubern. */
+const aussichtInWorten = (chance: number): string => (chance < KAUM_AUSSICHT ? "kaum Aussicht" : chance < 0.6 ? "ungewiss" : "gute Aussicht");
 const ERINNERUNGEN_JE_ABENTEUER = 6;
 /** So viele Sätze aus dem Gedächtnis hängt der Server höchstens an eine Nachricht an den Spielleiter. */
 const MERKSAETZE_JE_ZUG = 6;
@@ -238,6 +254,8 @@ interface Stand {
   genannt?: Record<string, { szeneId: string; einzeln: boolean }>;
   /** Die Gegner der jüngsten Kampfrunde. */
   letzteRunde?: { szeneId: string; npcs: string[] };
+  /** Laufender Kampf in einem Abenteuer mit Symbolwürfeln. */
+  symbolkampf?: Symbolkampf;
 }
 
 /** Ansage eines Spielers im Posteingang, im Unterschied zu Würfen und Meldungen des Servers. */
@@ -251,6 +269,17 @@ export interface OffeneAnforderung {
   text: string;
   /** Gesetzt bei einer Kampfrunde: welche Würfel auf einmal einzutragen sind. */
   kampf?: { schuss?: boolean; attacke: boolean; parade: boolean; trefferpunkte?: string; waffe?: string; ziel?: string; hinweise?: string[] };
+  /** Gesetzt bei einer Probe mit Symbolwürfeln: der Pool. Eintippen lässt sich hier nichts, der Server würfelt. */
+  symbol?: { wuerfel: Poolwuerfel[]; aussicht: string };
+}
+
+export interface Kampflage {
+  runde: number;
+  /** Ein Platz der Helden ist dran, und dieser Held hatte in der Runde noch keinen Zug. */
+  dran: boolean;
+  deckung: boolean;
+  gegner: { name: string; entfernung: string; besiegt: boolean; deckung: boolean }[];
+  waffen: { name: string; reichweite: string }[];
 }
 
 export interface GruppenEintrag {
@@ -265,6 +294,8 @@ export interface GruppenEintrag {
   astralenergie?: { aktuell: number; max: number };
   /** Der Spieler ist gerade weg, eine KI spielt den Helden in seinem Sinn weiter. */
   autopilot?: boolean;
+  /** Nur mit Symbolwürfeln: Wunden und Erschöpfung statt Lebens- und Astralenergie. */
+  symbol?: { wunden: { aktuell: number; max: number }; erschoepfung: { aktuell: number; max: number } };
 }
 
 export interface Reaktion {
@@ -302,6 +333,8 @@ interface SichtBasis {
   sprachausgabe?: "aus" | "stumm" | "an";
   /** Trägt der Server ein, wenn es Musik gibt: das Stück zur Lage (unter /musik/<stueck>) und wie laut es gespielt wird. */
   musik?: { stueck?: string; stufe: "aus" | "leise" | "normal" };
+  /** Aussehen der Oberfläche, wenn es vom gewohnten abweicht (`gestaltungVon`). */
+  gestaltung?: string;
 }
 
 /** Bilder, die schon gezeigt werden dürfen: betretene Szenen und Figuren, die hier zu sehen sind. */
@@ -322,6 +355,12 @@ export interface SpielerSicht extends SichtBasis {
   figurenHier: string[];
   /** Der Autopilot spielt gerade diesen Helden. */
   autopilot: boolean;
+  /** Nur mit Symbolwürfeln und vor dem Spielbeginn: die fertigen Helden zur Auswahl; `spieler` nennt, wer ihn schon hat. */
+  heldenwahl?: { id: string; name: string; spezies: string; laufbahn: string; spieler?: string }[];
+  /** Nur mit Symbolwürfeln: der eigene Heldenbogen. */
+  symbolbogen?: Symbolbogen;
+  /** Nur in einem Kampf mit Symbolwürfeln: was der eigene Held davon sieht. */
+  kampflage?: Kampflage;
 }
 export interface TischSicht extends SichtBasis {
   rolle: "tisch";
@@ -503,6 +542,7 @@ export class Spiel {
 
   heldErschaffen(spielerId: string, eingabe: HeldEingabe): { figur: Figur; offen: string[] } {
     const spieler = this.spieler(spielerId);
+    if (this.mitSymbolen) throw new Error("In diesem Abenteuer wählt jeder einen der fertigen Helden.");
     const vorhanden = this.figurVon(spielerId);
     if (vorhanden && this.stand.phase !== "vorbereitung") {
       throw new Error("Im laufenden Spiel kann der Held nicht neu erschaffen werden.");
@@ -520,6 +560,363 @@ export class Spiel {
     return ergebnis;
   }
 
+  /** Abenteuer mit Symbolwürfeln: Der Spieler nimmt einen der fertigen Helden; jeden gibt es nur einmal. */
+  heldWaehlen(spielerId: string, heldId: string): Figur {
+    const spieler = this.spieler(spielerId);
+    if (!this.mitSymbolen) throw new Error("In diesem Abenteuer erschafft jeder seinen Helden selbst.");
+    if (this.stand.phase !== "vorbereitung") throw new Error("Helden lassen sich nur vor dem Spielbeginn wählen.");
+    const held = symbolspiel().helden.find((h) => h.id === heldId);
+    if (!held) throw new Error(`Unbekannter Held: ${heldId}`);
+    const vergeben = this.stand.figuren.find((f) => f.symbol?.held.id === heldId && f.spielerId !== spielerId);
+    if (vergeben) throw new Error(`${held.name} spielt schon ${this.spieler(vergeben.spielerId).name}.`);
+    const figur: Figur = {
+      id: this.figurVon(spielerId)?.id ?? `held_${++this.stand.zaehler}`,
+      spielerId,
+      name: held.name,
+      symbol: { held: structuredClone(held), wunden: 0, erschoepfung: 0 },
+      // Platzhalter des Basis-Spiels, damit der Kern (Abwarten, Bühne, Karte) den Helden führen kann.
+      heldentyp: "abenteurer",
+      stufe: 1,
+      abenteuerpunkte: 0,
+      eigenschaften: { mut: 10, klugheit: 10, charisma: 10, geschicklichkeit: 10, koerperkraft: 10 },
+      attacke: 0,
+      parade: 0,
+      ruestungsschutz: 0,
+      lebensenergie: { aktuell: SYMBOL_WOHLAUF, max: SYMBOL_WOHLAUF },
+      waffen: [],
+      inventar: [],
+      silbertaler: 0,
+    };
+    this.stand.figuren = this.stand.figuren.filter((f) => f.spielerId !== spielerId).concat(figur);
+    this.ereignis("alle", { art: "system", text: `${spieler.name} spielt ${held.name} (${held.spezies}, ${held.laufbahn}).` });
+    this.speichere();
+    return figur;
+  }
+
+  get mitSymbolen(): boolean {
+    return this.abenteuer.regelsystem === "symbol";
+  }
+
+  /**
+   * Probe mit Symbolwürfeln: Der Server baut den Pool aus Eigenschaft, Rang und Schwierigkeitsgrad und würfelt, sobald
+   * der Spieler die Karte antippt. `frei`: Vorteile und Bedrohungen bucht nicht der Server, der Spielleiter deutet sie.
+   */
+  symbolprobeAnfordern(figurId: string, fertigkeit: string, stufe: string, grund: string, umstaende: { guenstig?: number; unguenstig?: number; aufwerten?: number; frei?: boolean } = {}): string {
+    const figur = this.figur(figurId);
+    const { regeln } = symbolspiel();
+    if (!figur.symbol) throw new Error(`${figur.name} ist kein Held dieses Regelsystems.`);
+    if (ausserGefecht(figur.symbol)) throw new Error(`${figur.name} ist außer Gefecht.`);
+    const f = regeln.fertigkeiten[fertigkeit];
+    if (!f) throw new Error(`Unbekannte Fertigkeit "${fertigkeit}": erlaubt sind ${Object.keys(regeln.fertigkeiten).join(", ")}.`);
+    const zahl = (n: number | undefined, was: string) => {
+      if (n !== undefined && (n < 0 || n > 5)) throw new Error(`${was}: erlaubt sind 0 bis 5.`);
+      return n ?? 0;
+    };
+    const zusatz = regeln.zusatzwuerfel ?? {};
+    const brauche = (id: string | undefined, n: number, was: string): Pool => {
+      if (n && !id) throw new Error(`Die Regeldaten nennen keinen Würfel für ${was} (zusatzwuerfel).`);
+      return n && id ? { [id]: n } : {};
+    };
+    const umstand = vereine(
+      brauche(zusatz.guenstig, zahl(umstaende.guenstig, "Günstige Umstände"), "günstige Umstände"),
+      brauche(zusatz.unguenstig, zahl(umstaende.unguenstig, "Ungünstige Umstände"), "ungünstige Umstände"),
+    );
+    let pool = probenpool(regeln, figur.symbol.held, fertigkeit, stufe, umstand);
+    const auf = zahl(umstaende.aufwerten, "Aufwerten der Schwierigkeit");
+    if (auf) pool = werteAuf(regeln, pool, regeln.schwierigkeiten!.wuerfel, auf);
+    this.merkeGelegenheit(figurId);
+    this.fordereAn(figur, {
+      art: "symbolprobe",
+      fertigkeit,
+      stufe,
+      pool,
+      frei: !!umstaende.frei,
+      wuerfel: poolzeile(regeln, pool),
+      text: `${grund}: Probe auf ${f.name} (${stufe})`,
+    });
+    return `Probe auf ${f.name} (${stufe}) von ${figur.name} angefordert: ${poolzeile(regeln, pool)}, Aussicht ${Math.round(erfolgschance(regeln, pool) * 100)} %. Der Server würfelt, sobald der Spieler die Karte antippt; das Ergebnis kommt als Nachricht.`;
+  }
+
+  private werteSymbolprobeAus(a: Extract<Anforderung, { art: "symbolprobe" }>): void {
+    const figur = this.figur(a.figurId);
+    const { regeln } = symbolspiel();
+    const wurf = wuerfle(regeln, a.pool, this.zufall);
+    const e = werteAus(wurf);
+    const kopf = `${figur.name}: Probe auf ${regeln.fertigkeiten[a.fertigkeit]!.name} (${a.stufe}), ${poolzeile(regeln, a.pool)}. ${ergebniszeile(e)}`;
+    // Grundverwendung nach dem Einsteigerset: je Vorteil 1 Erschöpfung weniger, je Bedrohung 1 mehr.
+    let folge = "";
+    let fuerMeister = "";
+    if (a.frei) {
+      if (e.vorteile || e.bedrohungen) fuerMeister = " Vorteile und Bedrohungen sind nicht gebucht: Deute sie in der Erzählung.";
+    } else if (e.vorteile || e.bedrohungen) {
+      const s = figur.symbol!;
+      const alt = s.erschoepfung;
+      s.erschoepfung = Math.max(0, alt + e.bedrohungen - e.vorteile);
+      if (s.erschoepfung !== alt) {
+        folge = ` Erschöpfung ${alt} → ${s.erschoepfung} von ${s.held.erschoepfungslimit}.`;
+        this.gleicheSymbolAb(figur);
+        if (ausserGefecht(s)) folge += ` ${figur.name} bricht zusammen.`;
+      }
+    }
+    if (e.triumphe || e.verzweiflungen) fuerMeister += " Triumph und Verzweiflung deutest du in der Erzählung: eine unverhoffte Wendung zum Guten bzw. zum Schlechten.";
+    this.stand.anforderungen = this.stand.anforderungen.filter((x) => x.id !== a.id);
+    this.ereignis("alle", { art: "wurf", figurId: figur.id, text: kopf + folge, symbole: wurfbild(regeln, wurf) });
+    this.stand.posteingang.push(`[Wurf] ${kopf}${folge}${fuerMeister}`);
+    this.speichere();
+  }
+
+  /** Der Spielleiter bucht Wunden oder Erschöpfung eines Helden; `um` ist positiv, wenn es schlimmer wird. */
+  belastungAendern(figurId: string, feld: "wunden" | "erschoepfung", um: number, grund: string): string {
+    const figur = this.figur(figurId);
+    const s = figur.symbol;
+    if (!s) throw new Error(`${figur.name} ist kein Held dieses Regelsystems.`);
+    const alt = s[feld];
+    s[feld] = Math.max(0, alt + um);
+    this.gleicheSymbolAb(figur);
+    const name = feld === "wunden" ? "Wunden" : "Erschöpfung";
+    this.ereignis("alle", { art: "wert_geaendert", zielId: figur.id, feld: name, alt, neu: s[feld], grund });
+    this.speichere();
+    const limit = feld === "wunden" ? s.held.wundenlimit : s.held.erschoepfungslimit;
+    return `${figur.name}: ${name} ${alt} → ${s[feld]} von ${limit}${ausserGefecht(s) ? ", außer Gefecht" : ""}.`;
+  }
+
+  // ------------------------------------------------- Kampf mit Symbolwürfeln
+
+  /** Alle am Kampf Beteiligten als Kopien für die Regeln; `zurueck` schreibt ihre Änderungen in den Spielstand. */
+  private kaempfer(): { alle: Kaempfer[]; zurueck: () => void } {
+    const k = this.stand.symbolkampf;
+    if (!k) throw new Error("Es läuft kein Kampf. Beginne ihn mit kampf_beginnen.");
+    const helden = this.stand.figuren.filter((f) => f.symbol && k.teilnehmer.includes(f.id));
+    const npcs = this.stand.npcs.filter((n) => k.teilnehmer.includes(n.id));
+    const alle: Kaempfer[] = [
+      ...helden.map((f): Kaempfer => {
+        const s = f.symbol!;
+        const held = structuredClone(s.held);
+        return { id: f.id, name: f.name, seite: "helden", spezies: held.spezies, werte: held, ausruestung: held.ausruestung, wunden: s.wunden, erschoepfung: s.erschoepfung, kritisch: s.kritisch ?? 0, besiegt: ausserGefecht(s) };
+      }),
+      ...npcs.map((n): Kaempfer => {
+        const werte = structuredClone(this.vorlage(n.vorlageId).symbol!);
+        return { id: n.id, name: n.name, seite: "gegner", werte, ausruestung: [], wunden: n.wunden ?? 0, erschoepfung: 0, kritisch: 0, besiegt: (n.lebensenergie?.aktuell ?? 1) <= 0 };
+      }),
+    ];
+    const zurueck = () => {
+      for (const x of alle) {
+        const figur = helden.find((f) => f.id === x.id);
+        if (figur) {
+          const s = figur.symbol!;
+          Object.assign(s, { wunden: x.wunden, erschoepfung: x.erschoepfung, kritisch: x.kritisch });
+          s.held.waffen = x.werte.waffen;
+          s.held.ausruestung = x.ausruestung;
+          // Über dem Limit ist er ohnehin außer Gefecht; sonst liegt es an einer kritischen Verletzung.
+          s.kampfunfaehig = false;
+          s.kampfunfaehig = x.besiegt && !ausserGefecht(s);
+          this.gleicheSymbolAb(figur);
+        } else {
+          const npc = npcs.find((n) => n.id === x.id)!;
+          npc.wunden = x.wunden;
+          npc.lebensenergie = { aktuell: x.besiegt ? 0 : x.werte.wundenlimit + 1 - Math.min(x.wunden, x.werte.wundenlimit), max: x.werte.wundenlimit + 1 };
+        }
+      }
+    };
+    return { alle, zurueck };
+  }
+
+  /**
+   * Beginnt einen Kampf. `plaetze` ist die Zugfolge: Jeder Platz gehört einer Seite. `entfernungen` nennt je Held, wie
+   * weit die Gegner weg sind; wer fehlt, steht in `standard`.
+   */
+  kampfBeginnen(gegnerIds: string[], plaetze: Seite[], standard: string, entfernungen: Record<string, string> = {}): string {
+    if (!this.mitSymbolen) throw new Error("Dieses Abenteuer kämpft in Kampfrunden (kampfrunde).");
+    if (this.stand.phase !== "spiel") throw new Error("Es läuft kein Spiel.");
+    if (this.stand.symbolkampf) throw new Error("Es läuft schon ein Kampf. Beende ihn mit kampf_beenden.");
+    const { regeln } = symbolspiel();
+    kampfregeln(regeln);
+    const weiten = regeln.reichweiten!;
+    const gegner = [...new Set(gegnerIds)].map((id) => this.npc(id));
+    if (!gegner.length) throw new Error("Zum Kampf gehört mindestens ein Gegner.");
+    for (const n of gegner) {
+      if (!this.vorlage(n.vorlageId).symbol) throw new Error(`${n.name} hat im Abenteuer keine Kampfwerte.`);
+      if (n.szeneId !== this.stand.aktuelleSzeneId) throw new Error(`${n.name} ist nicht hier.`);
+    }
+    const helden = this.stand.figuren.filter((f) => f.symbol);
+    if (!plaetze.includes("helden") || !plaetze.includes("gegner")) throw new Error("Die Zugfolge braucht Plätze für beide Seiten.");
+    const pruefe = (weite: string) => {
+      if (!weiten.includes(weite)) throw new Error(`Unbekannte Entfernung "${weite}": erlaubt sind ${weiten.join(", ")}.`);
+      return weite;
+    };
+    pruefe(standard);
+    const entfernung: Record<string, string> = {};
+    for (const h of helden) for (const n of gegner) entfernung[`${h.id}|${n.id}`] = pruefe(entfernungen[h.id] ?? standard);
+    for (const id of Object.keys(entfernungen)) this.figur(id);
+    this.stand.symbolkampf = { szeneId: this.stand.aktuelleSzeneId, plaetze, runde: 1, platz: 0, imPlatz: 0, dran: [], teilnehmer: [...helden.map((h) => h.id), ...gegner.map((n) => n.id)], entfernung, zielt: [], deckung: [], abzug: {}, schlange: [], bericht: [] };
+    for (const n of gegner) delete n.bedingung;
+    this.stand.letzteRunde = { szeneId: this.stand.aktuelleSzeneId, npcs: gegner.map((n) => n.id) };
+    this.ereignis("alle", { art: "system", text: `Der Kampf beginnt: ${gegner.map((n) => n.name).join(", ")}.` });
+    this.speichere();
+    return this.symbolkampfZeilen().join("\n");
+  }
+
+  /**
+   * Der Zug eines Helden oder Gegners: höchstens zwei Manöver und eine Aktion. Manöver wirken sofort, ein Angriff wartet
+   * auf seine Würfel; die Angriffe einer Runde werden in der Reihenfolge der Ansage ausgewertet.
+   */
+  kampfzug(
+    werId: string,
+    o: { vorher?: Manoever; vorherZiel?: string; nachher?: Manoever; nachherZiel?: string; aktion: "angriff" | "andere" | "keine"; ziel?: string; waffe?: string; guenstig?: number; unguenstig?: number; schadenBonus?: number },
+  ): string {
+    const sicherung = structuredClone(this.stand.symbolkampf);
+    try {
+      const k = this.stand.symbolkampf;
+      const { alle, zurueck } = this.kaempfer();
+      const { regeln } = symbolspiel();
+      const kampf = kampfregeln(regeln);
+      const finde = (id: string | undefined, wozu: string) => {
+        const x = alle.find((y) => y.id === id);
+        if (!x) throw new Error(`${wozu}: "${id ?? ""}" nimmt am Kampf nicht teil. Dabei sind ${alle.map((y) => y.id).join(", ")}.`);
+        return x;
+      };
+      const wer = finde(werId, "Wer am Zug ist");
+      for (const art of [o.vorher, o.nachher]) if (art && !MANOEVER.includes(art)) throw new Error(`Unbekanntes Manöver "${art}": erlaubt sind ${MANOEVER.join(", ")}.`);
+      for (const n of [o.guenstig, o.unguenstig, o.schadenBonus]) if (n !== undefined && (n < 0 || n > 4)) throw new Error("guenstig, unguenstig und schaden_bonus: 0 bis 4.");
+      nimmZug(k!, alle, wer);
+      const zeilen: string[] = [];
+      const manoever = (art: Manoever | undefined, zielId: string | undefined) => {
+        if (!art) return;
+        const text = fuehreManoeverAus(regeln, k!, alle, wer, art, zielId ? finde(zielId, "Ziel des Manövers") : undefined);
+        if (text) zeilen.push(text);
+      };
+      if (o.vorher && o.nachher && o.aktion !== "keine" && kampf.zweitesManoever) {
+        zeilen.push(`${wer.name} nimmt für ein zweites Manöver ${kampf.zweitesManoever} Erschöpfung in Kauf.${leide(kampf, k!, wer, { erschoepfung: kampf.zweitesManoever })}`);
+      }
+      manoever(o.vorher, o.vorherZiel);
+      let karte: { ziel: Kaempfer; waffe: string; pool: Pool } | undefined;
+      if (o.aktion === "angriff" && !wer.besiegt) {
+        const ziel = finde(o.ziel, "Ziel des Angriffs");
+        if (ziel.seite === wer.seite) throw new Error("Angegriffen wird die andere Seite.");
+        if (ziel.besiegt) throw new Error(`${ziel.name} ist schon besiegt.`);
+        const waffe = this.waffeInReichweite(regeln, k!, wer, ziel, o.waffe);
+        const pool = angriffspool(regeln, k!, wer, ziel, waffe, { guenstig: o.guenstig, unguenstig: o.unguenstig });
+        karte = { ziel, waffe: waffe.name, pool };
+      }
+      manoever(o.nachher, o.nachherZiel);
+      zurueck();
+      for (const text of zeilen) this.ereignis("alle", { art: "wurf", figurId: wer.seite === "helden" ? wer.id : undefined, text });
+      if (karte) {
+        let anforderungId: number | undefined;
+        if (wer.seite === "helden") {
+          const figur = this.figur(wer.id);
+          this.fordereAn(figur, { art: "symbolangriff", wuerfel: poolzeile(regeln, karte.pool), text: `Angriff auf ${karte.ziel.name} mit ${karte.waffe}` });
+          anforderungId = this.stand.anforderungen.at(-1)!.id;
+        }
+        k!.schlange.push({ wer: wer.id, ziel: karte.ziel.id, waffe: karte.waffe, pool: karte.pool, bonus: o.schadenBonus ?? 0, anforderungId });
+      }
+      const ergebnis = this.arbeiteSymbolkampfAb(true);
+      this.speichere();
+      const angesagt = karte && this.stand.symbolkampf!.schlange.length ? [`Angriff von ${wer.name} auf ${karte.ziel.name} mit ${karte.waffe} angesagt (${poolzeile(regeln, karte.pool)}); ausgewertet wird, sobald alle davor gewürfelt haben.`] : [];
+      return [...zeilen, ...angesagt, ergebnis, ...this.symbolkampfZeilen().slice(0, 2)].filter(Boolean).join("\n") || `${wer.name} hat seinen Zug gemacht.`;
+    } catch (fehler) {
+      this.stand.symbolkampf = sicherung;
+      throw fehler;
+    }
+  }
+
+  /** Die genannte Waffe oder, ohne Angabe, die erste, die bis zum Ziel reicht. */
+  private waffeInReichweite(regeln: ReturnType<typeof symbolspiel>["regeln"], k: Symbolkampf, wer: Kaempfer, ziel: Kaempfer, name?: string) {
+    if (name) return waffeVon(wer, name);
+    const weiten = regeln.reichweiten!;
+    const weite = weiten.indexOf(entfernung(k, wer, ziel));
+    return wer.werte.waffen.find((w) => weiten.indexOf(w.reichweite) >= weite && (w.anzahl === undefined || w.anzahl > 0)) ?? waffeVon(wer);
+  }
+
+  private wuerfleSymbolangriff(anforderungId: number): void {
+    const a = this.stand.symbolkampf?.schlange.find((x) => x.anforderungId === anforderungId);
+    this.stand.anforderungen = this.stand.anforderungen.filter((x) => x.id !== anforderungId);
+    if (a) {
+      a.wurf = wuerfle(symbolspiel().regeln, a.pool, this.zufall);
+      this.arbeiteSymbolkampfAb(false);
+    }
+    this.speichere();
+  }
+
+  /**
+   * Wertet aus, was gewürfelt ist. Im Aufruf des Spielleiters kommt das Ergebnis als Antwort zurück, sonst als Nachricht,
+   * sobald die Schlange leer ist.
+   */
+  private arbeiteSymbolkampfAb(imAufruf: boolean): string {
+    const k = this.stand.symbolkampf;
+    if (!k) return "";
+    const { regeln } = symbolspiel();
+    const { alle, zurueck } = this.kaempfer();
+    const vorher = k.bericht.length;
+    const { fertig, verfallen } = arbeiteAb(regeln, k, alle, (pool) => wuerfle(regeln, pool, this.zufall));
+    zurueck();
+    this.stand.anforderungen = this.stand.anforderungen.filter((a) => !verfallen.includes(a.id));
+    for (const zeile of k.bericht.slice(vorher)) this.ereignis("alle", { art: "wurf", text: zeile.oeffentlich, ...(zeile.wurf ? { symbole: wurfbild(regeln, zeile.wurf) } : {}) });
+    if (!fertig || !k.bericht.length) return "";
+    const zeilen = k.bericht.map((z) => `${z.oeffentlich}${z.meister ? ` [Nur für dich: ${z.meister}]` : ""}`);
+    k.bericht = [];
+    const steht = (seite: Seite) => alle.some((x) => x.seite === seite && !x.besiegt);
+    const ende = !steht("gegner") ? "Alle Gegner sind besiegt: Rufe kampf_beenden auf." : !steht("helden") ? "Alle Helden sind außer Gefecht: Rufe kampf_beenden auf." : "";
+    const text = [...zeilen, ende].filter(Boolean).join("\n");
+    if (imAufruf) return text;
+    this.stand.posteingang.push(`[Kampfrunde] Ausgewertet, in der Reihenfolge des Geschehens:\n${text}`);
+    return "";
+  }
+
+  /** Beendet den Kampf; die Helden erholen sich von einem Teil ihrer Erschöpfung. */
+  kampfBeenden(): string {
+    const k = this.stand.symbolkampf;
+    const { alle, zurueck } = this.kaempfer();
+    const kampf = kampfregeln(symbolspiel().regeln);
+    const offen = k!.schlange.flatMap((a) => (a.anforderungId === undefined ? [] : [a.anforderungId]));
+    this.stand.anforderungen = this.stand.anforderungen.filter((a) => !offen.includes(a.id));
+    const zeilen: string[] = [];
+    for (const h of alle.filter((x) => x.seite === "helden")) {
+      const um = Math.min(h.erschoepfung, erholung(kampf, h));
+      if (!um) continue;
+      h.erschoepfung -= um;
+      if (h.besiegt && h.wunden <= h.werte.wundenlimit && h.erschoepfung <= (h.werte.erschoepfungslimit ?? Infinity) && h.kritisch < kampf.kritisch.length) h.besiegt = false;
+      zeilen.push(`${h.name} erholt sich: Erschöpfung ${h.erschoepfung + um} → ${h.erschoepfung}.`);
+    }
+    zurueck();
+    this.stand.symbolkampf = undefined;
+    for (const text of ["Der Kampf ist vorbei.", ...zeilen]) this.ereignis("alle", { art: "system", text });
+    this.speichere();
+    const liegen = alle.filter((x) => x.seite === "helden" && x.besiegt).map((x) => x.name);
+    return `Der Kampf ist beendet. ${zeilen.join(" ")}${liegen.length ? ` Noch außer Gefecht: ${liegen.join(", ")}. Wer bewusstlos ist, bleibt es, bis jemand ihn behandelt (belastung_aendern).` : ""}`;
+  }
+
+  private symbolkampfZeilen(): string[] {
+    if (!this.stand.symbolkampf) return [];
+    return kampfstand(symbolspiel().regeln, this.stand.symbolkampf, this.kaempfer().alle);
+  }
+
+  private kampflageVon(figur: Figur): Kampflage | undefined {
+    const k = this.stand.symbolkampf;
+    if (!k || !k.teilnehmer.includes(figur.id)) return undefined;
+    const { alle } = this.kaempfer();
+    const ich = alle.find((x) => x.id === figur.id)!;
+    // Nur ansehen: Das Vorrücken über leere Plätze gehört dem Kampf selbst.
+    const lage = amZug(structuredClone(k), alle);
+    return {
+      runde: k.runde,
+      dran: !!lage && lage.seite === "helden" && lage.offen.some((x) => x.id === figur.id),
+      deckung: k.deckung.includes(figur.id),
+      gegner: alle.filter((x) => x.seite === "gegner").map((g) => ({ name: g.name, entfernung: entfernung(k, ich, g), besiegt: g.besiegt, deckung: k.deckung.includes(g.id) })),
+      waffen: ich.werte.waffen.filter((w) => w.anzahl === undefined || w.anzahl > 0).map((w) => ({ name: w.name, reichweite: w.reichweite })),
+    };
+  }
+
+  private poolsicht(pool: Pool): NonNullable<OffeneAnforderung["symbol"]> {
+    const { regeln } = symbolspiel();
+    return { wuerfel: poolwuerfel(regeln, pool), aussicht: aussichtInWorten(erfolgschance(regeln, pool)) };
+  }
+
+  /** Der Kern liest den Zustand eines Helden an der Lebensenergie ab: Wer außer Gefecht ist, gilt dort als bewusstlos. */
+  private gleicheSymbolAb(figur: Figur): void {
+    if (figur.symbol) figur.lebensenergie.aktuell = ausserGefecht(figur.symbol) ? SYMBOL_AUSSER_GEFECHT : SYMBOL_WOHLAUF;
+  }
+
   /** Übernimmt eine Kopie eines Helden aus einem früheren Abenteuer, mit allem, was er besitzt und gelernt hat. */
   heldUebernehmen(spielerId: string, held: Figur): Figur {
     const spieler = this.spieler(spielerId);
@@ -534,7 +931,23 @@ export class Spiel {
     return figur;
   }
 
-  /** Beginnt das Abenteuer; der Auftakt landet im Posteingang des Spielleiters. */
+  /**
+   * Der Spieler trägt einen Stufenanstieg ein (`steigere` in `src/regeln/helden.ts`). Den W6 würfelt er selbst;
+   * ohne Angabe würfelt der Server. Geht jederzeit, auch nach dem Abschluss und vor dem nächsten Aufbruch.
+   */
+  steigern(spielerId: string, wahl: Steigerungswahl, wurf?: number): string {
+    const figur = this.figurVon(spielerId);
+    if (!figur) throw new Error("Du hast noch keinen Helden.");
+    if (this.mitSymbolen) throw new Error("In diesem Abenteuer gibt es keine Stufen.");
+    if (zustand(figur.lebensenergie.aktuell) === "tot") throw new Error(`${figur.name} ist tot.`);
+    const stufe = (figur.gesteigert ?? 0) + 2;
+    const neu = steigere(figur, wahl, wurf ?? this.zufall(6));
+    const text = `${figur.name}, Stufe ${stufe}: ${neu.map((n) => n.replace(/^[a-z]+/, (f) => ({ ...WERT_NAMEN, lebensenergie: "Lebensenergie", astralenergie: "Astralenergie" })[f as Probenwert] ?? f)).join(", ")}.`;
+    this.ereignis("alle", { art: "system", text });
+    this.speichere();
+    return text;
+  }
+
   /** Einkauf zu Listenpreisen vor dem Aufbruch, danach handelt der Spielleiter. */
   handeln(spielerId: string, was: "kaufen" | "verkaufen", name: string): string {
     if (this.stand.phase !== "vorbereitung") throw new Error("Der Markt ist nur vor dem Aufbruch offen. Sag dem Spielleiter, was du kaufen oder verkaufen willst.");
@@ -614,6 +1027,7 @@ export class Spiel {
     if (!a) throw new Error("Dieser Wurf ist nicht mehr offen.");
     if (a.spielerId !== spielerId) throw new Error("Dieser Wurf gehört einem anderen Spieler.");
     if (a.art === "kampf") throw new Error("Für die Kampfrunde bitte alle Würfel zusammen eintragen.");
+    if (a.art === "symbolprobe" || a.art === "symbolangriff") throw new Error("Diese Würfel wirft der Server: Tippe auf Würfeln.");
     const wurf = parseWurf(a.wuerfel);
     const blank = { ...wurf, bonus: 0 };
     if (!istMoeglichesErgebnis(blank, augen)) {
@@ -649,6 +1063,7 @@ export class Spiel {
         const npc = this.npc(a.npcId);
         const werte = this.werte(npc);
         const ersterWurf = a.attackeWurf === undefined;
+        if (a.fern === undefined) figur.waffengefecht = true;
         const angriffswert = a.fern === undefined ? figur.attacke + (a.waffe.attacke ?? 0) : figur.eigenschaften.geschicklichkeit - a.fern;
         if (ersterWurf) {
           a.attackeWurf = ergebnis;
@@ -689,6 +1104,7 @@ export class Spiel {
       case "parade": {
         const npc = this.npc(a.npcId);
         const waffe = besteZurParade(figur.waffen);
+        if (waffe) figur.waffengefecht = true;
         const parade = figur.parade + (waffe?.parade ?? 0);
         const p = werteProbe(parade, ergebnis);
         if (p.gelungen) {
@@ -709,6 +1125,8 @@ export class Spiel {
     if (!a) throw new Error("Dieser Wurf ist nicht mehr offen.");
     if (a.spielerId !== spielerId) throw new Error("Dieser Wurf gehört einem anderen Spieler.");
     const augen = (notation: string) => this.wuerfle(notation) - parseWurf(notation).bonus;
+    if (a.art === "symbolprobe") return this.werteSymbolprobeAus(a);
+    if (a.art === "symbolangriff") return this.wuerfleSymbolangriff(a.id);
     if (a.art === "kampf") {
       this.kampfwurfEintragen(spielerId, a.id, {
         attacke: a.attacke && augen("1W20"),
@@ -722,9 +1140,11 @@ export class Spiel {
     const a = this.stand.anforderungen.find((x) => x.id === anforderungId);
     if (!a) return;
     if (a.art === "kampf") return this.kampfrundeStreichen("Die Leitung hat einen Wurf gestrichen.");
+    if (a.art === "symbolangriff" && this.stand.symbolkampf) this.stand.symbolkampf.schlange = this.stand.symbolkampf.schlange.filter((x) => x.anforderungId !== a.id);
     this.stand.anforderungen = this.stand.anforderungen.filter((x) => x.id !== anforderungId);
     this.stand.posteingang.push(`[Wurf] Die Runde hat diesen Wurf gestrichen: ${a.text}`);
     this.ereignis("alle", { art: "system", text: `Wurf gestrichen: ${a.text}` });
+    if (a.art === "symbolangriff") this.arbeiteSymbolkampfAb(false);
     this.speichere();
   }
 
@@ -1311,6 +1731,8 @@ export class Spiel {
         const wurf = runde.wuerfe[figur.id] ?? {};
         const kopf = `${figur.name} -> ${npc.name}${npc === angesagt ? "" : ` (${angesagt.name} lag schon am Boden)`}`;
         const waffe = zug.h.waffe;
+        // Als Waffengefecht (für Attacke oder Parade beim Stufenanstieg) zählt nur, wer im Nahkampf wirklich zuschlägt.
+        if (fern === undefined && kampffaehig(figur) && steht(npc) && figur.waffen.some((w) => w.name === waffe.name)) figur.waffengefecht = true;
         if (!kampffaehig(figur)) melde(`${kopf}: kommt nicht mehr zum Schlag.`, undefined, figur.id);
         else if (!figur.waffen.some((w) => w.name === waffe.name)) melde(`${kopf}: kein Schlag, ${waffe.name} ist zerbrochen.`, undefined, figur.id);
         else if (!steht(npc)) melde(`${kopf}: ${npc.name} liegt schon am Boden.`, undefined, figur.id);
@@ -1345,6 +1767,7 @@ export class Spiel {
           const parade = runde.wuerfe[figur.id]?.parade;
           const angriffswaffe = runde.helden.find((h) => h.figurId === figur.id)?.waffe.name;
           const waffe = figur.waffen.find((w) => w.name === angriffswaffe) ?? besteZurParade(figur.waffen);
+          if (kampffaehig(figur) && parade !== undefined && waffe) figur.waffengefecht = true;
           if (kampffaehig(figur) && parade !== undefined && !hatPariert.has(figur.id) && hatPariert.add(figur.id) && werteProbe(figur.parade + (waffe?.parade ?? 0), parade).gelungen) {
             melde(`${kopf}: pariert (Wurf ${parade}).${this.pruefeBruch(figur, waffe)}`, undefined, figur.id);
           } else {
@@ -1406,7 +1829,13 @@ export class Spiel {
       figur[f] = neu;
       if (f === "abenteuerpunkte") {
         const stufe = stufeAusAp(neu);
-        if (stufe > figur.stufe) zusatz = ` Stufe ${figur.stufe} -> ${stufe}; die Steigerungen trägt die Runde von Hand ein.`;
+        if (stufe > figur.stufe) {
+          zusatz = ` Stufe ${figur.stufe} -> ${stufe}; die Steigerungen wählt der Spieler selbst am Handy, buche sie nicht.`;
+          // Wer seit der letzten Stufe nicht mit der Waffe gekämpft hat, steigert weder Attacke noch Parade.
+          if (figur.waffengefecht === false) figur.steigerungOhneKampf = (figur.steigerungOhneKampf ?? 0) + stufe - figur.stufe;
+          figur.waffengefecht = false;
+          this.ereignis("alle", { art: "system", text: `${figur.name} erreicht Stufe ${stufe}.` });
+        }
         figur.stufe = stufe;
       }
     }
@@ -1989,8 +2418,17 @@ export class Spiel {
     if (this.stand.schluss !== "bereit") {
       this.stand.schluss = "vorgemerkt";
       this.speichere();
+      if (this.mitSymbolen) return `Noch nicht abgeschlossen, nur vorgemerkt: Die Spieler sollen das Ende mitgestalten. Erzähle die Schlussszene, ohne sie zu beenden, und frage, was die Helden noch tun oder sagen wollen. Halte mit erinnerung_notieren und gedaechtnis_notieren fest, was bleibt. Rufe abenteuer_abschliessen noch einmal auf, wenn sie geantwortet haben. Belohnung: ${belohnung}`;
       const besitz = this.stand.figuren.map((f) => `${f.name}: ${f.silbertaler} Silbertaler${f.inventar.map((g) => `, ${g.anzahl} ${g.name}`).join("")}`);
       return `Noch nicht abgeschlossen, nur vorgemerkt: Die Spieler sollen das Ende mitgestalten. Die ${punkte} Abenteuerpunkte je Held für das bestandene Abenteuer bucht der Server beim Abschließen, buche sie nicht selbst. Vergib jetzt die Belohnung (${belohnung}) und erzähle die Schlussszene, ohne sie zu beenden. Frage dann, wie die gemeinsame Beute geteilt wird, falls das noch offen ist, und was die Helden noch tun oder sagen wollen. Halte mit erinnerung_notieren fest, was jedem Helden aus diesem Abenteuer bleibt und noch nicht notiert ist, und mit gedaechtnis_notieren, was über Leute, Orte und offene Versprechen im nächsten Abenteuer noch gilt. Buche die Teilung, wenn sie geantwortet haben, und rufe dann abenteuer_abschliessen noch einmal auf.\nBesitz: ${besitz.join("; ")}`;
+    }
+    if (this.mitSymbolen) {
+      // Abenteuerpunkte und volle Erholung gehören zum Basis-Spiel; hier bleibt jeder, wie er ist.
+      this.stand.symbolkampf = undefined;
+      this.stand.phase = "beendet";
+      this.ereignis("alle", { art: "system", text: "Das Abenteuer ist zu Ende." });
+      this.speichere();
+      return "Das Abenteuer ist abgeschlossen; erzähle einen kurzen Ausklang.";
     }
     const zeilen = figuren.map((f) =>
       this.wertAendern(f.id, "abenteuerpunkte", punkte, "Abenteuer bestanden"),
@@ -2079,6 +2517,11 @@ export class Spiel {
       return `${vorrat.length ? `, ${[...new Set(vorrat)].join(", ")}` : ""}${hand}`;
     };
     const helden = this.stand.figuren.map((f) => {
+      if (f.symbol) {
+        const { held, wunden, erschoepfung } = f.symbol;
+        const weg = this.istAutopilot(f.spielerId) ? ", Spieler kurz weg (Autopilot): nichts Folgenreiches allein von diesem Helden verlangen" : "";
+        return `${f.name} (${f.id}), ${held.spezies}, ${held.laufbahn}: Wunden ${wunden}/${held.wundenlimit}, Erschöpfung ${erschoepfung}/${held.erschoepfungslimit}${ausserGefecht(f.symbol) ? ", außer Gefecht" : ""}${weg}`;
+      }
       const asp = f.astralenergie ? `, ASP ${f.astralenergie.aktuell}/${f.astralenergie.max}` : "";
       const waffen = f.waffen.map((w) => (waffenwerte(w) === w.trefferpunkte ? w.name : `${w.name} (${waffenwerte(w)})`)).join(", ") || "unbewaffnet";
       const last = lastfolgen(lastVon(f, this.stand.figuren));
@@ -2095,12 +2538,15 @@ export class Spiel {
         const { attacken = 1, angriffe } = this.abenteuer.npcs.find((v) => v.id === n.vorlageId)?.werte ?? {};
         const arten = angriffe?.length ? `, verschiedene Arten: ${angriffe.map((x) => x.name).join(", ")}` : "";
         const mehrfach = attacken > 1 ? `, ${attacken} Attacken je Kampfrunde, alle ${attacken} im selben Aufruf von kampfrunde eintragen, nicht mit npc_angriff${arten}` : "";
+        const kampfwerte = this.vorlage(n.vorlageId).symbol;
+        if (kampfwerte) return `${n.name} (${n.id}): Wunden ${n.wunden ?? 0}/${kampfwerte.wundenlimit}${(n.lebensenergie?.aktuell ?? 1) <= 0 ? ", besiegt" : ""}, Absorption ${kampfwerte.absorption}, Waffen: ${kampfwerte.waffen.map((w) => `${w.name} (Schaden ${w.schaden}, bis ${w.reichweite})`).join(", ")}`;
         return `${n.name} (${n.id})${n.lebensenergie ? `: LE ${n.lebensenergie.aktuell}` : ""}${mehrfach}${besitz(n.id)}`;
       });
     return [
       `Szene: ${this.stand.aktuelleSzeneId}`,
       `Helden: ${helden.join("; ")}`,
       `NPCs hier: ${npcs.join("; ") || "keine"}`,
+      ...this.symbolkampfZeilen(),
       ...this.aufstellungsZeilen(),
       ...this.besitzZeilen(),
       ...(this.stand.verwahrt?.length ? [this.verwahrtZeile()!] : []),
@@ -2334,8 +2780,17 @@ export class Spiel {
       rolle: "spieler",
       spieler: { id: s.id, name: s.name },
       figur,
-      last: figur && lastVon(figur, this.stand.figuren),
-      markt: figur && this.stand.phase === "vorbereitung" ? marktFuer(figur) : undefined,
+      last: figur && !figur.symbol ? lastVon(figur, this.stand.figuren) : undefined,
+      markt: figur && !figur.symbol && this.stand.phase === "vorbereitung" ? marktFuer(figur) : undefined,
+      heldenwahl:
+        this.mitSymbolen && this.stand.phase === "vorbereitung"
+          ? symbolspiel().helden.map((h) => {
+              const wer = this.stand.figuren.find((f) => f.symbol?.held.id === h.id);
+              return { id: h.id, name: h.name, spezies: h.spezies, laufbahn: h.laufbahn, spieler: wer && this.spieler(wer.spielerId).name };
+            })
+          : undefined,
+      symbolbogen: figur?.symbol && symbolbogen(symbolspiel().regeln, figur.symbol),
+      kampflage: figur?.symbol && this.kampflageVon(figur),
       figurenHier: this.figurenHier(),
       autopilot: this.istAutopilot(spielerId),
     };
@@ -2417,13 +2872,18 @@ export class Spiel {
       phase: this.stand.phase,
       schluss: this.stand.phase === "beendet" ? this.schlusstafel() : undefined,
       abenteuer: this.abenteuer.titel,
+      gestaltung: gestaltungVon(this.abenteuer),
       kampfstil: this.kampfstil,
       abwarten: this.abwarten,
       reaktionen: this.abwarten && this.stand.phase === "spiel" && !this.stand.anforderungen.length ? this.reaktionen() : [],
       gruppe: this.stand.figuren.map((f) => ({
         figurId: f.id,
         name: f.name,
-        heldentyp: f.heldentyp,
+        heldentyp: f.symbol ? `${f.symbol.held.spezies}, ${f.symbol.held.laufbahn}` : f.heldentyp,
+        symbol: f.symbol && {
+          wunden: { aktuell: f.symbol.wunden, max: f.symbol.held.wundenlimit },
+          erschoepfung: { aktuell: f.symbol.erschoepfung, max: f.symbol.held.erschoepfungslimit },
+        },
         spieler: this.spieler(f.spielerId).name,
         zustand: zustand(f.lebensenergie.aktuell),
         lebensenergie: { ...f.lebensenergie },
@@ -2456,6 +2916,10 @@ export class Spiel {
         kampf:
           a.art === "kampf"
             ? { ...(a.attacke?.fern !== undefined ? { schuss: true } : {}), attacke: !!a.attacke, parade: a.parade, trefferpunkte: a.attacke?.waffe.trefferpunkte, waffe: a.attacke?.waffe.name, ziel: a.attacke && this.npc(a.attacke.npcId).name, hinweise: a.hinweise }
+            : undefined,
+        symbol:
+          a.art === "symbolprobe" || a.art === "symbolangriff"
+            ? this.poolsicht(a.art === "symbolprobe" ? a.pool : (this.stand.symbolkampf?.schlange.find((x) => x.anforderungId === a.id)?.pool ?? {}))
             : undefined,
       })),
     };
@@ -2548,7 +3012,7 @@ export class Spiel {
   /** Die schon aufgetretene Figur, falls es sie nur einmal gibt. */
   private einmalige(vorlageId: string): NpcInstanz | undefined {
     const v = this.vorlage(vorlageId);
-    return (v.einmalig ?? !v.werte) ? this.stand.npcs.find((n) => n.vorlageId === vorlageId) : undefined;
+    return (v.einmalig ?? !(v.werte || v.symbol)) ? this.stand.npcs.find((n) => n.vorlageId === vorlageId) : undefined;
   }
 
   /** Setzt die NPCs einer Szene einmal ins Spiel: beim Betreten oder wenn vorher einer von dort fortgeht. */
@@ -2560,17 +3024,20 @@ export class Spiel {
     for (const eintrag of this.szene(szeneId).npcs) {
       if (this.einmalige(eintrag.vorlageId)) continue;
       const vorlage = this.vorlage(eintrag.vorlageId);
-      const fehlen = eintrag.bedingung ? eintrag.anzahl - schonDa.filter((v) => v === vorlage.id).length : eintrag.anzahl;
+      const anzahl = eintrag.jeHeld ? this.stand.figuren.length : eintrag.anzahl;
+      const fehlen = eintrag.bedingung ? anzahl - schonDa.filter((v) => v === vorlage.id).length : anzahl;
       for (let i = 1; i <= fehlen; i++) {
         const nummer = this.stand.npcs.filter((n) => n.vorlageId === vorlage.id).length + 1;
         this.stand.npcs.push({
           id: `${vorlage.id}_${nummer}`,
           vorlageId: vorlage.id,
-          name: eintrag.anzahl > 1 ? `${vorlage.name} ${i}` : vorlage.name,
+          name: anzahl > 1 ? `${vorlage.name} ${i}` : vorlage.name,
           szeneId,
           ...(vorlage.werte
             ? { lebensenergie: { aktuell: vorlage.werte.lebensenergie, max: vorlage.werte.lebensenergie } }
-            : {}),
+            : vorlage.symbol
+              ? { wunden: 0, lebensenergie: { aktuell: vorlage.symbol.wundenlimit + 1, max: vorlage.symbol.wundenlimit + 1 } }
+              : {}),
           ...(eintrag.bedingung ? { bedingung: eintrag.bedingung } : {}),
         });
       }
@@ -2640,4 +3107,9 @@ export class Spiel {
 
 export function sichtbar(e: Ereignis, spielerId?: string): boolean {
   return e.sichtbarFuer === "alle" || (spielerId !== undefined && e.sichtbarFuer.includes(spielerId));
+}
+
+/** Die geworfenen Würfel für den Verlauf: Farbe und was oben liegt. */
+function wurfbild(regeln: Wuerfelsatz, wurf: readonly GeworfenerWuerfel[]): Wurfbild[] {
+  return wurf.map((w) => ({ name: regeln.wuerfel[w.wuerfel]?.name ?? w.wuerfel, farbe: regeln.wuerfel[w.wuerfel]?.farbe, symbole: [...w.symbole] }));
 }

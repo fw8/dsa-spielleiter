@@ -3,6 +3,8 @@
  * Der Spielzustand lebt hier und in der Datenbank, nicht im Gedächtnis des LLM.
  */
 
+import type { Symbolgegner, Symbolstand } from "./regeln/symbolheld.js";
+
 export const EIGENSCHAFTEN = [
   "mut",
   "klugheit",
@@ -68,6 +70,17 @@ export interface Figur extends Kampfwerte {
   silbertaler: number;
   /** Was dieser Held selbst erlebt hat und nicht vergisst; zieht mit ihm ins nächste Abenteuer. */
   erinnerungen?: Erinnerung[];
+  /** Wie viele Stufenanstiege schon eingetragen sind; offen sind `stufe - 1 - gesteigert` (`src/regeln/helden.ts`). */
+  gesteigert?: number;
+  /** Hat der Held seit der letzten Stufe mit der Waffe gekämpft? Ohne Angabe (ältere Spielstände) gilt ja. */
+  waffengefecht?: boolean;
+  /** Offene Stufenanstiege, vor denen er nicht gekämpft hat: Für so viele gibt es weder Attacke noch Parade. */
+  steigerungOhneKampf?: number;
+  /**
+   * Nur in einem Abenteuer mit Symbolwürfeln (`Abenteuer.regelsystem`): der eigentliche Held. Die Felder des
+   * Basis-Spiels darüber sind dann nur Platzhalter, bis `spiel.ts` in Kern und Regelmodul geteilt ist.
+   */
+  symbol?: Symbolstand;
 }
 
 export interface Erinnerung {
@@ -119,6 +132,8 @@ export interface NpcVorlage {
   name: string;
   beschreibung: string;
   werte?: GegnerWerte;
+  /** Kampfwerte in einem Abenteuer mit Symbolwürfeln, anstelle von `werte`. */
+  symbol?: Symbolgegner;
   /**
    * Es gibt diese Figur nur einmal: Tritt sie in mehreren Szenen auf, geht sie mit, statt neu zu entstehen.
    * Ohne Angabe gilt das für alle Figuren ohne Kampfwerte.
@@ -158,7 +173,7 @@ export interface Szene {
   speziell: string;
   /** Nur für den Spielleiter: Geheimnisse, Fallen, Regieanweisungen. */
   meister: string[];
-  npcs: { vorlageId: string; anzahl: number; bedingung?: string }[];
+  npcs: { vorlageId: string; anzahl: number; bedingung?: string; /** So viele, wie Helden mitspielen; `anzahl` zählt dann nicht. */ jeHeld?: boolean }[];
   ausgaenge: Ausgang[];
   /** Fundstücke mit Wert und Wirkung. Nur für den Spielleiter, bis sie gefunden sind. */
   schaetze: string[];
@@ -188,6 +203,13 @@ export interface Abenteuer {
   id: string;
   titel: string;
   quelle: string;
+  /** Ohne Angabe DSA 1. "symbol": Proben mit Symbolwürfeln und fertigen Helden (`src/regeln/symbolheld.ts`), bisher nur Proben. */
+  regelsystem?: "symbol";
+  /**
+   * Aussehen der Oberfläche (Farben, Schrift, Vorspann als Lauftext): Name einer Gestaltung im Stylesheet, bisher
+   * "weltraum". Ohne Angabe die des Regelsystems (`gestaltungVon`), für DSA die gewohnte.
+   */
+  gestaltung?: string;
   /** Was die Helden antreibt; darf erzählt werden. */
   hintergrund: string;
   /** Die Wahrheit hinter dem Abenteuer. Nur für den Spielleiter. */
@@ -241,11 +263,25 @@ export type EreignisInhalt =
   /** Ein Spieler soll würfeln. */
   | { art: "anforderung"; anforderungId: number; figurId: string; text: string }
   /** Ausgewerteter Wurf, für alle am Tisch lesbar formuliert. */
-  | { art: "wurf"; figurId?: string; text: string }
+  | { art: "wurf"; figurId?: string; text: string; symbole?: Wurfbild[] }
   | { art: "wert_geaendert"; zielId: string; feld: string; alt: unknown; neu: unknown; grund?: string }
   | { art: "szenenwechsel"; vonSzeneId: string; nachSzeneId: string; titel: string; nacht?: boolean }
   | { art: "handzettel"; zettelId: string; titel: string; text: string }
   | { art: "system"; text: string };
+
+/** Ein geworfener Symbolwürfel für die Anzeige: Farbe und was oben liegt (leer: nichts). */
+export interface Wurfbild {
+  name: string;
+  farbe?: string;
+  symbole: string[];
+}
+
+/** Gestaltung je Regelsystem, wenn das Abenteuer keine eigene nennt. */
+const GESTALTUNG_JE_REGELSYSTEM: Record<string, string> = { symbol: "weltraum" };
+
+export function gestaltungVon(a: Pick<Abenteuer, "gestaltung" | "regelsystem">): string | undefined {
+  return a.gestaltung ?? (a.regelsystem ? GESTALTUNG_JE_REGELSYSTEM[a.regelsystem] : undefined);
+}
 
 export type Ereignis = {
   id: number;

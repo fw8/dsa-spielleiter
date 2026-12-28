@@ -1245,3 +1245,36 @@ describe("Gegenstände und Lasten", () => {
     expect(gewichtNachListe("Kistenschlüssel")).toBeUndefined();
   });
 });
+
+describe("Stufenanstieg", () => {
+  it("lässt den Spieler Eigenschaft, Attacke oder Parade und 1W6 Lebenspunkte eintragen, wenn er gekämpft hat", () => {
+    const { spiel, anna, ben, alrik, bela } = aufbau();
+    spiel.szeneWechseln("keller");
+    spiel.kampfrunde([{ figurId: alrik.id, npcId: "ratte_1" }], [], ["ratte_1"]);
+    spiel.kampfwurfEintragen(anna.id, spiel.offeneAnforderungen[0]!.id, { attacke: 20, trefferpunkte: 1 });
+    spiel.wertAendern(alrik.id, "lebensenergie", -10, "Biss");
+    expect(spiel.wertAendern(alrik.id, "abenteuerpunkte", 100, "Sieg")).toMatch(/Stufe 1 -> 2; die Steigerungen wählt der Spieler selbst/);
+    expect(() => spiel.steigern(anna.id, { eigenschaft: "mut", energie: "lebensenergie" }, 3)).toThrow(/Attacke oder Parade/);
+    expect(() => spiel.steigern(anna.id, { eigenschaft: "mut", kampfwert: "attacke", energie: "astralenergie" }, 3)).toThrow(/keine Astralenergie/);
+    expect(() => spiel.steigern(anna.id, { eigenschaft: "mut", kampfwert: "attacke", energie: "lebensenergie" }, 7)).toThrow(/W6/);
+    expect(spiel.steigern(anna.id, { eigenschaft: "mut", kampfwert: "parade", energie: "lebensenergie" }, 3)).toBe("Alrik, Stufe 2: Mut 12, Parade 10, Lebensenergie +3.");
+    expect(spiel.figurVon(anna.id)).toMatchObject({ attacke: 11, parade: 10, lebensenergie: { aktuell: 25, max: 35 }, gesteigert: 1 });
+    expect(() => spiel.steigern(anna.id, { eigenschaft: "mut", kampfwert: "parade", energie: "lebensenergie" }, 3)).toThrow(/kein Stufenanstieg offen/);
+
+    // Bela hat nie zur Waffe gegriffen: keine Attacke, keine Parade. Ohne eigenen Wurf würfelt der Server.
+    spiel.wertAendern(bela.id, "abenteuerpunkte", 100, "Rätsel");
+    expect(() => spiel.steigern(ben.id, { eigenschaft: "klugheit", kampfwert: "attacke", energie: "lebensenergie" }, 2)).toThrow(/Ohne Waffengefecht/);
+    const { spiel: s2, ben: ben2, bela: bela2 } = aufbau([4]);
+    s2.wertAendern(bela2.id, "abenteuerpunkte", 100, "Rätsel");
+    expect(s2.steigern(ben2.id, { eigenschaft: "klugheit", energie: "lebensenergie" })).toBe("Bela, Stufe 2: Klugheit 11, Lebensenergie +4.");
+    expect(s2.figurVon(ben2.id)).toMatchObject({ attacke: 11, parade: 9, lebensenergie: { aktuell: 36, max: 36 } });
+  });
+
+  it("holt bei Helden aus älteren Spielständen nach, was noch nicht eingetragen ist", () => {
+    const { spiel, anna, alrik } = aufbau();
+    // So liegen sie im Spielstand: Stufe 2, aber ohne die neuen Felder.
+    Object.assign(spiel.figurVon(anna.id)!, { stufe: 2, abenteuerpunkte: 110, waffengefecht: undefined });
+    expect(spiel.steigern(anna.id, { eigenschaft: "koerperkraft", kampfwert: "attacke", energie: "lebensenergie" }, 6)).toMatch(/Körperkraft 14, Attacke 12, Lebensenergie \+6/);
+    expect(alrik.id).toBe(spiel.figurVon(anna.id)!.id);
+  });
+});

@@ -1,5 +1,5 @@
 import qrcode from "qrcode-generator";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Heldentyp } from "../../src/modell.js";
 import type { GruppenEintrag, TischSicht } from "../../src/spiel/spiel.js";
 import { lebensfarbe, ortsbild, Schluss } from "./App.js";
@@ -86,16 +86,60 @@ function Held({ g, sicht, meisterDran }: { g: GruppenEintrag; sicht: TischSicht;
       <div className="wer">
         <b>{g.name}</b>
         <span>
-          {TYP_NAMEN[g.heldentyp as Heldentyp]} · {g.spieler}
+          {TYP_NAMEN[g.heldentyp as Heldentyp] ?? g.heldentyp} · {g.spieler}
         </span>
         {g.autopilot && <em>Autopilot</em>}
       </div>
-      <Topf name="LE" topf={g.lebensenergie} farbe={lebensfarbe(g.lebensenergie)} />
-      {g.astralenergie && <Topf name="AE" topf={g.astralenergie} farbe="var(--blau)" />}
+      {g.symbol ? (
+        <>
+          <Topf name="Wunden" topf={g.symbol.wunden} farbe="var(--rot)" />
+          <Topf name="Erschöpfung" topf={g.symbol.erschoepfung} farbe="var(--blau)" />
+        </>
+      ) : (
+        <>
+          <Topf name="LE" topf={g.lebensenergie} farbe={lebensfarbe(g.lebensenergie)} />
+          {g.astralenergie && <Topf name="AE" topf={g.astralenergie} farbe="var(--blau)" />}
+        </>
+      )}
       <div className="lage">{lage}</div>
     </li>
   );
 }
+
+/**
+ * Der Auftakt als Lauftext (nur Gestaltung "weltraum"): Die erste Erzählung des Abenteuers zieht als Schrift in die
+ * Tiefe, solange sie vorgelesen wird, ohne Stimme so lange, wie das Lesen etwa dauert. Wer die Seite später lädt,
+ * sieht ihn nicht noch einmal: Maßgeblich ist die Zeit des Ereignisses.
+ */
+function useLauftext(an: boolean, erste: { id: number; text: string; zeit: string } | undefined, spricht: boolean, hoert: boolean) {
+  const [, tick] = useState(0);
+  const rolle = useRef<HTMLDivElement>(null);
+  /** Sekunden für den ganzen Weg, gemessen an der Höhe der Schrift: etwa eine Zeile in der Zeit, in der sie gesprochen wird. */
+  const [gemessen, setGemessen] = useState<number>();
+  const gesprochen = useRef(0);
+  const verstummt = useRef<{ id: number; um: number }>(undefined);
+  const id = an ? erste?.id : undefined;
+  useEffect(() => {
+    if (!id) return;
+    const takt = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(takt);
+  }, [id]);
+  const dauer = gemessen ?? 30 + (erste?.text.length ?? 0) * 0.09;
+  const alter = erste ? (Date.now() - Date.parse(erste.zeit)) / 1000 : 0;
+  if (erste && spricht) gesprochen.current = erste.id;
+  else if (erste && gesprochen.current === erste.id && verstummt.current?.id !== erste.id) verstummt.current = { id: erste.id, um: Date.now() };
+  const ende = erste && verstummt.current?.id === erste.id ? verstummt.current.um : undefined;
+  // Mit Stimme: solange sie spricht und noch einen Augenblick danach; davor wartet die Schrift kurz auf den ersten Ton.
+  const zeigen = !!erste && an && (ende ? Date.now() - ende < 10_000 && alter < dauer : spricht ? true : hoert ? alter < 20 : alter < dauer);
+  useLayoutEffect(() => {
+    const r = rolle.current;
+    if (!r) return;
+    const zeile = parseFloat(getComputedStyle(r).lineHeight);
+    if (zeile > 0) setGemessen(((r.offsetHeight + window.innerHeight) / zeile) * SEKUNDEN_JE_ZEILE);
+  }, [id, zeigen]);
+  return zeigen && erste ? { absaetze: erste.text.replace(/[*_#`]/g, "").split(/\n\s*\n/).filter((x) => x.trim()), dauer, rolle } : undefined;
+}
+const SEKUNDEN_JE_ZEILE = 4.2;
 
 /**
  * Der gemeinsame Bildschirm (Fernseher): Bild, Karte, Stimme des Meisters und der Zustand der Helden.
@@ -127,6 +171,10 @@ export function Buehne({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
         : letzte && !v.teil && letzte.id > vorlesen.gehoert
           ? { text: letzte.text.replace(/[*_#`]/g, ""), art: "ganz" }
           : undefined;
+
+  // Lauftext nur, solange der Auftakt die jüngste Erzählung ist.
+  const erste = v.ereignisse.find((e) => e.art === "erzaehlung");
+  const lauftext = useLauftext(sicht.gestaltung === "weltraum" && !!erste && erste.id === letzte?.id && !sicht.schluss, erste, vorlesen.spricht, hoert);
 
   const szene = sicht.szene;
   const bild = szene && ortsbild(sicht.bilder?.szenen, szene.id, sicht.nacht);
@@ -208,6 +256,18 @@ export function Buehne({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
             ))}
           </ul>
         )}
+        {lauftext && (
+          <div className="lauftext">
+            <div className="ebene">
+              <div className="rolle" ref={lauftext.rolle} style={{ animationDuration: `${lauftext.dauer}s` }}>
+                <h1>{sicht.abenteuer}</h1>
+                {lauftext.absaetze.map((a, i) => (
+                  <p key={i}>{a}</p>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
         {ein && !tafel && (
           <figure className="einblendung" key={ein.titel}>
             {ein.bild && <img src={ein.bild} alt="" />}
@@ -217,7 +277,7 @@ export function Buehne({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
             </figcaption>
           </figure>
         )}
-        {untertitel && !tafel && (
+        {untertitel && !tafel && !lauftext && (
           <p className={`untertitel ${untertitel.art}`} aria-live="polite">
             <span>{untertitel.text}</span>
           </p>

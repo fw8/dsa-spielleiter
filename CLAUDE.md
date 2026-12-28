@@ -132,7 +132,7 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Bild voraussetzen, alles Spielwichtige steht in Text, Karte oder Bogen; stabile Bilderzeugung ist zu aufwendig, um darauf zu bauen.
   Zurückgestellt, nicht verworfen: Bilder während des Spiels erzeugen. Noch offen: Szenenbild nur im Fließtext statt auch fest
   in der Seitenleiste; erst die jetzige Fassung am Tisch ausprobieren.
-- Bilder (seit 24.12.2026): liegen lokal in `material/bilder/<abenteuer-id>/` (`DSA_BILDER`), je Szene `szene-<szeneId>.png`,
+- Bilder (seit 24.12.2026): liegen lokal in `material/bilder/<abenteuer-id>/`; `DSA_BILDER` zählt nur, wenn der Ordner nach dem Abenteuer heißt (`<id>` oder `<id>-…`, `bilderordner` in `src/werkzeug/spiele.ts`, seit 28.12.2026 auch bei `pnpm start`), je Szene `szene-<szeneId>.png`,
   je NPC-Vorlage `npc-<vorlageId>.png`; fehlt der Ordner, läuft alles ohne Bilder. Der Server liefert ein Bild erst aus,
   wenn die Szene betreten ist bzw. die Figur aufgetreten ist (`bildErlaubt` in `spiel.ts`). Bühne: Szenenbild groß,
   die Figuren der Szene am Rand; am Handy steht das Bild im Text einmal dort, wo die Gruppe den Ort zum
@@ -188,7 +188,9 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Bühne mit Ton zuhört: `Sicht.sprachausgabe`, vom Server eingetragen). Vorlesen ist dort immer an, laut und leise macht die Fernbedienung. Der Vorleser
   liefert zu jedem Tonstück den Wortlaut (`saetze`); geteilt wird der Anzeigetext, die Aussprachetabelle hört nur die Stimme. Ohne Stimme steht die
   letzte Erzählung als Text da. Apple TV hat keinen Browser: Mac oder iPad per AirPlay spiegeln; am Smart-TV selbst noch nicht ausprobiert.
-- Hintergrundmusik (seit 28.12.2026, Wunsch des Nutzers): lokale Dateien in `material/musik/` (`DSA_MUSIK`), für alle Abenteuer dieselben; der Name bis zum
+- Hintergrundmusik (seit 28.12.2026, Wunsch des Nutzers): lokale Dateien in `material/musik/` (`DSA_MUSIK`). Je Stimmung gelten die Stücke
+  im Unterordner des Abenteuers (`<abenteuer-id>/`), sonst die des Regelsystems: für DSA der Musikordner selbst, für ein Abenteuer mit
+  `regelsystem` nur der Unterordner dieses Namens (`symbol/`), nie die DSA-Stücke (`musikOrdner` in `start.ts`). Der Name bis zum
   ersten Bindestrich ist die Stimmung (`erkunden.mp3`, `kampf-2.ogg`), mehrere je Stimmung wählt der Zufall. Fehlt der Ordner, bleibt es still. YouTube
   eingebettet ist verworfen (Player müsste sichtbar bleiben, Werbung, Internet). `Spiel.musikwunsch()` nennt die Stimmungen zur Lage, die liebste zuerst:
   `kampf` (erst wenn gekämpft wird), Feld `musik` der Szene, `nacht`, `erkunden`; vor dem Start `auftakt`, nach dem Ende `ausklang`. `src/server/musik.ts`
@@ -288,9 +290,66 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   - `testrunde.ts`: der echte Spielleiter mit fünf simulierten Spielern (je eine eigene Claude-Code-Sitzung ohne Werkzeuge, in einem leeren
     Ordner, sieht nur die Ereignisse des eigenen Handys). Eigener Spielstand, Bericht und Mitschrift in `material/testrunden/<zeit>/`.
   - Die Konsole beider Werkzeuge ist spoilerfrei, die Berichtsdateien sind es nicht.
+- Zweites Regelsystem, Vorarbeit (seit 28.12.2026, Wunsch der Runde nach Sci-Fi): das Star-Wars-Rollenspiel von Fantasy Flight ("Edge of the
+  Empire"). Englische Scans in `material/starwars/` (`regelwerk/`, `abenteuer/`, `helden/`; Auswahl aus `archive/StarWars/`), das Einsteigerset
+  zusätzlich als `.txt` aus Texterkennung (Würfelsymbole und farbige Kästen dort unlesbar, am Scan nachsehen). Erstes Abenteuer soll das des
+  Einsteigersets werden. Gebaut sind zwei Bausteine in `src/regeln/`; seit dem Abend des 28.12.2026 hängen Proben (nur sie) am Spiel, siehe unten:
+  - `symbolwuerfel.ts`: Pool würfeln, Symbole aufrechnen (`werteAus`), Grundpool, Auf- und Abwerten, genaue Erfolgschance, Text für Verlauf und
+    Spielleiter. Diese Würfel wirft immer der Server (Entscheidung des Nutzers: am Tisch nimmt ohnehin jeder den Server-Würfel).
+  - `symbolheld.ts`: Format `Symbolregeln` (Würfel, Eigenschaften, Fertigkeiten, Reichweiten) und `Symbolheld` (Ränge, Absorption, Wunden- und
+    Erschöpfungslimit, Waffen, Ausrüstung), Pool einer Probe gegen Schwierigkeitsgrad oder Gegenspieler (`probenpool`, `gegenpool`).
+  - Werte nur lokal in `material/starwars/aufbereitet/`: `regelwerk.json` (geladen mit `ladeSymbolregeln`) und `helden.json` mit den vier Helden
+    des Einsteigersets im Startzustand (`ladeSymbolhelden`); Aufstieg, Talentbaum und Vorgeschichte fehlen noch. Im Repo stehen erfundene
+    Gegenstücke in `beispiele/symbolregeln.beispiel.json` und `symbolhelden.beispiel.json`, mit denen die Tests laufen.
+  - Deutsche Fachbegriffe nach der offiziellen Ausgabe: Kurzregeln in "Im Schatten der Schwarzen Sonne" (frei beim Verlag) und "Operation:
+    Schattenpunkt", beide in `material/starwars/regelwerk/deutsch/`. Schwierigkeitsgrade heißen dort trivial, einfach, mittelschwer, schwierig,
+    sehr schwierig, extrem schwierig. Eigene Übersetzungen stehen im Feld `quelle` der Dateien.
+  - Proben im Spiel (seit 28.12.2026, als Übergang ohne die Teilung von `spiel.ts`): `regelsystem: "symbol"` im Abenteuer schaltet um.
+    `start.ts` lädt dann Regeln und Helden (`DSA_SYMBOLREGELN`, `DSA_SYMBOLHELDEN`, sonst `material/starwars/aufbereitet/`), Hausregeln gelten
+    nicht. Spieler wählen am Handy einen fertigen Helden (`heldWaehlen`, Nachricht `held_waehlen`). Der Held steht in `Figur.symbol`
+    (Vorlage, Wunden, Erschöpfung); die DSA-Felder der Figur sind Platzhalter, die Lebensenergie zeigt dem Kern nur wohlauf oder außer
+    Gefecht (`gleicheSymbolAb`). Werkzeuge je Regelsystem über `werkzeugeFuer` (`symbolprobe_anfordern`, `belastung_aendern`; die
+    DSA-Regelwerkzeuge fehlen dann), eigener Auftrag `symbolprompt` in `prompt.ts`. Die Würfelkarte hat nur den Knopf "Würfeln", der
+    Server wirft und wertet aus. Eigene Festlegung: Vorteile und Bedrohungen bucht der Server sofort als Erschöpfung (Grundverwendung
+    nach dem Abenteuerheft S. 9), außer der Spielleiter setzt `frei`. Oberfläche in `web/src/Symbol.tsx` (Heldenwahl, Bogen, Karte),
+    die Bühne zeigt Wunden und Erschöpfung.
+  - Kampf (seit 28.12.2026) neben dem DSA-Kampf, ohne ihn anzufassen: Regeln als reine Funktionen in `src/regeln/symbolkampf.ts`
+    (Zugfolge aus Plätzen, die einer Seite gehören; je Zug eine Aktion und bis zu zwei Manöver; Reichweiten je Paar Held/Gegner statt
+    Feldern; Schaden, Absorption, kritische Verletzungen, Heilmittel, Erholung), Zustand in `Stand.symbolkampf`, Anbindung in `spiel.ts`
+    (`kampfBeginnen`, `kampfzug`, `kampfBeenden`), Werkzeuge `kampf_beginnen`, `kampfzug`, `kampf_beenden`. Zahlen stehen nur in den
+    lokalen Regeldaten (`Symbolregeln.kampf`), Gegnerwerte in `NpcVorlage.symbol`; `jeHeld` an einem Szenen-NPC stellt so viele wie Helden.
+    Manöver wirken sofort, Angriffe warten in einer Schlange auf die Würfel und werden in der angesagten Reihenfolge ausgewertet
+    (Nachricht `[Kampfrunde]`); der Pool steht beim Ansagen fest. Eigene Festlegungen: Reicht es bei einem Treffer für eine kritische
+    Verletzung, wird sie ausgelöst; übrige Vorteile eines Helden nehmen Erschöpfung, Bedrohungen geben welche; den Rest und alles bei
+    Gegnern deutet der Spielleiter (`guenstig`, `unguenstig`). Liegt das Ziel eines Helden schon, geht der Angriff auf einen Gegner in
+    gleicher Entfernung über. Geht ein Held auf einen Gegner zu, nähert er sich allen in gleicher Entfernung. Weniger Plätze als Kämpfer:
+    Sie teilen sich die Plätze. Nicht gerechnet: Waffeneigenschaften (Fläche, Betäubungseinstellung), Initiative per Probe, Wege über
+    mehr als ein Manöver, Schicksalspunkte. Am Handy zeigt eine Karte die Entfernungen (`Kampflagekarte`).
+  - Gestaltung (seit 28.12.2026, Wunsch des Nutzers): Feld `gestaltung` im Abenteuer, sonst die des Regelsystems (`gestaltungVon` in
+    `modell.ts`, für `symbol` "weltraum"), steht in jeder Sicht; `App.tsx` setzt sie als `data-gestaltung` an die Seite. Farben, Schriften
+    und Rundungen sind Variablen am Anfang von `web/src/style.css`, eine Gestaltung überschreibt nur sie (kühles Dunkel, gelber Akzent,
+    Systemschrift Futura; keine Schriftdateien, Logos oder Bilder aus den Filmen im Repo). Auf der Bühne zieht die erste Erzählung des
+    Abenteuers als Lauftext in die Tiefe (`useLauftext` in `Buehne.tsx`), solange sie gesprochen wird, ohne Stimme nach Textlänge; wer
+    später lädt, sieht ihn nicht noch einmal. Der Verlauf zeigt zu jedem Symbolwurf die geworfenen Würfel (`symbole` am Ereignis `wurf`,
+    `Wurfbild` in `Symbol.tsx`, eigene schlichte Zeichen mit Legende). Geprüft in Chromium ohne Stimme, nicht am Fernseher.
+  - Erstes Abenteuer lokal in `material/starwars/aufbereitet/flucht-aus-mos-shuuta.json`: Auftakt, Begegnung 1 (Verstecken) und
+    Begegnung 2 (Kampf in der Cantina), eigene Übersetzung. Ein Spielstand, der vor dem Kampf begonnen wurde, passt nicht mehr dazu. Start: `DSA_ABENTEUER=<datei> DSA_DB=<neu>.sqlite pnpm start`. Probelauf mit dem echten Spielleiter ohne Spielstand:
+    `node_modules/.bin/tsx material/starwars/probelauf.mts "<Ansage>" ...` (Ausgabe verrät die Begegnung). Am 28.12.2026 so geprüft, dazu
+    Handy und Bühne im Browser mit der Attrappe.
+  - Übrige Lücken gegenüber dem DSA-Teil: Talente, Handlanger-Gruppen, Schicksalspool, Raumkampf, vergleichende Proben gegen NPCs,
+    Ausrüstung und Geld außerhalb des Kampfes, Aufstieg. Schluss, Schnellwahl, `testrunde`, `pnpm spiel` und `probezug` kennen das
+    Regelsystem noch nicht. Die Teilung von `spiel.ts` in Kern und Regelmodul ist weiter nicht begonnen; der neue Kampf liegt deshalb
+    schon in eigenen Dateien.
+- Stufenanstieg (seit 28.12.2026, "Das Buch der Regeln" S. 27/28, Magier und Elfen S. 49/50, am Scan geprüft): Der Spieler trägt ihn am Handy ein
+  (`web/src/Steigerung.tsx`, Nachricht `steigern`, Regeln `steigere` in `src/regeln/helden.ts`): eine Eigenschaft plus 1 (bis 20), Attacke oder Parade plus 1
+  (bis 18 bzw. 17), 1W6 auf die Lebensenergie, bei Zauberkundigen wahlweise auf die Astralenergie; den W6 würfelt er selbst oder der Server. Attacke oder
+  Parade gibt es nur nach einem Waffengefecht seit der letzten Stufe (`Figur.waffengefecht`: Nahkampfschlag oder Parade mit Waffe; Schüsse und Zauber zählen
+  nicht), sonst verfällt diese Steigerung. Offen ist `stufe - 1 - gesteigert`, deshalb holen Helden aus älteren Spielständen ihre Stufen nach. Der Spielleiter
+  bucht nichts davon. Nicht umgesetzt, weil das Spiel auch bei der Erschaffung nicht damit rechnet: Attacke und Parade plus 1 bei Geschicklichkeit 8 auf 9
+  und 12 auf 13, ein Trefferpunkt mehr je Körperkraft über 12, Astralpunkte kaufen an der Akademie (49 Dukaten je Punkt).
 - Offen: Einzelangriffe
   außerhalb von `kampfrunde` führen nicht Buch über Paraden,
-  Dukaten/Heller werden nicht umgerechnet, Stufenanstieg ohne Steigerungen, kein
+  Dukaten/Heller werden nicht umgerechnet, kein
   Kürzen des LLM-Verlaufs. Gegen die Claude-API direkt (`DSA_MEISTER=api`) ist noch
   nichts gelaufen. Die Wege `api` und `claude-code` führen getrennte Verläufe: ein
   begonnenes Spiel nicht mittendrin umstellen.

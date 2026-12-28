@@ -7,13 +7,53 @@
   --gold: #d9a441;
   --rot: #c8553d;
   --blau: #7fa6c9;
+  /* Schrift auf der Akzentfarbe, Schein hinter großen Flächen, Grund privater Nachrichten */
+  --aufakzent: #1c1814;
+  --schein: #3a2f22;
+  --privatgrund: #22303c;
+  --plan-raum: #3a3128;
+  --plan-hier: #5b4d3c;
+  --plan-ziel: #75644d;
+  --plan-wand: #b9a88c;
+  --plan-tuer: #f0c35a;
+  --schrift-titel: Georgia, "Times New Roman", serif;
+  --schrift-text: Georgia, "Times New Roman", serif;
+  --rund: 12px;
   color-scheme: dark;
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+/* Gestaltung "weltraum": kühles Dunkel, gelber Akzent, serifenlose Schrift. Gewählt je Abenteuer oder Regelsystem (gestaltungVon). */
+:root[data-gestaltung="weltraum"] {
+  --grund: #05070d;
+  --flaeche: #0d131f;
+  --rand: #25324c;
+  --text: #e4e9f4;
+  --leise: #8996b0;
+  --gold: #ffd64a;
+  --rot: #ff5f52;
+  --blau: #58c4ff;
+  --aufakzent: #05070d;
+  --schein: #14233f;
+  --privatgrund: #0c2233;
+  --plan-raum: #131c2e;
+  --plan-hier: #22324f;
+  --plan-ziel: #314a75;
+  --plan-wand: #7f93b8;
+  --plan-tuer: #ffd64a;
+  --schrift-titel: Futura, "Century Gothic", "Trebuchet MS", system-ui, sans-serif;
+  --schrift-text: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --rund: 4px;
+}
+:root[data-gestaltung="weltraum"] :is(h1, h2, h3, legend) { letter-spacing: .06em; text-transform: uppercase; }
+:root[data-gestaltung="weltraum"] h1 { font-weight: 700; }
+:root[data-gestaltung="weltraum"] .karte { border-left: 3px solid var(--rand); }
+:root[data-gestaltung="weltraum"] .karte.wurf { border-left-color: var(--gold); }
+:root[data-gestaltung="weltraum"] .erzaehlung { font-size: 1.02rem; }
+:root[data-gestaltung="weltraum"] .mitte, :root[data-gestaltung="weltraum"] .ohnebild { background-color: #000; background-image: var(--sterne), radial-gradient(ellipse at 50% 30%, var(--schein), #000 70%); }
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
 body { background: var(--grund); color: var(--text); }
-h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 600; margin: 0 0 .4rem; line-height: 1.2; }
+h1, h2, h3 { font-family: var(--schrift-titel); font-weight: 600; margin: 0 0 .4rem; line-height: 1.2; }
 h1 { font-size: 1.6rem; color: var(--gold); }
 h2 { font-size: 1.25rem; }
 h3 { font-size: 1rem; color: var(--gold); margin-top: .8rem; }
@@ -30,15 +70,15 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 button {
   background: var(--flaeche); border: 1px solid var(--rand); border-radius: 8px; padding: .55rem .9rem; cursor: pointer; white-space: nowrap;
 }
-button.haupt { background: var(--gold); border-color: var(--gold); color: #1c1814; font-weight: 600; }
+button.haupt { background: var(--gold); border-color: var(--gold); color: var(--aufakzent); font-weight: 600; }
 button:disabled { opacity: .45; cursor: default; }
 button.aktiv { border-color: var(--gold); color: var(--gold); }
 label { display: block; margin-bottom: .7rem; font-size: .9rem; color: var(--leise); }
 label > input, label > select { margin-top: .25rem; color: var(--text); font-size: 1rem; }
 fieldset { border: 0; border-top: 1px solid var(--rand); margin: 1rem 0 0; padding: .8rem 0 0; }
-legend { padding: 0 .5rem 0 0; color: var(--gold); font-family: Georgia, serif; }
+legend { padding: 0 .5rem 0 0; color: var(--gold); font-family: var(--schrift-titel); }
 
-.karte { background: var(--flaeche); border: 1px solid var(--rand); border-radius: 12px; padding: 1rem; margin-bottom: .8rem; }
+.karte { background: var(--flaeche); border: 1px solid var(--rand); border-radius: var(--rund); padding: 1rem; margin-bottom: .8rem; }
 .zeile { display: flex; align-items: center; gap: .7rem; justify-content: space-between; }
 .zeile > span { flex: 1; }
 input.wuerfel { width: 4.2rem; text-align: center; font-size: 1.1rem; margin: 0; flex: none; }
@@ -73,6 +113,8 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 .fuss:empty { display: none; }
 .fuss .karte { margin-bottom: .6rem; box-shadow: 0 -6px 18px #0009; }
 .fuss .karte:last-child { margin-bottom: 0; }
+.fuss .steigerung { max-height: 72vh; overflow-y: auto; }
+.steigerung p { margin: .5rem 0 .35rem; }
 .eingabe { display: flex; gap: .5rem; }
 .eingabe { flex-direction: column; align-items: stretch; }
 .eingabe textarea { resize: none; }
@@ -89,7 +131,7 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 .wartestand .gesagt, .wartestand .keine { opacity: .6; }
 .bogen .raster { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem .4rem; }
 .wertfeld { text-align: center; }
-.wertfeld b { display: block; font-size: 1.5rem; font-family: Georgia, serif; }
+.wertfeld b { display: block; font-size: 1.5rem; font-family: var(--schrift-titel); }
 .wertfeld span { font-size: .75rem; color: var(--leise); }
 .balken { margin-top: .7rem; }
 .spur { height: .5rem; background: var(--grund); border-radius: 99px; overflow: hidden; margin-top: .25rem; }
@@ -100,12 +142,12 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 .protokoll { flex: 1; padding: .2rem 0 1rem; }
 .protokoll p { margin: 0 0 .8rem; }
 .ende { scroll-margin-bottom: 14rem; }
-.erzaehlung { font-family: Georgia, "Times New Roman", serif; font-size: 1.08rem; line-height: 1.6; white-space: pre-wrap; }
+.erzaehlung { font-family: var(--schrift-text); font-size: 1.08rem; line-height: 1.6; white-space: pre-wrap; }
 .erzaehlung.entsteht { opacity: .75; }
 .aktion { color: var(--leise); padding-left: .8rem; border-left: 2px solid var(--rand); white-space: pre-wrap; }
 .aktion.eigene { border-color: var(--gold); }
 .aktion b { color: var(--text); }
-.privat { background: #22303c; border: 1px solid var(--blau); border-radius: 10px; padding: .6rem .8rem; white-space: pre-wrap; }
+.privat { background: var(--privatgrund); border: 1px solid var(--blau); border-radius: 10px; padding: .6rem .8rem; white-space: pre-wrap; }
 .privat b { display: block; color: var(--blau); font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; }
 .wurfzeile { font-size: .9rem; color: var(--gold); }
 .system, .denkt { font-size: .85rem; color: var(--leise); text-align: center; }
@@ -116,9 +158,9 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 .schluss { border-color: var(--gold); text-align: center; margin: 1.5rem 0 0; }
 .schluss h1 { font-size: 1.8rem; }
 .schluss > .leise { margin: 0; }
-.schlussich b { display: block; font-family: Georgia, serif; font-size: 1.2rem; }
+.schlussich b { display: block; font-family: var(--schrift-titel); font-size: 1.2rem; }
 .schluss dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: .8rem; margin: 1rem 0; }
-.schluss dd { margin: 0; font: 600 1.4rem Georgia, serif; }
+.schluss dd { margin: 0; font: 600 1.4rem var(--schrift-titel); }
 .schluss dt { font-size: .8rem; color: var(--leise); }
 .schluss table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .schluss th { font-size: .8rem; font-weight: 400; color: var(--leise); }
@@ -177,17 +219,17 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 /* Karte und Kampfraster */
 .plan { margin: 0; }
 .plan svg { display: block; width: 100%; max-height: 70dvh; touch-action: manipulation; }
-.plan-raum rect { fill: #3a3128; stroke: #0003; stroke-width: .02; }
-.plan-raum.hier rect { fill: #5b4d3c; stroke: #0005; }
+.plan-raum rect { fill: var(--plan-raum); stroke: #0003; stroke-width: .02; }
+.plan-raum.hier rect { fill: var(--plan-hier); stroke: #0005; }
 .plan-raum rect.ziel { cursor: pointer; }
-.plan-raum rect.ziel:hover { fill: #75644d; }
-.plan-wand { fill: none; stroke: #b9a88c; stroke-width: .1; stroke-linecap: square; }
-.plan-tuer { stroke: #f0c35a; stroke-width: .34; stroke-linecap: butt; }
+.plan-raum rect.ziel:hover { fill: var(--plan-ziel); }
+.plan-wand { fill: none; stroke: var(--plan-wand); stroke-width: .1; stroke-linecap: square; }
+.plan-tuer { stroke: var(--plan-tuer); stroke-width: .34; stroke-linecap: butt; }
 .plan-tuer.vorhang { stroke-dasharray: .12 .08; }
-.plan-tuer.offen { stroke: #5b4d3c; }
+.plan-tuer.offen { stroke: var(--plan-hier); }
 .plan-tuer.geheimtuer, .plan-tuer.falltuer, .plan-tuer.leiter, .plan-tuer.treppe { stroke: var(--blau); }
-.plan-stein circle { stroke: #1c1814; stroke-width: .06; }
-.plan-stein text { font: 600 .36px system-ui, sans-serif; fill: #1c1814; text-anchor: middle; pointer-events: none; }
+.plan-stein circle { stroke: var(--aufakzent); stroke-width: .06; }
+.plan-stein text { font: 600 .36px system-ui, sans-serif; fill: var(--aufakzent); text-anchor: middle; pointer-events: none; }
 .plan-stein.eigener circle, .plan-stein.gewaehlt circle { stroke: #fff; stroke-width: .09; }
 .plan-stein.waehlbar { cursor: pointer; }
 .plan-stein.besiegt { opacity: .4; }
@@ -227,10 +269,10 @@ details summary { cursor: pointer; padding: .5rem 0; }
 /* Im Kampf gehört die Fläche der Karte; das Bild füllt nur noch seine Spalte. */
 .flaeche.kampf .schauplatz .vorn { object-fit: cover; }
 .ortstitel { position: absolute; top: 2.5vh; left: 2.5vw; margin: 0; padding: .3em .8em; font-size: 1.5em; color: var(--gold); background: #000a; border-radius: .4em; }
-.ohnebild { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 6vh 6vw 22vh; background: radial-gradient(ellipse at 30% 30%, #3a2f22, var(--grund) 70%); }
+.ohnebild { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 6vh 6vw 22vh; background: radial-gradient(ellipse at 30% 30%, var(--schein), var(--grund) 70%); }
 .ohnebild span { color: var(--leise); font-size: 1.1em; }
 .ohnebild h1 { font-size: 3.6em; margin: .1em 0 .4em; }
-.ohnebild p { font: 1.7em/1.45 Georgia, serif; max-width: 34em; margin: 0; }
+.ohnebild p { font: 1.7em/1.45 var(--schrift-text); max-width: 34em; margin: 0; }
 .flaeche.kampf .ohnebild h1 { font-size: 2.4em; } .flaeche.kampf .ohnebild p { font-size: 1.3em; }
 .auftritt { position: absolute; top: 2.5vh; right: 1.5vw; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: .7em; }
 .auftritt li { width: 7em; text-align: center; font-size: .9em; line-height: 1.2; }
@@ -242,12 +284,12 @@ details summary { cursor: pointer; padding: .5rem 0; }
 .grundriss .plan svg { max-height: 54vh; }
 .grundriss .plan figcaption { font-size: 1em; justify-content: center; }
 .untertitel { position: absolute; left: 0; right: 0; bottom: 3.5vh; margin: 0; padding: 0 6vw; display: flex; justify-content: center; pointer-events: none; }
-.untertitel span { max-width: 44em; max-height: 34vh; overflow: hidden; padding: .45em 1em; font: 1.9em/1.4 Georgia, serif; text-align: center; text-wrap: balance; background: #000c; border-radius: .5em; box-shadow: 0 .3em 1.5em #000a; }
+.untertitel span { max-width: 44em; max-height: 34vh; overflow: hidden; padding: .45em 1em; font: 1.9em/1.4 var(--schrift-text); text-align: center; text-wrap: balance; background: #000c; border-radius: .5em; box-shadow: 0 .3em 1.5em #000a; }
 /* Ohne Stimme steht die ganze Erzählung da: kleiner und linksbündig; vom entstehenden Text bleibt das Ende im Blick. */
 .untertitel.ganz span, .untertitel.entsteht span { font-size: 1.35em; text-align: left; text-wrap: wrap; white-space: pre-line; max-height: 30vh; }
 .untertitel.entsteht span { display: flex; flex-direction: column-reverse; color: var(--leise); }
-.tonhinweis { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); margin: 0; padding: .7em 1.4em; font-size: 1.8em; background: var(--gold); color: #1c1814; border-radius: .5em; box-shadow: 0 .5em 2em #000; white-space: nowrap; }
-.mitte { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4vh 5vw; text-align: center; background: radial-gradient(ellipse at 50% 30%, #3a2f22, var(--grund) 70%); overflow: hidden; }
+.tonhinweis { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); margin: 0; padding: .7em 1.4em; font-size: 1.8em; background: var(--gold); color: var(--aufakzent); border-radius: .5em; box-shadow: 0 .5em 2em #000; white-space: nowrap; }
+.mitte { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4vh 5vw; text-align: center; background: radial-gradient(ellipse at 50% 30%, var(--schein), var(--grund) 70%); overflow: hidden; }
 .mitte .schluss { width: min(100%, 52em); margin: 0; padding: 1.5em 2em; }
 .mitte .schluss h1 { font-size: 2.8em; } .mitte .schluss dd { font-size: 1.8em; } .mitte .schluss dt, .mitte .schluss th, .mitte .schluss td .leise { font-size: .9em; }
 .mitte .schluss table { font-size: 1.2em; } .mitte .schluss > .leise { font-size: 1em; }
@@ -261,8 +303,8 @@ details summary { cursor: pointer; padding: .5rem 0; }
 .einblendung { position: absolute; inset: 0; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; padding: 4vh 5vw 27vh; background: #000c; animation: einblenden .5s; }
 .einblendung img { min-height: 0; max-width: 100%; max-height: 50vh; border-radius: .6em; background: #fff; box-shadow: 0 .6em 3em #000; }
 .einblendung figcaption { order: -1; max-width: 40em; text-align: center; font-size: 1.5em; }
-.einblendung figcaption b { font: 600 1.5em Georgia, serif; color: var(--gold); }
-.einblendung figcaption p { margin: .4em 0 0; font-family: Georgia, serif; }
+.einblendung figcaption b { font: 600 1.5em var(--schrift-titel); color: var(--gold); }
+.einblendung figcaption p { margin: .4em 0 0; font-family: var(--schrift-text); }
 @keyframes einblenden { from { opacity: 0; } }
 .helden { font-size: .85em; flex: none; display: flex; align-items: stretch; gap: 1em; padding: .8em max(1.5vw, env(safe-area-inset-left)) max(.8em, env(safe-area-inset-bottom)); background: var(--grund); border-top: 1px solid var(--rand); min-height: 5.6em; }
 .helden ul { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; display: flex; gap: .8em; }
@@ -271,7 +313,7 @@ details summary { cursor: pointer; padding: .5rem 0; }
 .held.tot { opacity: .55; } .held.tot .wer b { text-decoration: line-through; }
 .held.bewusstlos { border-color: var(--rot); } .held.bewusstlos .lage, .held.tot .lage { color: var(--rot); }
 .held .wer { display: flex; align-items: baseline; gap: .5em; white-space: nowrap; overflow: hidden; }
-.held .wer b { font: 600 1.25em Georgia, serif; }
+.held .wer b { font: 600 1.25em var(--schrift-titel); }
 .held .wer span { color: var(--leise); font-size: .8em; overflow: hidden; text-overflow: ellipsis; }
 .topf { display: flex; align-items: center; gap: .5em; font-variant-numeric: tabular-nums; }
 .topf small { color: var(--leise); font-size: .75em; width: 1.6em; }
@@ -284,4 +326,32 @@ details summary { cursor: pointer; padding: .5rem 0; }
 /* Autopilot: Der Spieler ist kurz weg, eine KI spielt seinen Helden weiter. */
 .autopilot { display: flex; align-items: center; justify-content: space-between; gap: .7rem; margin: 0 0 .5rem; border-color: var(--blau); }
 .gruppe em.auto { color: var(--blau); }
-.held .wer em { margin-left: auto; padding: 0 .5em; font-style: normal; font-size: .75em; color: #1c1814; background: var(--blau); border-radius: 99px; }
+.held .wer em { margin-left: auto; padding: 0 .5em; font-style: normal; font-size: .75em; color: var(--aufakzent); background: var(--blau); border-radius: 99px; }
+
+/* Proben mit Symbolwürfeln */
+.pool { display: inline-flex; flex-wrap: wrap; gap: .25rem; vertical-align: middle; }
+.symbolwuerfel { display: inline-block; width: 1.05rem; height: 1.05rem; border-radius: 3px; border: 1px solid #fff5; }
+.heldenwahl { display: grid; gap: .5rem; }
+.heldenwahl button { text-align: left; white-space: normal; }
+.heldenwahl small { display: block; color: var(--leise); }
+.fertigkeiten { list-style: none; padding: 0; }
+.fertigkeiten li { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .2rem 0; border-bottom: 1px solid var(--rand); }
+.fertigkeiten li.geuebt > span { font-weight: 600; }
+
+/* Geworfene Symbolwürfel im Verlauf: Farbe des Würfels, darauf was oben liegt. */
+.wurfbild { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
+.wurfbild i { display: inline-flex; align-items: center; justify-content: center; gap: .05rem; min-width: 1.7rem; height: 1.7rem; padding: 0 .2rem; border-radius: 4px; border: 1px solid #fff5; font: 700 .85rem/1 system-ui, sans-serif; color: #fff; text-shadow: 0 0 2px #000; }
+.wurfbild i.hell { color: #111; text-shadow: none; }
+.wurfbild i.leer { opacity: .45; }
+.wurflegende { display: block; margin-top: .25rem; font-size: .75rem; color: var(--leise); }
+
+/* Lauftext: Der Auftakt zieht auf der Bühne als Schrift in die Tiefe (nur Gestaltung "weltraum"). */
+:root { --sterne: radial-gradient(1px 1px at 12% 18%, #fff 50%, #0000 51%), radial-gradient(1px 1px at 31% 72%, #fffc 50%, #0000 51%), radial-gradient(1.5px 1.5px at 47% 33%, #fff 50%, #0000 51%), radial-gradient(1px 1px at 63% 81%, #fffa 50%, #0000 51%), radial-gradient(1px 1px at 78% 22%, #fff 50%, #0000 51%), radial-gradient(1.5px 1.5px at 88% 58%, #fffc 50%, #0000 51%), radial-gradient(1px 1px at 22% 47%, #fff9 50%, #0000 51%), radial-gradient(1px 1px at 55% 9%, #fffb 50%, #0000 51%), radial-gradient(1px 1px at 5% 88%, #fff 50%, #0000 51%), radial-gradient(1px 1px at 70% 46%, #fff8 50%, #0000 51%), radial-gradient(1px 1px at 39% 91%, #fffc 50%, #0000 51%), radial-gradient(1px 1px at 94% 12%, #fff9 50%, #0000 51%); }
+.lauftext { position: absolute; inset: 0; z-index: 1; overflow: hidden; background-color: #000; background-image: var(--sterne); perspective: 20em; animation: einblenden 1.5s; }
+.lauftext::after { content: ""; position: absolute; inset: 0 0 55% 0; background: linear-gradient(#000 15%, #0000); pointer-events: none; }
+.lauftext .ebene { position: absolute; inset: 0; transform-origin: 50% 100%; transform: rotateX(28deg); }
+.lauftext .rolle { position: absolute; top: 80%; left: 50%; width: 30em; margin-left: -15em; color: var(--gold); font: 700 2.3em/1.5 var(--schrift-titel); text-align: justify; hyphens: auto; animation: lauf linear both; }
+.lauftext h1 { font-size: 1.7em; text-align: center; margin-bottom: 1em; color: inherit; }
+.lauftext p { margin: 0 0 1.2em; }
+@keyframes lauf { from { transform: translateY(0); } to { transform: translateY(calc(-100% - 100vh)); } }
+.protokoll div.wurfzeile { margin: 0 0 .8rem; }

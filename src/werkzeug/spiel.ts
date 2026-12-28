@@ -82,6 +82,8 @@ async function starte(name: string, wunsch: Parameters<Spiele["entwirf"]>[1] & {
   process.env.DSA_ABENTEUER = spiele.absolut(e.abenteuer);
   process.env.DSA_DB = db;
   process.env.DSA_BILDER = e.bilder ? spiele.absolut(e.bilder) : bilderordner(wurzel, abenteuer.id, process.env.DSA_BILDER);
+  // Die Angabe `bilder` eines Spiels gilt, wie auch immer der Ordner heißt.
+  if (e.bilder) process.env.DSA_BILDER_FEST = process.env.DSA_BILDER;
   process.env.DSA_PORT = String(e.port);
   process.env.DSA_MEISTER = e.meister;
   // Die öffentliche Adresse gehört zum Port und damit zum einzelnen Spiel.

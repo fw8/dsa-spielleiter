@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -31,5 +31,24 @@ describe("Musik zur Lage", () => {
     expect(wahl.waehle(["nacht"])).toBeUndefined();
     expect(wahl.kennt("kampf-1.mp3")).toBe(true);
     expect(wahl.kennt("../geheim.mp3")).toBe(false);
+  });
+
+  it("nimmt je Stimmung die Musik des Abenteuers, sonst die des Regelsystems, und nichts darüber hinaus", () => {
+    const pfad = ordner("kampf.mp3", "taverne.mp3");
+    for (const [unter, datei] of [["weltraum", "kampf-laser.mp3"], ["weltraum", "erkunden.mp3"], ["flucht", "kampf-keulen.mp3"]] as const) {
+      mkdirSync(join(pfad, unter), { recursive: true });
+      writeFileSync(join(pfad, unter, datei), "");
+    }
+    const wahl = new Musikwahl(pfad, () => 0, ["flucht", "weltraum"]);
+    expect(wahl.waehle(["kampf"])).toBe("flucht/kampf-keulen.mp3");
+    expect(wahl.waehle(["erkunden"])).toBe("weltraum/erkunden.mp3");
+    // Die Stücke im Musikordner selbst gehören einem anderen Regelsystem.
+    expect(wahl.waehle(["taverne"])).toBeUndefined();
+    expect(wahl.kennt("weltraum/erkunden.mp3")).toBe(true);
+    expect(wahl.kennt("kampf.mp3")).toBe(false);
+    expect(wahl.kennt("weltraum/../taverne.mp3")).toBe(false);
+    // Ohne eigenen Ordner bleibt es bei den Stücken im Musikordner selbst.
+    expect(new Musikwahl(pfad, () => 0, ["silvana", ""]).waehle(["kampf"])).toBe("kampf.mp3");
+    expect(musikstuecke(pfad, ["../x", "weltraum"]).get("kampf")).toEqual(["weltraum/kampf-laser.mp3"]);
   });
 });

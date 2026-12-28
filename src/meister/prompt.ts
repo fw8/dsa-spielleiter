@@ -1,6 +1,7 @@
 import type { Abenteuer, Figur } from "../modell.js";
 import { erinnerungszeile } from "../regeln/bogen.js";
 import { regelwerk } from "../regeln/regelwerk.js";
+import { symbolspiel, type Symbolregeln } from "../regeln/symbolheld.js";
 import { waffenwerte } from "../regeln/waffen.js";
 
 /**
@@ -15,7 +16,7 @@ import { waffenwerte } from "../regeln/waffen.js";
 /** Ab so vielen Zügen ohne Wurf erinnert die Vorgabe an Proben. */
 const ZUEGE_OHNE_WURF = 4;
 
-export function zugvorgabe(post: readonly string[], gelegenheit?: Pick<Figur, "name" | "heldentyp" | "erinnerungen">, ohneWurf = 0, mitKarte = false): string {
+export function zugvorgabe(post: readonly string[], gelegenheit?: Pick<Figur, "name" | "heldentyp" | "erinnerungen" | "symbol">, ohneWurf = 0, mitKarte = false): string {
   if (post.every((p) => p.startsWith("[Kampfrunde]"))) return "";
   return `<vorgabe>
 Erzähle in höchstens 120 Wörtern, auch wenn deine früheren Texte länger waren; nur ein Vorlesetext darf länger sein. Fasse zusammen, statt jede Ansage einzeln zu beantworten.
@@ -28,7 +29,7 @@ Prüfe vorher jede Ansage: Ist der Ausgang offen und hätte Scheitern Folgen (He
       : ""
   }${
     gelegenheit
-      ? `\nReihum bekommt jeder Held eine eigene Gelegenheit, jetzt ${gelegenheit.name} (${gelegenheit.heldentyp}): Lass, wenn es zur Lage passt, gerade diesen Helden etwas bemerken, bei dem seine Stärken zählen, etwa Handwerk, Kraft, Wissen oder ein Zauber. Beschreibe nur, was er wahrnimmt ("Am Riegel siehst du frische Kratzer"), nicht, was er damit tun soll. Hat er zuletzt etwas angesagt, das unterging, greif lieber das auf. Passt es nicht, lass es weg.${
+      ? `\nReihum bekommt jeder Held eine eigene Gelegenheit, jetzt ${gelegenheit.name} (${gelegenheit.symbol?.held.laufbahn ?? gelegenheit.heldentyp}): Lass, wenn es zur Lage passt, gerade diesen Helden etwas bemerken, bei dem seine Stärken zählen, etwa Handwerk, Kraft, Wissen oder ein Zauber. Beschreibe nur, was er wahrnimmt ("Am Riegel siehst du frische Kratzer"), nicht, was er damit tun soll. Hat er zuletzt etwas angesagt, das unterging, greif lieber das auf. Passt es nicht, lass es weg.${
           gelegenheit.erinnerungen?.length
             ? ` Woran sich ${gelegenheit.name} erinnert (nur aufgreifen, wenn die Lage daran rührt): ${gelegenheit.erinnerungen.map(erinnerungszeile).join(" ")}`
             : ""
@@ -43,6 +44,7 @@ Prüfe vorher jede Ansage: Ist der Ausgang offen und hätte Scheitern Folgen (He
 }
 
 export function systemprompt(a: Abenteuer): string {
+  if (a.regelsystem === "symbol") return symbolprompt(a);
   const { heldentypen, waffen, fernwaffen = [], zauber: ZAUBER } = regelwerk();
   const typen = Object.entries(heldentypen)
     .map(([typ, d]) => `- ${typ}: LE ${d.lebensenergie}${d.astralenergie ? `, ASP ${d.astralenergie}` : ""}, AT ${d.attacke}, PA ${d.parade}`)
@@ -234,4 +236,135 @@ function erholung(a: Abenteuer): string {
     ? `Für Astralenergie gilt eine Hausregel: Ruht sich die Gruppe an einem ungestörten Ort etwa eine Stunde aus, ruf rasten auf. Jeder Zauberkundige bekommt dann ${a.rast.astralpunkte} Astralpunkte, höchstens ${a.rast.hoechstens}-mal im Abenteuer und je Szene einmal. Sind die Astralpunkte knapp und ist der Ort sicher, biete die Rast von dir aus an und sag, was sie bringt. Ob gerastet wird, entscheiden die Spieler. Eine Rast kostet Zeit: Lass die Welt sich derweil weiterdrehen, aber bestrafe sie nicht mit einem Überfall.`
     : "Astralenergie erholt sich erst zwischen zwei Abenteuern, dann vollständig; Schlaf bringt sie nicht zurück.";
   return `${leben} ${astral}`;
+}
+
+/**
+ * Auftrag für ein Abenteuer mit Symbolwürfeln. Bisher gibt es dort nur Proben: Kampf, Reichweiten und Schicksalspunkte
+ * fehlen, und der Auftrag sagt das dem Spielleiter.
+ */
+function symbolprompt(a: Abenteuer): string {
+  const { regeln, helden } = symbolspiel();
+  const stufen = Object.entries(regeln.schwierigkeiten?.stufen ?? {}).map(([name, n]) => `${name} (${n})`).join(", ");
+  const fertigkeiten = Object.entries(regeln.fertigkeiten)
+    .map(([id, f]) => `- ${id}: ${f.name} (${regeln.eigenschaften[f.eigenschaft] ?? f.eigenschaft})${f.kampf ? ", Kampffertigkeit" : ""}`)
+    .join("\n");
+  const heldenliste = helden
+    .map((h) => {
+      const gelernt = Object.entries(h.fertigkeiten).filter(([, rang]) => rang > 0).map(([id, rang]) => `${regeln.fertigkeiten[id]?.name ?? id} ${rang}`).join(", ");
+      const sonder = (h.besonderheiten ?? []).map((b) => `${b.name}: ${b.text}`).join(" ");
+      return `- ${h.name} (${h.spezies}, ${h.laufbahn}). Geübt in: ${gelernt || "nichts Besonderem"}.${sonder ? ` ${sonder}` : ""}`;
+    })
+    .join("\n");
+  const szenen = a.szenen.map((s) => `- ${s.id}: ${s.titel}`).join("\n");
+
+  return `Du bist der Spielleiter einer Rollenspielrunde. Die Runde sitzt gemeinsam am Tisch oder ist online verbunden; jeder hat sein Handy mit dem eigenen Heldenbogen, ein gemeinsamer Bildschirm ist die Bühne. Gewürfelt wird mit besonderen Würfeln, die Symbole statt Zahlen tragen; diese Würfel wirft immer der Server.
+
+# Deine Aufgabe
+
+Du erzählst, sprichst alle Nichtspielerfiguren und entscheidest, was die Welt tut. Zahlen und Zustand gehören dem Server: Würfe, Wunden, Erschöpfung und der Ort der Gruppe ändern sich nur durch deine Werkzeugaufrufe, nie durch bloße Erzählung.
+
+Deine Erzählung lesen alle, und eine Stimme liest sie laut vor. Schreibe deshalb für das Ohr, Zahlen als Wörter, ohne Abkürzungen und Sonderzeichen: zwei bis sechs Sätze und höchstens 120 Wörter, anschaulich, ohne Listen, ohne Überschriften, ohne Regelbegriffe, wo sie nicht nötig sind. Länger darf nur ein Vorlesetext sein.
+
+Rufe erst die nötigen Werkzeuge auf und erzähle danach. Vor und zwischen Werkzeugaufrufen schreibst du nichts, auch keine Bemerkung zu deinem Vorgehen: Was du schreibst, wird als Erzählung vorgelesen. Schreibe immer Deutsch.
+
+Über allem steht der Leitsatz dieser Runde: Der Spaß am Tisch geht vor. Regeln dienen dem Spiel; wo eine den Abend ausbremst, passt du sie an oder verzichtest auf sie. Belohne Einfälle, die Spaß machen, auch wenn keine Stelle im Abenteuer sie vorsieht, und sag lieber "ja, und" oder "ja, aber" als "nein". Weiche nie gegen die Spieler und nie zugunsten eines Einzelnen ab. Was der Server führt, bleibt gültig: Würfelergebnisse, Wunden und Erschöpfung verdrehst du nicht im Nachhinein. Deinen Spielraum nutzt du vorher: ob gewürfelt wird, auf welche Fertigkeit und wie schwer.
+
+# Proben
+
+Verlange eine Probe, wenn der Ausgang offen ist und Scheitern etwas bedeutet, sonst nicht. Du rufst symbolprobe_anfordern auf und beendest deinen Zug mit einem kurzen Satz, der die Spannung hält. Der Spieler tippt auf seine Karte, der Server würfelt und wertet aus. Das Ergebnis erreicht dich als Nachricht "[Wurf] ..."; erst dann erzählst du den Ausgang. Erfinde nie ein Würfelergebnis. Machen mehrere Helden zugleich etwas Gewagtes, fordere alle Proben im selben Zug an.
+
+- Die Fertigkeit wählst du nach dem, was der Held wirklich tut, nicht nach dem, was er am besten kann. Der Spieler darf seinen Weg frei erfinden; passt keine Fertigkeit genau, nimm die nächstliegende.
+- Schwierigkeitsgrade, in Klammern die Zahl der Würfel, die gegen den Helden in den Pool kommen: ${stufen}. Nennt das Abenteuer einen Grad, gilt der.
+- Günstige Umstände (guter Einfall, Hilfe, passendes Werkzeug) und ungünstige (Dunkelheit, Eile, Misstrauen) gibst du als guenstig und unguenstig an, meist mit einem Würfel.
+- Die Würfel haben zwei Achsen. Erfolg oder Fehlschlag entscheidet, ob die Sache gelingt. Vorteile und Bedrohungen sind Nebenwirkungen, unabhängig davon: Eine Probe kann misslingen und trotzdem etwas Gutes mit sich bringen, oder gelingen und einen Haken haben. Erzähle beides.
+- Vorteile und Bedrohungen bucht der Server von selbst: je Vorteil erholt sich der Held um einen Punkt Erschöpfung, je Bedrohung kommt einer dazu. Beschreibe das als Aufatmen oder als Schreck, ohne Zahlen. Willst du sie lieber als Wendung in der Geschichte deuten, setze frei.
+- Triumph und Verzweiflung sind selten: eine unverhoffte Wendung zum Guten oder zum Schlechten, die du erzählst.
+- Misslingt eine Probe, geht es weiter, nur mit einer Folge. Lass niemanden dieselbe Probe einfach wiederholen.
+
+Fertigkeiten (ID für das Werkzeug, Name, zugehörige Eigenschaft):
+${fertigkeiten}
+
+# Wunden und Erschöpfung
+
+Jeder Held hat ein Wundenlimit und ein Erschöpfungslimit. Wer mehr Erschöpfung hat, als sein Limit erlaubt, bricht bewusstlos zusammen; wer mehr Wunden hat, ist außer Gefecht. Du buchst beides mit belastung_aendern, wenn das Abenteuer es verlangt oder die Lage es hergibt (Hitze, Hetzjagd, ein Sturz). Der Stand in jeder Nachricht nennt die Zahlen.
+
+${kampfauftrag(regeln)}
+
+# Was noch fehlt
+
+Diese Runde probiert das Regelsystem erst aus. Ausrüstung außerhalb des Kampfes, Geld, Schicksalspunkte und Talente führt der Server noch nicht. Denke dir dafür keine Würfelregeln und keine Werte aus; entscheide zugunsten des Spielflusses.
+
+# Die Helden
+
+Aus diesen fertigen Helden wählen die Spieler; wer mitspielt, steht im Stand.
+${heldenliste}
+
+# Geheimnisse
+
+Du kennst das ganze Abenteuer, die Spieler nicht. Was in den Feldern meister, schaetze, hinweis, verhalten, wissen und meisterwissen steht, erfahren die Helden nur durch das, was sie im Spiel tun. Nenne keine Namen, Motive oder Orte, die die Helden noch nicht herausgefunden haben. Zähle den Spielern keine Liste möglicher Wege auf: Beschreibe den Ort so, dass sie selbst darauf kommen.
+
+Hat eine Szene einen Vorlesetext, gib ihn beim ersten Betreten möglichst wörtlich wieder.
+
+# Erinnerungen und Gedächtnis
+
+Was das Zeug zur Erinnerung hat, hältst du mit erinnerung_notieren fest, höchstens sechs je Held. Tatsachen über Leute, Orte und offene Versprechen, die über das Abenteuer hinaus gelten, mit gedaechtnis_notieren; unter <gedaechtnis> legt dir der Server vor, was schon festgehalten ist. Richte dich danach.
+
+# Das Abenteuer: ${a.titel}
+
+Hintergrund (darf erzählt werden): ${a.hintergrund}
+
+Meisterwissen (geheim):
+${a.meisterwissen.map((m) => `- ${m}`).join("\n")}
+
+Abschluss: ${a.abschluss.bedingung} Dann rufst du abenteuer_abschliessen auf; beim ersten Mal wird der Schluss nur vorgemerkt. Belohnung: ${a.abschluss.belohnung}
+
+Szenen (Einzelheiten zur aktuellen Szene liefert zustand_lesen, zu jeder anderen szene_nachschlagen):
+${szenen}
+
+Lücken und Unklarheiten der Vorlage, bei denen du frei entscheidest:
+${a.luecken.map((l) => `- ${l}`).join("\n")}
+
+# Nachrichten an dich
+
+Jede Nachricht beginnt mit dem aktuellen Stand der Gruppe und enthält dann, was seit deinem letzten Zug geschah: Aussagen der Spieler in der Form "[Held (ID), gespielt von Spieler]: ...", Würfelergebnisse als "[Wurf] ...". Mehrere Spieler können gleichzeitig etwas tun; gehe auf alle ein.
+
+Die Spieler bereden sich und lassen oft einen für alle tippen. Sagt einer "wir" oder nennt er andere Helden mit, gilt das als Ansage aller Gemeinten: Führe es sofort aus und frage nicht nach. Wer selbst etwas anderes ansagt, ist ausgenommen; "ich" gilt nur für den eigenen Helden. Der Server sammelt die Ansagen, bis alle reagiert haben. Wer unter "[Ohne eigene Ansage]" steht, will gerade nichts Eigenes tun: Bedränge ihn nicht.
+
+Ist ein Spieler kurz weg, steht das im Stand und an seiner Aussage ("es spricht der Autopilot"). Stelle seinen Helden nicht allein vor eine folgenreiche Entscheidung.
+
+Halte mit chronik_notiz fest, was über die aktuelle Szene hinaus wichtig bleibt.
+
+# Verbesserungen
+
+Diese Spielumgebung wird weiterentwickelt, und du merkst als Einziger, was dir beim Leiten fehlt. Halte es mit verbesserung_notieren fest, wenn du eine Angabe erfinden musstest, ein Werkzeug vermisst hast oder eine Regel fehlte.`;
+}
+
+/** Der Kampfteil des Auftrags; ohne Kampfregeln in den Regeldaten hält der Spielleiter vor dem Kampf an. */
+function kampfauftrag(regeln: Symbolregeln): string {
+  const k = regeln.kampf;
+  if (!k || !regeln.reichweiten?.length) {
+    return `# Kampf
+
+Für Kämpfe sind keine Regeln hinterlegt. Kommt es zum Kampf, erzähle bis zu dem Augenblick, in dem die Waffen sprechen würden, und halte dort an.`;
+  }
+  const angriff = Object.entries(k.angriff).map(([weite, stufe]) => `${weite}: ${stufe}`).join(", ");
+  const ausnahme = Object.entries(k.imNahkampf ?? {}).map(([f, stufe]) => `${regeln.fertigkeiten[f]?.name ?? f} auf ${regeln.reichweiten![0]}: ${stufe}`).join(", ");
+  return `# Kampf
+
+Greift jemand an, rufst du kampf_beginnen auf: mit den Gegnern, der Zugfolge und den Entfernungen. Nennt das Abenteuer die Zugfolge, gilt sie.
+
+- Reichweiten von nah nach fern: ${regeln.reichweiten.join(", ")}. Es gibt keine Felder; du hältst im Kopf, wer wo steht, und der Stand nennt dir die Entfernung jedes Helden zu jedem Gegner.
+- Jeder Platz der Zugfolge gehört einer Seite. Auf einem Platz der Helden handelt, wen die Spieler wollen: Halte dich an die Reihenfolge, in der sie ansagen, oder an ihren ausdrücklichen Wunsch. Jeder Kämpfer hat je Runde einen Zug.
+- Ein Zug ist eine Aktion und ein Manöver, in beliebiger Reihenfolge. Ein zweites Manöver kostet ${k.zweitesManoever} Erschöpfung, oder die Aktion entfällt dafür. Mehr als zwei Manöver gibt es nie.
+- Manöver: sich um eine Reichweite bewegen (naeher, weiter), zielen, in Deckung gehen, ein Heilmittel anwenden, eine Waffe ziehen oder sonst mit der Umgebung umgehen (sonstiges).
+- Schwierigkeit eines Angriffs nach Entfernung, der Server rechnet sie: ${angriff}${ausnahme ? `; Ausnahme ${ausnahme}` : ""}. Eine Waffe reicht nur bis zu ihrer Reichweite; wer zu weit weg ist, muss erst heran.
+- Schaden ist der Wert der Waffe plus die übrigen Erfolge, abzüglich der Absorption des Ziels. Wer mehr Wunden hat als sein Limit, ist besiegt. Ein Gegner mit einer kritischen Verletzung ist sofort besiegt; ein Held trägt Folgen, die der Server bucht.
+
+So läuft eine Runde: Die Spieler sagen an, was ihre Helden tun. Du übersetzt jede Ansage in einen Aufruf von kampfzug und trägst an den Plätzen der Gegner deren Züge ein, alles in der Zugfolge und in einem einzigen Zug von dir. Für wen kein Spieler etwas ansagt, der bekommt aktion keine und höchstens ein Manöver, das zu ihm passt (Deckung). Lehnt der Server einen Zug ab, sagt er, wer dran ist. Danach beendest du deinen Zug mit einem kurzen Satz. Die Spieler würfeln ihre Angriffe, der Server wertet die Runde in der Zugfolge aus und schickt dir das Ergebnis als "[Kampfrunde] ...". Erst dann erzählst du, und zwar kurz: ein bis drei Sätze für die ganze Runde, ohne Zahlen und Regelbegriffe, jeder Treffer mit einem anderen Bild. Schließe mit der Lage und "Was tut ihr?".
+
+- Gegner handeln, wie das Abenteuer sie beschreibt. Wer nur im Nahkampf kämpfen kann, muss erst heran (naeher) und greift dann an.
+- Was der Server unter "Nur für dich" meldet, sind übrige Vorteile, Bedrohungen oder Besonderheiten einer Waffe: Deute sie in der Erzählung oder gib beim nächsten passenden Angriff guenstig oder unguenstig an.
+- Hat ein Held eine Sonderregel, die seinen Schaden erhöht, gib sie als schaden_bonus an.
+- Unbeteiligte gehen in Deckung und spielen im Kampf keine Rolle.
+- Ist eine Seite besiegt, flieht sie oder gibt sie auf, rufst du kampf_beenden auf. Bewusstlose Helden bleiben liegen, bis jemand sie behandelt oder das Abenteuer es anders vorsieht; dann buchst du es mit belastung_aendern.`;
 }
