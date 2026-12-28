@@ -19,6 +19,10 @@ import { useEigenerTon, useMusik, useVorlesen } from "./vorlesen.js";
 
 export function App() {
   const v = useVerbindung();
+  const titel = fenstertitel(v.sicht);
+  useEffect(() => {
+    document.title = titel;
+  }, [titel]);
   if (v.abgewiesen) return <Hinweisseite text="Dieser Link ist nicht gültig. Bitte die Leitung um deinen persönlichen Link." />;
   if (!v.sicht) return <Hinweisseite text="Verbinde mit dem Spielserver …" />;
   return (
@@ -35,6 +39,14 @@ export function App() {
       )}
     </>
   );
+}
+
+/** Titel des Browserfensters: Damit man Leitung, Bühne und die Spieler in Reitern und Fenstern auseinanderhält. */
+function fenstertitel(sicht: Sicht | undefined): string {
+  if (!sicht) return "Das Schwarze Auge";
+  if (sicht.rolle === "leitung") return "DSA Leitung";
+  if (sicht.rolle === "tisch") return "DSA Bühne";
+  return `DSA ${sicht.figur?.name ?? sicht.spieler.name}`;
 }
 
 /** Solange eine Bühne mit Ton zuhört, lässt sich jede Erzählung dort noch einmal vorlesen. */
