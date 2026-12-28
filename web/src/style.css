@@ -81,8 +81,7 @@ legend { padding: 0 .5rem 0 0; color: var(--gold); font-family: var(--schrift-ti
 .karte { background: var(--flaeche); border: 1px solid var(--rand); border-radius: var(--rund); padding: 1rem; margin-bottom: .8rem; }
 .zeile { display: flex; align-items: center; gap: .7rem; justify-content: space-between; }
 .zeile > span { flex: 1; }
-input.wuerfel { width: 4.2rem; text-align: center; font-size: 1.1rem; margin: 0; flex: none; }
-input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
+output.wuerfel { width: 2.4rem; text-align: center; font-size: 1.1rem; flex: none; color: var(--leise); }
 .wert { width: 2rem; text-align: right; font-size: 1.1rem; color: var(--text); }
 .auswahl { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
 .haken { display: flex; align-items: center; gap: .6rem; color: var(--text); }
@@ -203,7 +202,6 @@ input.wuerfel.gross { width: 6rem; font-size: 1.6rem; padding: .4rem; }
 .kampfwuerfe { align-items: flex-end; gap: .5rem; }
 .kampfwuerfe label { margin: 0; flex: 1; min-width: 0; color: var(--text); }
 .kampfwuerfe label small { color: var(--leise); }
-.kampfwuerfe label input.wuerfel { width: 100%; min-width: 0; display: block; }
 .stufen { display: flex; margin-left: auto; }
 .stufen button { border-radius: 0; margin-left: -1px; padding: .45rem .7rem; font-size: .9rem; }
 .stufen button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }

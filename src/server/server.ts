@@ -388,7 +388,7 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
     }
     if (v.rolle === "spieler" && v.spielerId) {
       // Wer selbst wieder spielt, ist zurück: Der Autopilot gibt den Helden ab.
-      if (["aktion", "keine_reaktion", "wurf", "wuerfle_fuer_mich", "kampfwurf"].includes(n.typ)) spiel.autopilotSetzen(v.spielerId, false);
+      if (["aktion", "keine_reaktion", "wuerfle_fuer_mich"].includes(n.typ)) spiel.autopilotSetzen(v.spielerId, false);
       switch (n.typ) {
         case "aktion":
           return spiel.aktion(v.spielerId, text(n.text, 2000), n.fuerAlle === true);
@@ -399,26 +399,15 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
           if (!figur) throw new Error("Du hast noch keinen Helden.");
           return spiel.bewegen(figur.id, { x: ganzzahl(n.x), y: ganzzahl(n.y) }, v.spielerId);
         }
-        case "wurf":
-          return spiel.wurfEintragen(v.spielerId, ganzzahl(n.anforderungId), ganzzahl(n.ergebnis));
         case "wuerfle_fuer_mich":
           spiel.wuerfleFuer(v.spielerId, ganzzahl(n.anforderungId));
           for (const x of verbindungen) if (x.rolle === "tisch" || (x.vorlesen && x !== v)) sende(x, { typ: "wuerfelklang" });
           return;
-        case "kampfwurf": {
-          const oder = (x: unknown) => (x === undefined || x === null ? undefined : ganzzahl(x));
-          return spiel.kampfwurfEintragen(v.spielerId, ganzzahl(n.anforderungId), {
-            attacke: oder(n.attacke),
-            parade: oder(n.parade),
-            trefferpunkte: oder(n.trefferpunkte),
-          });
-        }
         case "steigern": {
           if (n.eigenschaft !== undefined && !(EIGENSCHAFTEN as readonly string[]).includes(n.eigenschaft)) throw new Error("Unbekannte Eigenschaft.");
           if (n.kampfwert !== undefined && n.kampfwert !== "attacke" && n.kampfwert !== "parade") throw new Error("Attacke oder Parade?");
           if (n.energie !== "lebensenergie" && n.energie !== "astralenergie") throw new Error("Lebens- oder Astralenergie?");
-          if (n.wurf !== undefined && typeof n.wurf !== "number") throw new Error("Der Wurf muss eine Zahl sein.");
-          spiel.steigern(v.spielerId, { eigenschaft: n.eigenschaft, kampfwert: n.kampfwert, energie: n.energie }, n.wurf);
+          spiel.steigern(v.spielerId, { eigenschaft: n.eigenschaft, kampfwert: n.kampfwert, energie: n.energie });
           return;
         }
         case "handeln":

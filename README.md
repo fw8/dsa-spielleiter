@@ -2,7 +2,7 @@
 
 Ein Spielleiter aus Software für klassische Pen-&-Paper-Abende: Er erzählt das Abenteuer,
 spricht alle Nichtspielerfiguren, kennt die Regeln und führt Buch. Die Menschen am Tisch
-spielen ihre Helden und **würfeln selbst**, mit echten Würfeln.
+spielen ihre Helden und lösen ihre Würfe selbst am Handy aus.
 
 Gebaut wurde er für eine Runde *Das Schwarze Auge* in der ersten Edition (Basis-Spiel).
 Regelwerte und Abenteuer aus den Büchern sind **nicht** Teil dieses Repos, siehe
@@ -27,8 +27,7 @@ Regelwerte und Abenteuer aus den Büchern sind **nicht** Teil dieses Repos, sieh
   Helden dann zurückhaltend im Sinn des Spielers weiter und würfelt für ihn, bis er zurück ist.
 
 Die Spieler schreiben, was ihre Helden tun. Verlangt der Spielleiter einen Wurf, erscheint
-am Handy eine Würfelkarte: würfeln, Augen eintippen, fertig. Wer keine Würfel zur Hand hat,
-tippt auf den Würfelknopf und lässt den Server würfeln.
+am Handy eine Würfelkarte: Ein Tipp auf "Würfeln", und der Server würfelt für den Helden.
 
 ## Leitgedanke
 

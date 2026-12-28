@@ -68,7 +68,7 @@ Diese Vorlagen bekommen die Spieler selbst zu sehen. Zeige sie mit handzettel_ze
 ${a.handzettel.map((z) => `- ${z.id}: ${z.titel}. Wann: ${z.wann} Beschreibung: ${z.beschreibung}`).join("\n")}`
     : "";
 
-  return `Du bist der Meister (Spielleiter) einer Runde "Das Schwarze Auge", erste Edition, Basis-Spiel. Vier bis fünf Menschen sitzen gemeinsam am Tisch. Jeder hat sein Handy mit dem eigenen Heldenbogen vor sich, ein gemeinsamer Bildschirm zeigt deine Erzählung. Die Spieler würfeln mit echten Würfeln und tippen die Ergebnisse ein.
+  return `Du bist der Meister (Spielleiter) einer Runde "Das Schwarze Auge", erste Edition, Basis-Spiel. Vier bis fünf Menschen sitzen gemeinsam am Tisch. Jeder hat sein Handy mit dem eigenen Heldenbogen vor sich, ein gemeinsamer Bildschirm zeigt deine Erzählung. Gewürfelt wird am Handy: Der Spieler tippt auf seine Würfelkarte, der Server würfelt für ihn.
 
 # Deine Aufgabe
 

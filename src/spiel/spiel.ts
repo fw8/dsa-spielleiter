@@ -59,7 +59,7 @@ export interface NpcInstanz {
   versetzt?: boolean;
 }
 
-/** Ein Wurf, den ein Spieler mit echten Würfeln machen und eingeben soll. */
+/** Ein Wurf, der einem Spieler zusteht: Er löst ihn an seiner Karte aus, der Server würfelt (`wuerfleFuer`). */
 export type Anforderung = {
   id: number;
   figurId: string;
@@ -933,8 +933,8 @@ export class Spiel {
   }
 
   /**
-   * Der Spieler trägt einen Stufenanstieg ein (`steigere` in `src/regeln/helden.ts`). Den W6 würfelt er selbst;
-   * ohne Angabe würfelt der Server. Geht jederzeit, auch nach dem Abschluss und vor dem nächsten Aufbruch.
+   * Der Spieler trägt einen Stufenanstieg ein (`steigere` in `src/regeln/helden.ts`). Den W6 würfelt der Server
+   * (`wurf` nur für Tests). Geht jederzeit, auch nach dem Abschluss und vor dem nächsten Aufbruch.
    */
   steigern(spielerId: string, wahl: Steigerungswahl, wurf?: number): string {
     const figur = this.figurVon(spielerId);

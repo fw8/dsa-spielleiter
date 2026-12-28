@@ -1,8 +1,8 @@
 # KI-Spielleiter für DSA
 
 KI-gestützter Spielleiter für Das Schwarze Auge: führt Abenteuer, spielt NPCs,
-übernimmt Buchhaltung und Regelarbeit. Die Spieler würfeln selbst mit echten
-Würfeln und geben die Ergebnisse ein.
+übernimmt Buchhaltung und Regelarbeit. Gewürfelt wird am Handy: Der Spieler tippt auf seine
+Würfelkarte, der Server würfelt für ihn.
 
 ## Entscheidungen (22.12.2026)
 
@@ -146,8 +146,10 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   `handzettel` mit Pflichtfeld `beschreibung` (muss ohne Bild genügen). Der Spielleiter legt sie mit `handzettel_zeigen` vor; danach im
   Text und unter "Zum Nachsehen" (Tisch: Seitenleiste, Handy: Reiter Held). Bild optional als `zettel-<id>.png` im Bilderordner; hier
   sind es Ausschnitte aus dem Scan, also nie committen.
-- Würfe: Spieler würfeln alles für ihre Helden und tippen es ein; für NPCs würfelt
-  der Server. Das Modell erfindet keine Würfelergebnisse.
+- Würfe: Jeder Wurf eines Helden steht als Karte am Handy seines Spielers; ein Tipp auf "Würfeln" lässt den Server würfeln (`wuerfleFuer`),
+  für NPCs würfelt der Server ohnehin. Das Modell erfindet keine Würfelergebnisse. Die Eingabe von Hand gewürfelter Ergebnisse ist seit
+  29.12.2026 zurückgebaut (Entscheidung des Nutzers, wurde nicht mehr benutzt): keine Eingabefelder, keine Nachrichten `wurf` und `kampfwurf` mehr;
+  `wurfEintragen` und `kampfwurfEintragen` in `spiel.ts` bleiben für `wuerfleFuer`, Autopilot und Tests. Bei der Erschaffung würfeln die Knöpfe am Handy.
 - Verbesserungslog (seit 24.12.2026): Mit `verbesserung_notieren` hält der Spielleiter fest, was ihm beim Leiten fehlte; abgelehnte
   Werkzeugaufrufe schreibt der Server selbst als `werkzeugfehler` mit. Tabelle `verbesserung` in der Spieldatenbank, für niemanden am
   Tisch sichtbar. Lesen mit `pnpm verbesserungen [datei.sqlite] [--alles]`. Vor Weiterentwicklungen dort nachsehen. Der Nutzer spielt
@@ -342,7 +344,7 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
     schon in eigenen Dateien.
 - Stufenanstieg (seit 28.12.2026, "Das Buch der Regeln" S. 27/28, Magier und Elfen S. 49/50, am Scan geprüft): Der Spieler trägt ihn am Handy ein
   (`web/src/Steigerung.tsx`, Nachricht `steigern`, Regeln `steigere` in `src/regeln/helden.ts`): eine Eigenschaft plus 1 (bis 20), Attacke oder Parade plus 1
-  (bis 18 bzw. 17), 1W6 auf die Lebensenergie, bei Zauberkundigen wahlweise auf die Astralenergie; den W6 würfelt er selbst oder der Server. Attacke oder
+  (bis 18 bzw. 17), 1W6 auf die Lebensenergie, bei Zauberkundigen wahlweise auf die Astralenergie; den W6 würfelt der Server. Attacke oder
   Parade gibt es nur nach einem Waffengefecht seit der letzten Stufe (`Figur.waffengefecht`: Nahkampfschlag oder Parade mit Waffe; Schüsse und Zauber zählen
   nicht), sonst verfällt diese Steigerung. Offen ist `stufe - 1 - gesteigert`, deshalb holen Helden aus älteren Spielständen ihre Stufen nach. Der Spielleiter
   bucht nichts davon. Nicht umgesetzt, weil das Spiel auch bei der Erschaffung nicht damit rechnet: Attacke und Parade plus 1 bei Geschicklichkeit 8 auf 9

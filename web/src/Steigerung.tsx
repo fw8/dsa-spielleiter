@@ -9,14 +9,13 @@ const KAMPFWERT_NAMEN = { attacke: "Attacke", parade: "Parade" } as const;
 const ENERGIE_NAMEN = { lebensenergie: "Lebensenergie", astralenergie: "Astralenergie" } as const;
 
 /**
- * Stufenanstieg am Handy: Der Spieler wählt, was besser wird, und würfelt den W6 selbst (oder lässt würfeln).
+ * Stufenanstieg am Handy: Der Spieler wählt, was besser wird; den W6 würfelt der Server.
  * Steht da, solange ein Anstieg offen ist, auch nach dem Abschluss des Abenteuers.
  */
 export function Steigerung({ figur, sende }: { figur: Figur; sende: (n: VomClient) => void }) {
   const [eigenschaft, setEigenschaft] = useState<Eigenschaft>();
   const [kampfwert, setKampfwert] = useState<"attacke" | "parade">();
   const [energie, setEnergie] = useState<Steigerungswahl["energie"]>();
-  const [wurf, setWurf] = useState("");
   // Zugeklappt nur eine Zeile: Mitten im Spiel soll die Karte das Geschehen nicht verdecken.
   const [aufgeklappt, setAufgeklappt] = useState(false);
   const offen = offeneSteigerungen(figur);
@@ -24,16 +23,13 @@ export function Steigerung({ figur, sende }: { figur: Figur; sende: (n: VomClien
 
   const angebot = steigerungsangebot(figur);
   const topf = angebot.energien.length === 1 ? angebot.energien[0] : energie;
-  const zahl = Number(wurf);
-  const gewuerfelt = wurf !== "" && zahl >= 1 && zahl <= 6;
   const gewaehlt = (!angebot.eigenschaften.length || eigenschaft) && (!angebot.kampfwerte.length || kampfwert) && topf;
-  const trage = (w6?: number) => {
+  const trage = () => {
     if (!gewaehlt || !topf) return;
-    sende({ typ: "steigern", eigenschaft, kampfwert, energie: topf, wurf: w6 });
+    sende({ typ: "steigern", eigenschaft, kampfwert, energie: topf });
     setEigenschaft(undefined);
     setKampfwert(undefined);
     setEnergie(undefined);
-    setWurf("");
   };
 
   if (!aufgeklappt) {
@@ -49,13 +45,7 @@ export function Steigerung({ figur, sende }: { figur: Figur; sende: (n: VomClien
     );
   }
   return (
-    <form
-      className="karte wurf steigerung"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (gewuerfelt) trage(zahl);
-      }}
-    >
+    <div className="karte wurf steigerung">
       <p>
         <b>{figur.name} hat Stufe {angebot.stufe} erreicht!</b> Wähle, was besser wird.
         {offen > 1 && <span className="leise"> Danach folgt noch Stufe {angebot.stufe + 1}.</span>}
@@ -98,29 +88,23 @@ export function Steigerung({ figur, sende }: { figur: Figur; sende: (n: VomClien
         </div>
       )}
       <div className="zeile">
-        <input className="wuerfel gross" inputMode="numeric" placeholder="1–6" aria-label="Dein Wurf mit einem W6" value={wurf} onChange={(e) => setWurf(e.target.value.replace(/[^1-6]/g, "").slice(-1))} />
+        <span className="leise">Den W6 würfelt der Server.</span>
         <button
           type="button"
-          className="wuerfelknopf"
+          className="haupt"
           disabled={!gewaehlt}
-          title="Für mich würfeln, das Ergebnis zählt sofort"
-          aria-label="Für mich würfeln, das Ergebnis zählt sofort"
           onClick={() => {
             gibTonFrei();
             wuerfelklang();
             trage();
           }}
         >
-          🎲
-        </button>
-        <button className="haupt" disabled={!gewaehlt || !gewuerfelt}>
-          Eintragen
+          🎲 Würfeln und eintragen
         </button>
       </div>
-      <p className="leise">Würfle einen W6 und trag ihn ein, oder lass mit 🎲 würfeln.</p>
       <button type="button" onClick={() => setAufgeklappt(false)}>
         Später
       </button>
-    </form>
+    </div>
   );
 }

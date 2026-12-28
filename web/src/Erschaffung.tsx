@@ -25,7 +25,7 @@ const W6Knopf = ({ fuer, wuerfeln }: { fuer: string; wuerfeln: () => void }) => 
 
 const LEER: Record<Eigenschaft, string> = { mut: "", klugheit: "", charisma: "", geschicklichkeit: "", koerperkraft: "" };
 
-/** Der Spieler würfelt am Tisch und trägt die Augen ein; gerechnet wird wie auf dem Server. */
+/** Gewürfelt wird mit den Würfelknöpfen, eintippen lässt sich nichts; gerechnet wird wie auf dem Server. */
 export function Erschaffung({ spielerName, anlegen, abbrechen }: { spielerName: string; anlegen: (e: HeldEingabe) => void; abbrechen?: () => void }) {
   const [name, setName] = useState("");
   const [wuerfe, setWuerfe] = useState(LEER);
@@ -110,18 +110,12 @@ export function Erschaffung({ spielerName, anlegen, abbrechen }: { spielerName: 
       <fieldset>
         <legend>Eigenschaften: je ein W6, dazu kommen 7</legend>
         {EIGENSCHAFTEN.map((e) => (
-          <label key={e} className="zeile">
+          <div key={e} className="zeile">
             <span>{EIGENSCHAFT_NAMEN[e]}</span>
-            <input
-              className="wuerfel"
-              inputMode="numeric"
-              placeholder="W6"
-              value={wuerfe[e]}
-              onChange={(ev) => setWuerfe({ ...wuerfe, [e]: ev.target.value.replace(/[^1-6]/g, "").slice(-1) })}
-            />
+            <output className="wuerfel">{wuerfe[e] || "–"}</output>
             <W6Knopf fuer={EIGENSCHAFT_NAMEN[e]} wuerfeln={() => wuerfle(e)} />
             <b className="wert">{w6(wuerfe[e]) !== undefined ? werte[e] : "–"}</b>
-          </label>
+          </div>
         ))}
       </fieldset>
 
@@ -148,13 +142,7 @@ export function Erschaffung({ spielerName, anlegen, abbrechen }: { spielerName: 
         <legend>Ausrüstung</legend>
         <label className="zeile">
           <span>Startkapital: W6</span>
-          <input
-            className="wuerfel"
-            inputMode="numeric"
-            placeholder="W6"
-            value={geld}
-            onChange={(e) => setGeld(e.target.value.replace(/[^1-6]/g, "").slice(-1))}
-          />
+          <output className="wuerfel">{geld || "–"}</output>
           <W6Knopf fuer="Startkapital" wuerfeln={() => wuerfle("geld")} />
           <b className="wert">{kapital ?? "–"}</b>
         </label>

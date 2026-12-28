@@ -4,7 +4,6 @@ import { EIGENSCHAFTEN, type Ereignis, type Figur, type Heldentyp } from "../../
 import type { GruppenEintrag, LeitungSicht, OffeneAnforderung, Sicht, SpielerSicht } from "../../src/spiel/spiel.js";
 import { waffenwerte } from "../../src/regeln/waffen.js";
 import type { Schlusstafel } from "../../src/spiel/schluss.js";
-import { parseWurf, wurfBereich } from "../../src/regeln/wuerfel.js";
 import { bogenhinweise } from "../../src/regeln/bogen.js";
 import { KILO_JE_UNZE, lastfolgen, type Last } from "../../src/regeln/last.js";
 import type { Markt } from "../../src/regeln/markt.js";
@@ -274,9 +273,9 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
           a.symbol ? (
             <Symbolkarte key={a.id} a={a} wuerfeln={() => v.sende({ typ: "wuerfle_fuer_mich", anforderungId: a.id })} />
           ) : a.kampf ? (
-            <Kampfkarte key={a.id} a={a} wuerfeln={() => v.sende({ typ: "wuerfle_fuer_mich", anforderungId: a.id })} eintragen={(w) => v.sende({ typ: "kampfwurf", anforderungId: a.id, ...w })} />
+            <Kampfkarte key={a.id} a={a} wuerfeln={() => v.sende({ typ: "wuerfle_fuer_mich", anforderungId: a.id })} />
           ) : (
-            <Wurfkarte key={`${a.id}-${a.wuerfel}`} a={a} wuerfeln={() => v.sende({ typ: "wuerfle_fuer_mich", anforderungId: a.id })} eintragen={(ergebnis) => v.sende({ typ: "wurf", anforderungId: a.id, ergebnis })} />
+            <Wurfkarte key={`${a.id}-${a.wuerfel}`} a={a} wuerfeln={() => v.sende({ typ: "wuerfle_fuer_mich", anforderungId: a.id })} />
           ),
         )}
         {reiter === "geschehen" && <Wartestand v={v} sicht={sicht} />}
@@ -351,19 +350,18 @@ function Wartestand({ v, sicht }: { v: Verbindung; sicht: Sicht }) {
 /** Lässt den Server würfeln. Das Ergebnis zählt sofort, ein zweiter Versuch ist nicht möglich. */
 function Wuerfelknopf({ wuerfeln }: { wuerfeln: () => void }) {
   return (
-    <button type="button" className="wuerfelknopf" title="Für mich würfeln, das Ergebnis zählt sofort" aria-label="Für mich würfeln, das Ergebnis zählt sofort"
+    <button type="button" className="haupt" autoFocus
       onClick={() => {
         gibTonFrei();
         wuerfelklang();
         wuerfeln();
       }}
     >
-      🎲
+      🎲 Würfeln
     </button>
   );
 }
 
-/** Würfelkarte für eine ganze Kampfrunde: alle Würfel auf einmal, nur die Augen. */
 /** Vor dem Aufbruch kaufen und verkaufen; Gesperrtes bleibt sichtbar, damit klar ist, warum. */
 function Marktstand({ markt, silbertaler, handeln }: { markt: Markt; silbertaler: number; handeln: (was: "kaufen" | "verkaufen", name: string) => void }) {
   const gruppen = [
@@ -406,99 +404,35 @@ function Marktstand({ markt, silbertaler, handeln }: { markt: Markt; silbertaler
   );
 }
 
-function Kampfkarte({ a, eintragen, wuerfeln }: { a: OffeneAnforderung; wuerfeln: () => void; eintragen: (w: { attacke?: number; parade?: number; trefferpunkte?: number }) => void }) {
+/** Würfelkarte für eine ganze Kampfrunde: Der Server würfelt alles auf einmal. */
+function Kampfkarte({ a, wuerfeln }: { a: OffeneAnforderung; wuerfeln: () => void }) {
   const k = a.kampf!;
-  const tp = k.trefferpunkte ? parseWurf(k.trefferpunkte) : undefined;
-  const felder = [
-    k.attacke && { name: "attacke" as const, titel: k.schuss ? "Schuss" : "Attacke", hinweis: "W20", max: 20, min: 1 },
-    k.parade && { name: "parade" as const, titel: "Parade", hinweis: "W20", max: 20, min: 1 },
-    tp && {
-      name: "trefferpunkte" as const,
-      titel: "Schaden",
-      hinweis: `${tp.anzahl > 1 ? tp.anzahl : ""}W${tp.seiten}`,
-      min: tp.anzahl,
-      max: tp.anzahl * tp.seiten,
-    },
-  ].filter((f) => !!f);
-  const [werte, setWerte] = useState<Record<string, string>>({});
-  const zahl = (n: string) => Number(werte[n]);
-  const gueltig = felder.every((f) => werte[f.name] && zahl(f.name) >= f.min && zahl(f.name) <= f.max);
+  const wuerfe = [k.attacke && (k.schuss ? "Schuss" : "Attacke"), k.parade && "Parade", k.trefferpunkte && `Schaden (${k.trefferpunkte})`].filter(Boolean);
   return (
-    <form
-      className="karte wurf"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (gueltig) eintragen(Object.fromEntries(felder.map((f) => [f.name, zahl(f.name)])));
-      }}
-    >
+    <div className="karte wurf">
       <p>
-        <b>Kampfrunde.</b> {k.ziel ? `Ziel: ${k.ziel}. ` : ""}Würfle alles auf einmal{k.waffe ? ` (${k.waffe})` : ""}.
+        <b>Kampfrunde.</b> {k.ziel ? `Ziel: ${k.ziel}. ` : ""}Ein Wurf für alles{k.waffe ? ` (${k.waffe})` : ""}.
       </p>
       {k.hinweise?.map((h) => <p key={h}>{h}</p>)}
-      <div className="zeile kampfwuerfe">
-        {felder.map((f, i) => (
-          <label key={f.name}>
-            {f.titel} <small>{f.hinweis}</small>
-            <input
-              className="wuerfel gross"
-              inputMode="numeric"
-              autoFocus={i === 0}
-              placeholder={`${f.min}–${f.max}`}
-              value={werte[f.name] ?? ""}
-              onChange={(e) => setWerte({ ...werte, [f.name]: e.target.value.replace(/\D/g, "").slice(0, 2) })}
-            />
-          </label>
-        ))}
+      <div className="zeile">
+        <span className="leise">{wuerfe.join(" · ")}</span>
         <Wuerfelknopf wuerfeln={wuerfeln} />
-        <button className="haupt" disabled={!gueltig}>
-          Eintragen
-        </button>
       </div>
-      {tp && tp.bonus !== 0 && <p className="leise">Beim Schaden nur die Augen eintragen, den Zuschlag der Waffe rechne ich dazu.</p>}
-    </form>
+    </div>
   );
 }
 
-function Wurfkarte({ a, eintragen, wuerfeln }: { a: OffeneAnforderung; wuerfeln: () => void; eintragen: (ergebnis: number) => void }) {
-  const [wert, setWert] = useState("");
-  // Eingetragen wird nur, was die Würfel zeigen; Zuschlag oder Abzug rechnet der Server.
-  const wurf = parseWurf(a.wuerfel);
-  const { min, max } = wurfBereich({ ...wurf, bonus: 0 });
-  const zahl = Number(wert);
-  const gueltig = wert !== "" && Number.isInteger(zahl) && zahl >= min && zahl <= max;
+function Wurfkarte({ a, wuerfeln }: { a: OffeneAnforderung; wuerfeln: () => void }) {
   return (
-    <form
-      className="karte wurf"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (gueltig) eintragen(zahl);
-      }}
-    >
+    <div className="karte wurf">
       <p>
         <b>Du bist dran.</b> {a.text}
       </p>
       <div className="zeile">
-        <input
-          className="wuerfel gross"
-          inputMode="numeric"
-          autoFocus
-          placeholder={`${min}–${max}`}
-          value={wert}
-          onChange={(e) => setWert(e.target.value.replace(/\D/g, "").slice(0, 3))}
-        />
+        <span className="leise">{a.wuerfel}</span>
         <Wuerfelknopf wuerfeln={wuerfeln} />
-        {wurf.bonus !== 0 && (
-          <span className="leise">
-            {wurf.bonus > 0 ? "+" : "−"} {Math.abs(wurf.bonus)}
-            {gueltig && <b className="summe"> = {zahl + wurf.bonus}</b>}
-          </span>
-        )}
-        <button className="haupt" disabled={!gueltig}>
-          Eintragen
-        </button>
       </div>
-      {wurf.bonus !== 0 && <p className="leise">Nur die Augen der Würfel eintragen, den Rest rechne ich dazu.</p>}
-    </form>
+    </div>
   );
 }
 
