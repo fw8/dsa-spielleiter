@@ -921,8 +921,8 @@ function Figurenbilder({ sicht, beiBild }: { sicht: Sicht; beiBild?: (adresse: s
   return (
     <ul className="figurenbilder">
       {figuren.map((f) => (
-        <li key={f.bild} className={f.besiegt ? "besiegt" : ""}>
-          <Bild adresse={f.bild} text={f.name} klasse="figur" beiBild={beiBild} />
+        <li key={f.name} className={f.besiegt ? "besiegt" : ""}>
+          {f.bild && <Bild adresse={f.bild} text={f.name} klasse="figur" beiBild={beiBild} />}
           <span>
             {f.name}
             {f.anzahl > 1 ? ` ×${f.anzahl}` : ""}

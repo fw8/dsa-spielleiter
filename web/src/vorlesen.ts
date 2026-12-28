@@ -6,6 +6,9 @@ import { gibTonFrei, tonKontext } from "./klang.js";
 import { beiMusiksperre, spieleMusik } from "./musik.js";
 import type { Verbindung } from "./verbindung.js";
 
+/** Pause zwischen zwei gesprochenen Sätzen. */
+const SATZPAUSE_MS = 400;
+
 /**
  * Liest Erzählungen satzweise vor. Gespielt wird über Web Audio (`klang.ts`), nicht über ein
  * <audio>-Element: Dessen Freigabe gilt in Safari nur dem einen Element und ging nach jeder Runde verloren,
@@ -74,7 +77,12 @@ export function useVorlesen(v: Verbindung, an = true) {
     q.buffer = puffer;
     q.connect(k.destination);
     q.onended = () => {
-      if (meinLauf === lauf.current) void weiter();
+      // Kurz Luft holen zwischen zwei Sätzen; die Stücke selbst enden ohne Pause.
+      const weiterWennDran = () => {
+        if (meinLauf === lauf.current) void weiter();
+      };
+      if (schlange.current.length) setTimeout(weiterWennDran, SATZPAUSE_MS);
+      else weiterWennDran();
     };
     quelle.current = q;
     setSatz(naechstes.satz);

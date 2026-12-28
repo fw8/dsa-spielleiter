@@ -279,6 +279,7 @@ details summary { cursor: pointer; padding: .5rem 0; }
 .auftritt img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: .5em; border: 2px solid var(--rand); background: #fff; box-shadow: 0 .3em 1em #000a; }
 .auftritt span { display: inline-block; margin-top: .25em; padding: .05em .5em; background: #000a; border-radius: .3em; }
 .auftritt .besiegt img { filter: grayscale(1) brightness(.45); }
+.auftritt .besiegt span, .figurenbilder .besiegt span { text-decoration: line-through; opacity: .6; }
 .grundriss { min-width: 0; min-height: 0; display: grid; place-items: center; padding: 3vh 2vw 25vh; background: var(--grund); border-left: 1px solid var(--rand); }
 .grundriss .plan { width: 100%; }
 .grundriss .plan svg { max-height: 54vh; }

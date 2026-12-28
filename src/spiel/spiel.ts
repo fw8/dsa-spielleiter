@@ -342,7 +342,8 @@ export interface BilderSicht {
   /** Adresse des Bildes je betretener Szene; ein eigenes Nachtbild steht unter `<id>-nacht`. */
   szenen: Record<string, string>;
   /** Figuren in der aktuellen Szene, je Vorlage ein Bild. */
-  figuren: { name: string; bild: string; anzahl: number; besiegt: boolean }[];
+  /** `bild` fehlt, wenn es zu dieser Figur keines gibt: Sie steht dann nur mit Namen da. */
+  figuren: { name: string; bild?: string; anzahl: number; besiegt: boolean }[];
 }
 export interface SpielerSicht extends SichtBasis {
   rolle: "spieler";
@@ -2758,11 +2759,11 @@ export class Spiel {
     );
     const figuren: BilderSicht["figuren"] = [];
     for (const vorlageId of new Set(hier.map((n) => n.vorlageId))) {
-      if (!this.bilder.has(`npc-${vorlageId}`)) continue;
       const gleiche = hier.filter((n) => n.vorlageId === vorlageId);
       figuren.push({
         name: this.vorlage(vorlageId).name,
-        bild: `/bilder/npc-${vorlageId}.png`,
+        // Bilder sind Beiwerk: Wer da ist, steht auch ohne Bild auf der Bühne.
+        ...(this.bilder.has(`npc-${vorlageId}`) ? { bild: `/bilder/npc-${vorlageId}.png` } : {}),
         anzahl: gleiche.length,
         besiegt: gleiche.every((n) => n.lebensenergie !== undefined && n.lebensenergie.aktuell <= 0),
       });

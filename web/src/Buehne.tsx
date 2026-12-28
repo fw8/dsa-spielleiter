@@ -37,7 +37,7 @@ function useEinblendung(sicht: TischSicht): Einblendung | undefined {
   const zettel = sicht.handzettel;
   useEffect(() => {
     const jetzt = new Map<string, Einblendung & { dauer: number }>();
-    for (const f of figuren ?? []) jetzt.set(`figur:${f.bild}`, { bild: f.bild, titel: f.name, dauer: 9000 });
+    for (const f of figuren ?? []) if (f.bild) jetzt.set(`figur:${f.bild}`, { bild: f.bild, titel: f.name, dauer: 9000 });
     for (const z of zettel) jetzt.set(`zettel:${z.id}`, { bild: z.bild, titel: z.titel, text: z.beschreibung, dauer: 20000 });
     const erstesMal = !bekannt.current;
     const alt = (bekannt.current ??= new Set());
@@ -227,8 +227,8 @@ export function Buehne({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
               {figuren.length > 0 && (
                 <ul className="auftritt">
                   {figuren.map((f) => (
-                    <li key={f.bild} className={f.besiegt ? "besiegt" : ""}>
-                      <img src={f.bild} alt="" />
+                    <li key={f.name} className={f.besiegt ? "besiegt" : ""}>
+                      {f.bild && <img src={f.bild} alt="" />}
                       <span>
                         {f.name}
                         {f.anzahl > 1 ? ` ×${f.anzahl}` : ""}
