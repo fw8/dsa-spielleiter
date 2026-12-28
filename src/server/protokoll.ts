@@ -19,7 +19,7 @@ export type VomServer =
   | { typ: "qr"; codes: QrCode[] }
   /**
    * Eine Erzählung liegt als Ton bereit: je Satz ein Stück unter /sprache/<ereignisId>/<n>, `saetze` ist der Wortlaut
-   * dazu (Untertitel). Nur an die Bühne. Kommt dieselbe Erzählung noch einmal, will jemand sie wieder hören.
+   * dazu (Untertitel). Nur an Ansichten, die vorlesen. Kommt dieselbe Erzählung noch einmal, will jemand sie wieder hören.
    */
   | { typ: "sprache"; ereignisId: number; saetze: string[] }
   | { typ: "hinweis"; text: string }
@@ -50,9 +50,9 @@ export type VomClient =
   | { typ: "kampfstil"; stil: "knapp" | "normal" | "episch" }
   /** Der Spielleiter macht weiter, ohne auf die Übrigen zu warten; darf jeder am Tisch. */
   | { typ: "nicht_warten" }
-  /** Bühne: ob sie Erzählungen gerade laut vorliest. */
+  /** Ob diese Ansicht Erzählungen gerade laut vorliest: die Bühne, oder ein Handy mit "Ton an diesem Gerät". */
   | { typ: "vorlesen"; an: boolean }
-  /** Bühne: alles bis zu dieser Erzählung ist vorgelesen oder abgebrochen. */
+  /** Alles bis zu dieser Erzählung ist an dieser Ansicht vorgelesen oder abgebrochen. */
   | { typ: "vorgelesen"; ereignisId: number }
   /**
    * Autopilot: Eine KI spielt den Helden weiter, solange der Spieler kurz weg ist. Der Spieler schaltet für sich
@@ -61,7 +61,7 @@ export type VomClient =
   | { typ: "autopilot"; an: boolean; spielerId?: string }
   /** Wie laut die Bühne die Hintergrundmusik spielt; darf jeder am Tisch. */
   | { typ: "musik"; stufe: "aus" | "leise" | "normal" }
-  /** Die Bühne soll eine Erzählung, die alle kennen, noch einmal vorlesen; darf jeder am Tisch. */
+  /** Eine Erzählung, die alle kennen, noch einmal hören: am eigenen Gerät, wenn es Ton hat, sonst auf der Bühne. */
   | { typ: "nochmal_vorlesen"; ereignisId: number }
   /** Zeigt (oder verbirgt) den Link eines Spielers als QR-Code auf der Bühne; ohne `spielerId` die Links aller. */
   | { typ: "qr_zeigen"; spielerId?: string; an: boolean }

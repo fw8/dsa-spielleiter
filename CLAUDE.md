@@ -206,13 +206,20 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   steht für sich, ohne Sitzung. Weg wie beim Spielleiter (`src/meister/vertreter.ts`): Claude Code, API oder bei der Attrappe "Ich folge den anderen";
   Modell `DSA_AUTOPILOT_MODELL` (Standard `claude-haiku-5-5`, etwa 2,5 s je Ansage). Ansagen stehen als "Name (Autopilot)" im Verlauf, der Spielleiter
   sieht es im Stand und an der Aussage und soll den Helden nicht allein vor Folgenreiches stellen. Die Bühne zeigt "Autopilot" am Helden.
-- Online (geplant, noch nicht gebaut; Entscheidung 28.12.2026): Zugang von außen über einen Tunnel zum Mac (Tailscale Funnel oder Cloudflare Tunnel),
-  kein eigener Server im Netz, weil Stimme und Claude-Code-Login auf dem Mac bleiben. Dafür nötig: Ton wahlweise am eigenen Handy, `DSA_BASIS_URL` für
-  Links und QR-Codes, ein Token auch für die Bühne (heute für jeden im Netz offen), längere Spieler-Token. Gespräch der Spieler über einen gewöhnlichen
-  Anruf daneben, nicht selbst bauen.
+- Online (seit 28.12.2026, Anleitung `docs/online.md`): Zugang von außen über einen Tunnel zum Mac (gewünscht Tailscale Funnel), kein eigener Server im
+  Netz, weil Stimme und Claude-Code-Login auf dem Mac bleiben. `DSA_BASIS_URL` bzw. `pnpm spiel <name> --online <adresse>` (oder `basisUrl` in
+  `spiele/<name>.json`) schaltet den Online-Betrieb ein (`online` in `erstelleServer`): Links und QR-Codes mit der öffentlichen Adresse, die Bühne braucht
+  dann ihren eigenen Token (`buehne` im Spielstand), und `/bilder`, `/sprache`, `/musik` gibt es nur mit dem Cookie, das die Seite beim Öffnen eines
+  gültigen Links setzt (Wert ist der Token, also mit dem Spieler entfernt). Ohne die Angabe bleibt im WLAN alles offen wie zuvor. Token haben 16 Bytes
+  (alte bleiben gültig), ein Ping alle 30 s hält Verbindungen durch den Tunnel offen und schließt tote.
+  Ton am eigenen Gerät: Am Handy im Reiter "Bühne" ("Ton an diesem Gerät", je Gerät in `localStorage`, ohne Angabe aus) spielt es Stimme und Musik
+  wie die Bühne (`web/src/vorlesen.ts`: `useVorlesen`, `useMusik`). `vorlesen`/`vorgelesen` nimmt der Server deshalb von jeder Ansicht; Würfelkarten
+  warten auf alle, die vorlesen, höchstens aber nach Textlänge (20 s plus 100 ms je Zeichen) statt fest zwei Minuten. "▶ vorlesen" spielt am eigenen
+  Gerät, wenn es Ton hat, sonst auf der Bühne. Gespräch der Spieler über einen gewöhnlichen Anruf daneben, nicht selbst bauen. Geprüft lokal im Browser
+  (WebKit), noch nicht über einen echten Tunnel; Funnel muss im Tailnet erst freigeschaltet sein. Zurückgestellt: Stimme kleiner als WAV.
 - Würfelkarten nach der Erzählung (seit 26.12.2026): Der Spielleiter fordert Würfe an, bevor er erzählt. `server.ts` zeigt Spielern und Tisch Karte
   und Verlaufszeile erst, wenn sein Zug zu Ende ist und jede Bühne mit freigegebenem Ton fertig gelesen hat (Nachrichten `vorlesen`,
-  `vorgelesen`; höchstens zwei Minuten). Die Leitung sieht sie sofort.
+  `vorgelesen`; höchstens so lange, wie der Text etwa dauert, siehe Online). Die Leitung sieht sie sofort.
 - Text vor einem Werkzeugaufruf gilt unter 25 Wörtern als Zwischenruf und wird nicht erzählt (`istZwischenruf` in `src/meister/meister.ts`).
 - Mehrere Attacken je Runde (seit 26.12.2026): `werte.attacken` und `werte.angriffe` (Arten mit eigenen Trefferpunkten, je Runde einmal) in
   `src/modell.ts`, nur eintragen, wo das Heft sie nennt. Pariert wird weiter höchstens einmal je Runde.

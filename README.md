@@ -21,6 +21,8 @@ Regelwerte und Abenteuer aus den Büchern sind **nicht** Teil dieses Repos, sieh
   Was für die ganze Runde gilt (weiter ohne zu warten, Erzählstufe im Kampf, noch einmal vorlesen),
   stellt jeder dort um.
 - **Leitung:** legt Spieler an, startet das Abenteuer und greift ein, wenn etwas hakt.
+- **Online:** Mitspieler von außen kommen über einen Tunnel zum eigenen Rechner dazu und hören den Meister am
+  eigenen Gerät; siehe [docs/online.md](docs/online.md).
 - **Autopilot:** Wer kurz weg muss, schaltet ihn am Handy ein (oder die Leitung für ihn). Eine KI spielt den
   Helden dann zurückhaltend im Sinn des Spielers weiter und würfelt für ihn, bis er zurück ist.
 

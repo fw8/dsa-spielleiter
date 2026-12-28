@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
@@ -19,14 +19,21 @@ interface Verbindung {
   ws: WebSocket;
   rolle: "spieler" | "tisch" | "leitung";
   spielerId?: string;
-  /** Nur Bühne: Sie liest Erzählungen laut vor. */
+  /** Diese Ansicht liest Erzählungen laut vor: die Bühne immer, ein Handy mit "Ton an diesem Gerät". */
   vorlesen?: boolean;
-  /** Nur Bühne: die jüngste Erzählung, die sie noch nicht zu Ende gelesen hat. */
-  liest?: { ereignisId: number; frist: NodeJS.Timeout };
+  /** Die jüngste Erzählung, die sie noch nicht zu Ende gelesen hat; `bis`: wann sie spätestens als gelesen gilt. */
+  liest?: { ereignisId: number; bis: number; frist: NodeJS.Timeout };
+  /** Hat seit dem letzten Ping geantwortet. */
+  lebt: boolean;
 }
 
-/** So lange hält eine Erzählung die Würfelkarten höchstens zurück, falls der Tisch ihr Ende nie meldet. */
-const VORLESEFRIST_MS = 120_000;
+// So lange hält eine Erzählung die Würfelkarten höchstens zurück, falls eine Ansicht ihr Ende nie meldet: nach der
+// Länge des Texts, damit ein hängendes Gerät in der Ferne den Tisch nicht minutenlang aufhält.
+const VORLESEFRIST_GRUND_MS = 20_000;
+const VORLESEFRIST_JE_ZEICHEN_MS = 100;
+const VORLESEFRIST_HOECHSTENS_MS = 300_000;
+/** Ein Tunnel trennt stille Verbindungen; der Ping hält sie offen und findet tote. */
+const PING_MS = 30_000;
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -47,8 +54,13 @@ export interface ServerTeile {
   vorleser?: Vorleser;
   /** Spricht für Spieler auf Autopilot; ohne Angabe schließt sich der Held nur an. */
   vertreter?: Vertreter;
-  /** Adresse, unter der die Handys den Server erreichen (für QR-Codes), z. B. http://192.168.1.5:3000 */
+  /** Adresse, unter der die Handys den Server erreichen (für Links und QR-Codes), z. B. http://192.168.1.5:3000 */
   basisUrl?: string;
+  /**
+   * Der Server ist aus dem Internet erreichbar (Tunnel): Dann braucht auch die Bühne einen Token, und Bilder, Stimme
+   * und Musik gibt es nur für Ansichten, die mit einem gültigen Link geöffnet wurden.
+   */
+  online?: boolean;
   /** Verzeichnis mit der gebauten Oberfläche. */
   webVerzeichnis: string;
   /** Verzeichnis mit den Bildern zum Abenteuer (`szene-<id>.png`, `npc-<id>.png`). */
@@ -59,18 +71,43 @@ export interface ServerTeile {
 
 /**
  * HTTP für die Oberfläche, WebSocket für das Spiel. Wer welchen Ausschnitt
- * sieht, entscheidet allein der Token im Link: Spieler, Leitung oder (ohne
- * Token) die Bühne, der gemeinsame Bildschirm.
+ * sieht, entscheidet allein der Token im Link: Spieler, Leitung oder die Bühne,
+ * der gemeinsame Bildschirm (im WLAN ohne Token, online mit eigenem).
  */
-export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vertreter = MITLAEUFER, basisUrl, webVerzeichnis, bilderVerzeichnis, musikVerzeichnis }: ServerTeile): {
+export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vertreter = MITLAEUFER, basisUrl, online = false, webVerzeichnis, bilderVerzeichnis, musikVerzeichnis }: ServerTeile): {
   server: Server;
   leitungToken: string;
+  /** Link der Bühne ab der Basisadresse: online mit Token, sonst "/". */
+  buehnenPfad: string;
 } {
-  let leitungToken = speicher.lies<string>("leitung");
-  if (!leitungToken) {
-    leitungToken = randomBytes(6).toString("hex");
-    speicher.schreibe("leitung", leitungToken);
-  }
+  const merke = (schluessel: string): string => {
+    let token = speicher.lies<string>(schluessel);
+    if (!token) {
+      token = neuerToken();
+      speicher.schreibe(schluessel, token);
+    }
+    return token;
+  };
+  const leitungToken = merke("leitung");
+  const buehnenToken = merke("buehne");
+  const buehnenPfad = online ? `/?t=${buehnenToken}` : "/";
+  /** Wem ein Token gehört; `undefined`: niemandem. Ohne Token ist man im WLAN die Bühne. */
+  const rolleVon = (token: string | null | undefined): { rolle: Verbindung["rolle"]; spielerId?: string } | undefined => {
+    if (!token) return online ? undefined : { rolle: "tisch" };
+    if (token === leitungToken) return { rolle: "leitung" };
+    if (token === buehnenToken) return { rolle: "tisch" };
+    const spieler = spiel.spielerMitToken(token);
+    return spieler ? { rolle: "spieler", spielerId: spieler.id } : undefined;
+  };
+  // Bilder, Stimme und Musik holt der Browser ohne den Token aus dem Link. Online weist er sich dafür mit einem
+  // Cookie aus, das er beim Öffnen eines gültigen Links bekommt. Der Name gehört zu diesem Spiel, damit sich
+  // mehrere Spiele unter derselben Adresse (andere Ports) nicht in die Quere kommen.
+  const cookieName = `dsa_${createHash("sha256").update(leitungToken).digest("hex").slice(0, 8)}`;
+  const hatZugang = (kopf: string | undefined): boolean => {
+    if (!online) return true;
+    const wert = (kopf ?? "").split(";").map((c) => c.trim().split("=")).find(([name]) => name === cookieName)?.[1];
+    return !!wert && !!rolleVon(wert);
+  };
 
   const musikwahl = new Musikwahl(musikVerzeichnis);
   const gemerkt = speicher.lies<Musikstufe>("musik");
@@ -78,7 +115,12 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
 
   const wurzel = resolve(webVerzeichnis);
   const server = createServer((req, res) => {
-    const pfad = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
+    const adresse = new URL(req.url ?? "/", "http://x");
+    const pfad = decodeURIComponent(adresse.pathname);
+    if (/^\/(sprache|musik|bilder)\//.test(pfad) && !hatZugang(req.headers.cookie)) {
+      res.writeHead(404).end();
+      return;
+    }
     const sprache = /^\/sprache\/(\d+)\/(\d+)$/.exec(pfad);
     if (sprache) {
       const ton = vorleser?.hole(Number(sprache[1]), Number(sprache[2]));
@@ -151,7 +193,16 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
       res.writeHead(503, { "content-type": "text/plain; charset=utf-8" }).end("Oberfläche fehlt: erst `pnpm build` ausführen.");
       return;
     }
-    res.writeHead(200, { "content-type": MIME[extname(datei)] ?? "application/octet-stream" });
+    const kopf: Record<string, string> = { "content-type": MIME[extname(datei)] ?? "application/octet-stream" };
+    if (extname(datei) === ".html") {
+      // Die Seite immer frisch holen: Nur so kommt online das Cookie mit, und nach einem neuen Build die neue Oberfläche.
+      kopf["cache-control"] = "no-store";
+      const token = adresse.searchParams.get("t");
+      if (online && token && rolleVon(token)) {
+        kopf["set-cookie"] = `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Lax${basisUrl?.startsWith("https:") ? "; Secure" : ""}`;
+      }
+    }
+    res.writeHead(200, kopf);
     createReadStream(datei).pipe(res);
   });
 
@@ -185,18 +236,19 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
     void autopilot.pruefe();
   };
 
-  /** Ob es eine Stimme gibt und ob gerade eine Bühne zuhört, die sie auch spielt. */
-  const sprachausgabe = (): Sicht["sprachausgabe"] =>
-    !vorleser ? "aus" : [...verbindungen].some((v) => v.rolle === "tisch" && v.vorlesen) ? "an" : "stumm";
+  /** Die Bühnen, die gerade laut vorlesen. */
+  const buehnenMitTon = () => [...verbindungen].filter((x) => x.rolle === "tisch" && x.vorlesen);
+  /** Ob es eine Stimme gibt und ob diese Ansicht sie hören kann: am eigenen Gerät oder über eine Bühne, die zuhört. */
+  const sprachausgabe = (v: Verbindung): Sicht["sprachausgabe"] => (!vorleser ? "aus" : v.vorlesen || buehnenMitTon().length ? "an" : "stumm");
   /** Was Spiel und Regeln nicht kennen: ob gesprochen wird und welche Musik zur Lage läuft. */
-  const drumherum = () => ({
-    sprachausgabe: sprachausgabe(),
+  const drumherum = (v: Verbindung) => ({
+    sprachausgabe: sprachausgabe(v),
     musik: musikwahl.gibtEs ? { stueck: musikwahl.waehle(spiel.musikwunsch()), stufe: musikstufe } : undefined,
   });
   const sicht = (v: Verbindung): Sicht => {
-    if (v.rolle === "leitung") return { ...spiel.leitungSicht(), ...drumherum() };
+    if (v.rolle === "leitung") return { ...spiel.leitungSicht(), ...drumherum(v), links: { basis: basisUrl ?? "", buehne: `${basisUrl ?? ""}${buehnenPfad}` } };
     const s = v.rolle === "spieler" && v.spielerId ? spiel.spielerSicht(v.spielerId) : spiel.tischSicht();
-    return { ...s, ...drumherum(), ...(zurueckgehalten.length ? { anforderungen: [] } : {}) };
+    return { ...s, ...drumherum(v), ...(zurueckgehalten.length ? { anforderungen: [] } : {}) };
   };
   const sendeSichten = () => {
     for (const v of verbindungen) sende(v, { typ: "sicht", sicht: sicht(v) });
@@ -219,15 +271,17 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
     const zurueck = e.art === "anforderung" && kartenZurueck();
     if (zurueck) zurueckgehalten.push(e);
     for (const v of verbindungen) if (sichtbar(e, v.spielerId) && (!zurueck || v.rolle === "leitung")) sende(v, { typ: "ereignis", ereignis: e });
-    // Vorgelesen wird nur, was alle hören dürfen, und nur auf der Bühne.
+    // Vorgelesen wird nur, was alle hören dürfen: auf der Bühne und an jedem Handy mit eigenem Ton.
     if (vorleser && e.art === "erzaehlung" && e.sichtbarFuer === "alle") {
       const saetze = vorleser.bereite(e.id, e.text);
+      const dauer = saetze.join(" ").length * VORLESEFRIST_JE_ZEICHEN_MS;
       for (const v of verbindungen) {
-        if (v.rolle !== "tisch") continue;
-        if (v.vorlesen) {
-          clearTimeout(v.liest?.frist);
-          v.liest = { ereignisId: e.id, frist: setTimeout(() => fertigGelesen(v), VORLESEFRIST_MS).unref() };
-        }
+        if (!v.vorlesen) continue;
+        // Liest die Ansicht noch an einer früheren Erzählung, kommt die neue hinten dran.
+        const jetzt = Date.now();
+        const bis = Math.min(jetzt + VORLESEFRIST_HOECHSTENS_MS, (v.liest ? Math.max(jetzt, v.liest.bis) : jetzt + VORLESEFRIST_GRUND_MS) + dauer);
+        clearTimeout(v.liest?.frist);
+        v.liest = { ereignisId: e.id, bis, frist: setTimeout(() => fertigGelesen(v), bis - jetzt).unref() };
         sende(v, { typ: "sprache", ereignisId: e.id, saetze });
       }
     }
@@ -251,13 +305,12 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
 
   const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 64 * 1024 });
   wss.on("connection", (ws, req) => {
-    const token = new URL(req.url ?? "/", "http://x").searchParams.get("t");
-    const spieler = token ? spiel.spielerMitToken(token) : undefined;
-    if (token && token !== leitungToken && !spieler) {
+    const wer = rolleVon(new URL(req.url ?? "/", "http://x").searchParams.get("t"));
+    if (!wer) {
       ws.close(4001, "Unbekannter Link");
       return;
     }
-    const v: Verbindung = { ws, rolle: spieler ? "spieler" : token ? "leitung" : "tisch", spielerId: spieler?.id };
+    const v: Verbindung = { ws, ...wer, lebt: true };
     verbindungen.add(v);
     const getrennt = () => {
       if (!verbindungen.delete(v)) return;
@@ -267,6 +320,7 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
     };
     ws.on("close", getrennt);
     ws.on("error", getrennt);
+    ws.on("pong", () => (v.lebt = true));
     sende(v, { typ: "regelwerk", regelwerk: regelwerk() });
     sende(v, { typ: "sicht", sicht: sicht(v) });
     sende(v, { typ: "verlauf", ereignisse: spiel.ereignisseFuer(v.spielerId).filter((e) => v.rolle === "leitung" || !zurueckgehalten.some((z) => z.id === e.id)) });
@@ -297,25 +351,25 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
       speicher.schreibe("musik", musikstufe);
       return sendeSichten();
     }
-    if (n.typ === "vorlesen" && v.rolle === "tisch") {
-      const vorher = sprachausgabe();
+    if (n.typ === "vorlesen") {
+      if (!!v.vorlesen === (n.an === true)) return;
       v.vorlesen = n.an === true;
       if (!v.vorlesen) fertigGelesen(v);
-      if (sprachausgabe() !== vorher) sendeSichten();
-      return;
+      return sendeSichten();
     }
     if (n.typ === "nochmal_vorlesen" && v.rolle !== "tisch") {
       const id = ganzzahl(n.ereignisId);
       const e = spiel.ereignisseFuer().find((x) => x.id === id);
       if (!vorleser || !e || e.art !== "erzaehlung") throw new Error("Das lässt sich nicht vorlesen.");
-      const buehnen = [...verbindungen].filter((x) => x.rolle === "tisch" && x.vorlesen);
-      if (!buehnen.length) throw new Error("Gerade hört keine Bühne mit Ton zu.");
+      // Wer den Ton am eigenen Gerät hat, hört es dort noch einmal; sonst liest die Bühne für alle.
+      const ziele = v.vorlesen ? [v] : buehnenMitTon();
+      if (!ziele.length) throw new Error("Gerade hört keine Bühne mit Ton zu.");
       const saetze = vorleser.saetzeVon(id) ?? vorleser.bereite(id, e.text);
       // Würfelkarten hält eine Wiederholung nicht zurück.
-      for (const x of buehnen) sende(x, { typ: "sprache", ereignisId: id, saetze });
+      for (const x of ziele) sende(x, { typ: "sprache", ereignisId: id, saetze });
       return;
     }
-    if (n.typ === "vorgelesen" && v.rolle === "tisch") {
+    if (n.typ === "vorgelesen") {
       // Eine Meldung zu einer früheren Erzählung kann die nächste überholt haben.
       if (v.liest && ganzzahl(n.ereignisId) >= v.liest.ereignisId) fertigGelesen(v);
       return;
@@ -345,7 +399,7 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
           return spiel.wurfEintragen(v.spielerId, ganzzahl(n.anforderungId), ganzzahl(n.ergebnis));
         case "wuerfle_fuer_mich":
           spiel.wuerfleFuer(v.spielerId, ganzzahl(n.anforderungId));
-          for (const x of verbindungen) if (x.rolle === "tisch") sende(x, { typ: "wuerfelklang" });
+          for (const x of verbindungen) if (x.rolle === "tisch" || (x.vorlesen && x !== v)) sende(x, { typ: "wuerfelklang" });
           return;
         case "kampfwurf": {
           const oder = (x: unknown) => (x === undefined || x === null ? undefined : ganzzahl(x));
@@ -406,7 +460,27 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
     throw new Error("Das ist in dieser Ansicht nicht erlaubt.");
   }
 
-  return { server, leitungToken };
+  // Wer auf den letzten Ping nicht geantwortet hat, ist weg (Funkloch, zugeklapptes Gerät): Die Verbindung schließt,
+  // und eine Erzählung, die dort noch "gelesen" wird, hält niemanden mehr auf.
+  const ping = setInterval(() => {
+    for (const v of verbindungen) {
+      if (!v.lebt) {
+        v.ws.terminate();
+        continue;
+      }
+      v.lebt = false;
+      v.ws.ping();
+    }
+  }, PING_MS);
+  ping.unref();
+  server.on("close", () => clearInterval(ping));
+
+  return { server, leitungToken, buehnenPfad };
+}
+
+/** 128 Bit: Der Link ist der einzige Schlüssel, online darf er sich nicht erraten lassen. */
+export function neuerToken(): string {
+  return randomBytes(16).toString("hex");
 }
 
 function text(wert: unknown, hoechstens: number): string {

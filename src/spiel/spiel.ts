@@ -296,11 +296,11 @@ interface SichtBasis {
   /** Hier wurde gekämpft, und von den Gegnern steht noch jemand. */
   imKampf: boolean;
   /**
-   * Trägt der Server ein, nicht das Spiel: "aus" ohne Stimme, "stumm" solange keine Bühne zuhört, die sie spielt.
-   * Fehlt bei Sichten, die nicht über den Server gehen.
+   * Trägt der Server ein, nicht das Spiel: "aus" ohne Stimme, "stumm" solange weder eine Bühne zuhört, die sie spielt,
+   * noch diese Ansicht selbst. Fehlt bei Sichten, die nicht über den Server gehen.
    */
   sprachausgabe?: "aus" | "stumm" | "an";
-  /** Trägt der Server ein, wenn es Musik gibt: das Stück zur Lage (unter /musik/<stueck>) und wie laut die Bühne es spielt. */
+  /** Trägt der Server ein, wenn es Musik gibt: das Stück zur Lage (unter /musik/<stueck>) und wie laut es gespielt wird. */
   musik?: { stueck?: string; stufe: "aus" | "leise" | "normal" };
 }
 
@@ -329,6 +329,8 @@ export interface TischSicht extends SichtBasis {
 export interface LeitungSicht extends SichtBasis {
   rolle: "leitung";
   spieler: { id: string; name: string; token: string; held?: string; autopilot?: boolean }[];
+  /** Trägt der Server ein: die Adresse, unter der die Runde ihn erreicht, und der Link der Bühne (online mit Token). */
+  links?: { basis: string; buehne: string };
 }
 export type Sicht = SpielerSicht | TischSicht | LeitungSicht;
 
@@ -473,7 +475,7 @@ export class Spiel {
   spielerAnlegen(name: string): Spieler {
     name = name.trim();
     if (!name) throw new Error("Der Spieler braucht einen Namen.");
-    const spieler = { id: `spieler_${++this.stand.zaehler}`, name, token: randomBytes(6).toString("hex") };
+    const spieler = { id: `spieler_${++this.stand.zaehler}`, name, token: randomBytes(16).toString("hex") };
     this.stand.spieler.push(spieler);
     this.speichere();
     return spieler;

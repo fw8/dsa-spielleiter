@@ -12,6 +12,8 @@ export interface Spieleintrag {
   bilder?: string;
   port: number;
   meister: string;
+  /** Öffentliche Adresse, wenn dieses Spiel immer über einen Tunnel läuft (siehe docs/online.md); sonst je Start mit --online. */
+  basisUrl?: string;
 }
 
 export interface Wunsch {
@@ -20,6 +22,8 @@ export interface Wunsch {
   bilder?: string;
   port?: string;
   meister?: string;
+  /** Gilt nur für diesen Start und wird nicht gemerkt. */
+  online?: string;
 }
 
 export class Spiele {

@@ -15,6 +15,7 @@ import { EIGENSCHAFT_NAMEN, TYP_NAMEN, ZUSTAND_NAMEN } from "./namen.js";
 import { Buehne } from "./Buehne.js";
 import { gibTonFrei, wuerfelklang } from "./klang.js";
 import { useVerbindung, type Verbindung } from "./verbindung.js";
+import { useEigenerTon, useMusik, useVorlesen } from "./vorlesen.js";
 
 export function App() {
   const v = useVerbindung();
@@ -49,6 +50,11 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
   const [text, setText] = useState("");
   const eingabe = useRef<HTMLTextAreaElement>(null);
   const bildschau = useBildschau();
+  // Wer nicht am Tisch sitzt, hört Meister und Musik am eigenen Gerät.
+  const [eigenerTon, setEigenerTon] = useEigenerTon();
+  const vorlesen = useVorlesen(v, eigenerTon);
+  useMusik(sicht.musik, vorlesen.spricht, eigenerTon);
+  const mitTon = (!!sicht.sprachausgabe && sicht.sprachausgabe !== "aus") || !!sicht.musik;
   const figur = sicht.figur;
   // Der alte Held beim Öffnen des Formulars: Es bleibt offen, bis der Server einen neuen geliefert hat.
   const [ersetze, setErsetze] = useState<string>();
@@ -68,7 +74,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
   };
   const meine = sicht.reaktionen.find((x) => x.figurId === figur.id)?.art;
   // Der Reiter "Bühne" lohnt nur, wenn dort etwas zu stellen ist.
-  const mitBuehne = sicht.phase === "spiel" || !!sicht.musik;
+  const mitBuehne = sicht.phase === "spiel" || mitTon;
 
   return (
     <main className="spieler">
@@ -144,8 +150,8 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
             <>
               <h3>Musik</h3>
               <div className="zeile">
-                <span>Lautstärke auf der Bühne</span>
-                <div className="stufen" role="group" aria-label="Hintergrundmusik auf der Bühne">
+                <span>Lautstärke für alle</span>
+                <div className="stufen" role="group" aria-label="Lautstärke der Hintergrundmusik, auf der Bühne und an jedem Gerät mit Ton">
                   {(["aus", "leise", "normal"] as const).map((stufe) => (
                     <button key={stufe} className={sicht.musik?.stufe === stufe ? "aktiv" : ""} aria-pressed={sicht.musik?.stufe === stufe} onClick={() => v.sende({ typ: "musik", stufe })}>
                       {stufe}
@@ -153,6 +159,16 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
                   ))}
                 </div>
               </div>
+            </>
+          )}
+          {mitTon && (
+            <>
+              <h3>Nicht am Tisch?</h3>
+              <p className="leise">Dann spielt dieses Gerät die Stimme des Meisters und die Musik selbst. Am Tisch mit Bühne besser aus lassen, sonst hallt es.</p>
+              <button className={eigenerTon ? "aktiv" : ""} aria-pressed={eigenerTon} onClick={() => setEigenerTon(!eigenerTon)}>
+                {eigenerTon ? "Ton an diesem Gerät ausschalten" : "Ton an diesem Gerät einschalten"}
+              </button>
+              {eigenerTon && !vorlesen.frei && <p className="leise">Der Browser hält den Ton noch zurück: einmal irgendwo tippen.</p>}
             </>
           )}
           {sicht.sprachausgabe === "an" && <p className="leise">Noch einmal hören: „▶ vorlesen“ an der Erzählung unter „Geschehen“.</p>}
@@ -718,7 +734,7 @@ function Eintrag({
         <p className="erzaehlung">
           {e.text}
           {vorlesen && e.sichtbarFuer === "alle" && (
-            <button className="nochmal" title="Die Bühne liest diesen Text noch einmal vor" aria-label="Diesen Text noch einmal vorlesen lassen" onClick={() => vorlesen(e.id)}>
+            <button className="nochmal" title="Diesen Text noch einmal vorlesen: am eigenen Gerät, wenn es Ton hat, sonst auf der Bühne" aria-label="Diesen Text noch einmal vorlesen lassen" onClick={() => vorlesen(e.id)}>
               ▶ vorlesen
             </button>
           )}
@@ -930,7 +946,10 @@ function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
   const [name, setName] = useState("");
   const bildschau = useBildschau();
   const [kopiert, setKopiert] = useState("");
-  const link = (token: string) => `${location.origin}/?t=${token}`;
+  // Die Adresse, unter der die Runde den Server erreicht (online die öffentliche), nicht die, unter der die Leitung ihn gerade offen hat.
+  const basis = sicht.links?.basis || location.origin;
+  const link = (token: string) => `${basis}/?t=${token}`;
+  const buehne = sicht.links?.basis ? sicht.links.buehne : `${location.origin}/`;
   const bereit = sicht.spieler.some((s) => s.held);
 
   return (
@@ -1005,6 +1024,22 @@ function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
             <input value={name} placeholder="Name des Spielers" maxLength={40} onChange={(e) => setName(e.target.value)} />
             <button disabled={!name.trim()}>Spieler anlegen</button>
           </form>
+          <div className="zeile">
+            <span className="leise">
+              Bühne für den Fernseher, oder als zweiter Bildschirm für Mitspieler in der Ferne:{" "}
+              <a className="link" href={buehne} target="_blank" rel="noreferrer">
+                {buehne}
+              </a>
+            </span>
+            <button
+              onClick={() => {
+                void navigator.clipboard?.writeText(buehne);
+                setKopiert("buehne");
+              }}
+            >
+              {kopiert === "buehne" ? "Kopiert" : "Link kopieren"}
+            </button>
+          </div>
           {sicht.spieler.length > 0 && (
             <div className="zeile">
               <span className="leise">Zum Einchecken: Die Bühne zeigt die Codes aller, die ihr Handy noch nicht verbunden haben.</span>

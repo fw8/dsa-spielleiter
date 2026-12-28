@@ -68,7 +68,10 @@ const adressen = Object.values(networkInterfaces())
   .flat()
   .filter((n) => n && n.family === "IPv4" && !n.internal)
   .map((n) => n!.address);
-const basis = `http://${adressen[0] ?? "localhost"}:${port}`;
+// Online über einen Tunnel zum Mac (Tailscale Funnel, Cloudflare Tunnel): DSA_BASIS_URL nennt die Adresse, unter der
+// der Server von außen zu erreichen ist. Dann gelten alle Links dafür, und ohne gültigen Link gibt es nichts zu sehen.
+const oeffentlich = oeffentlicheAdresse(process.env.DSA_BASIS_URL);
+const basis = oeffentlich ?? `http://${adressen[0] ?? "localhost"}:${port}`;
 
 // Bilder zum Abenteuer liegen wie das übrige Material nur lokal: szene-<szeneId>.png npc-<vorlageId>.png, zettel-<id>.png.
 const bilderVerzeichnis = process.env.DSA_BILDER ?? join(wurzel, "material", "bilder", abenteuer.id);
@@ -81,14 +84,27 @@ spiel.setzeBilder(bilder);
 const musikVerzeichnis = process.env.DSA_MUSIK ?? join(wurzel, "material", "musik");
 const stimmungen = [...musikstuecke(musikVerzeichnis).keys()];
 
-const { server, leitungToken } = erstelleServer({ spiel, runde, meister, speicher, vorleser, vertreter, basisUrl: basis, webVerzeichnis: join(wurzel, "web", "dist"), bilderVerzeichnis, musikVerzeichnis });
+const { server, leitungToken, buehnenPfad } = erstelleServer({
+  spiel,
+  runde,
+  meister,
+  speicher,
+  vorleser,
+  vertreter,
+  basisUrl: basis,
+  online: !!oeffentlich,
+  webVerzeichnis: join(wurzel, "web", "dist"),
+  bilderVerzeichnis,
+  musikVerzeichnis,
+});
 
 server.listen(port, "0.0.0.0", () => {
   console.log(`Abenteuer: ${abenteuer.titel}`);
   if (hausregel.length || process.env.DSA_HAUSREGEL) console.log(`Hausregel in diesem Spielstand: ${hausregel.join(", ") || "aus (steht seit Spielbeginn fest)"}`);
   console.log(`Spielleiter: ${{ api: "Claude-API", "claude-code": "lokales Claude Code", attrappe: "Attrappe, kein Sprachmodell" }[weg]}`);
+  if (oeffentlich) console.log(`Online: von außen erreichbar unter ${oeffentlich} (Tunnel auf Port ${port}); ohne gültigen Link gibt es nichts zu sehen.`);
   console.log(`Leitung (Spieler anlegen, starten): ${basis}/?t=${leitungToken}`);
-  console.log(`Bühne (Fernseher, ohne Bedienung):  ${basis}/`);
+  console.log(`Bühne (Fernseher, ohne Bedienung):  ${basis}${buehnenPfad}`);
   console.log(bilder.length > 0 ? `Bilder: ${bilder.length} aus ${bilderVerzeichnis}` : "Bilder: keine");
   console.log(stimmungen.length ? `Musik: ${stimmungen.join(", ")} aus ${musikVerzeichnis}` : "Musik: keine");
   if (!vorleser) console.log("Sprachausgabe: aus");
@@ -100,3 +116,16 @@ server.listen(port, "0.0.0.0", () => {
   // Ein unterbrochener Zug wird nach dem Neustart fortgesetzt.
   void runde.anstossen();
 });
+
+/** Nur Protokoll und Rechner zählen; ein Pfad oder ein Schrägstrich am Ende fällt weg. */
+function oeffentlicheAdresse(angabe: string | undefined): string | undefined {
+  if (!angabe?.trim()) return undefined;
+  let adresse: URL;
+  try {
+    adresse = new URL(angabe.trim());
+  } catch {
+    throw new Error(`DSA_BASIS_URL ist keine Adresse: ${angabe} (erwartet etwa https://mein-mac.beispiel.ts.net)`);
+  }
+  if (!["http:", "https:"].includes(adresse.protocol)) throw new Error(`DSA_BASIS_URL muss mit http:// oder https:// beginnen: ${angabe}`);
+  return adresse.origin;
+}
