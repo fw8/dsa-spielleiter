@@ -157,7 +157,7 @@ type Nachricht = { session_id?: string } & (
 );
 
 /** Das installierte `claude`; fehlt es, nimmt das SDK sein mitgeliefertes. */
-function findeClaude(): string | undefined {
+export function findeClaude(): string | undefined {
   try {
     return execFileSync("which", ["claude"], { encoding: "utf8" }).trim() || undefined;
   } catch {

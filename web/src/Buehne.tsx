@@ -5,7 +5,7 @@ import type { GruppenEintrag, TischSicht } from "../../src/spiel/spiel.js";
 import { lebensfarbe, ortsbild, Schluss } from "./App.js";
 import { Plan } from "./Plan.js";
 import { gibTonFrei, tonKontext } from "./klang.js";
-import { spieleMusik } from "./musik.js";
+import { beiMusiksperre, spieleMusik } from "./musik.js";
 import { TYP_NAMEN, ZUSTAND_NAMEN } from "./namen.js";
 import type { Verbindung } from "./verbindung.js";
 
@@ -206,6 +206,7 @@ function Held({ g, sicht }: { g: GruppenEintrag; sicht: TischSicht }) {
         <span>
           {TYP_NAMEN[g.heldentyp as Heldentyp]} · {g.spieler}
         </span>
+        {g.autopilot && <em>Autopilot</em>}
       </div>
       <Topf name="LE" topf={g.lebensenergie} farbe={lebensfarbe(g.lebensenergie)} />
       {g.astralenergie && <Topf name="AE" topf={g.astralenergie} farbe="var(--blau)" />}
@@ -231,7 +232,15 @@ export function Buehne({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
   const musik = sicht.musik?.stufe !== "aus" ? sicht.musik?.stueck : undefined;
   const musikpegel = (sicht.musik?.stufe === "leise" ? 0.2 : 0.5) * (vorlesen.spricht ? 0.3 : 1);
   useEffect(() => spieleMusik(musik, musikpegel), [musik, musikpegel]);
-  useEffect(() => () => spieleMusik(undefined, 0), []);
+  // Lehnt der Browser die Musik ab, obwohl der Tonausgang läuft, hilft nur ein Tipp auf die Bühne: Das muss dastehen.
+  const [musiksperre, setMusiksperre] = useState(false);
+  useEffect(() => {
+    beiMusiksperre(setMusiksperre);
+    return () => {
+      beiMusiksperre(undefined);
+      spieleMusik(undefined, 0);
+    };
+  }, []);
 
   const stimme = sicht.sprachausgabe !== undefined && sicht.sprachausgabe !== "aus";
   const hoert = stimme && vorlesen.frei;
@@ -341,7 +350,9 @@ export function Buehne({ v, sicht }: { v: Verbindung; sicht: TischSicht }) {
             <span>{untertitel.text}</span>
           </p>
         )}
-        {(stimme || musik) && !vorlesen.frei && !tafel && <p className="tonhinweis">{stimme ? "Einmal OK drücken oder tippen, dann spricht der Meister." : "Einmal OK drücken oder tippen, dann spielt die Musik."}</p>}
+        {(((stimme || musik) && !vorlesen.frei) || (musik && musiksperre)) && !tafel && (
+          <p className="tonhinweis">{stimme && !vorlesen.frei ? "Einmal OK drücken oder tippen, dann spricht der Meister." : "Einmal OK drücken oder tippen, dann spielt die Musik."}</p>
+        )}
       </section>
 
       <footer className="helden">

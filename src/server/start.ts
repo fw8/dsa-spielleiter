@@ -14,6 +14,8 @@ import { bindeAnAbenteuer } from "../spiel/zuordnung.js";
 import { existsSync, readdirSync } from "node:fs";
 import { ladeAussprache, starteSprachserver, Vorleser } from "../sprache/vorleser.js";
 import { musikstuecke } from "./musik.js";
+import { ApiVertreter, ClaudeCodeVertreter } from "../meister/vertreter.js";
+import { MITLAEUFER } from "../spiel/autopilot.js";
 import { erstelleServer } from "./server.js";
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -40,6 +42,8 @@ const meister =
     ? new ClaudeCodeMeister(abenteuer, spiel, speicher)
     : new Meister(abenteuer, spiel, speicher, weg === "attrappe" ? new AttrappenLlm() : new AnthropicLlm());
 const runde = new Runde(spiel, meister);
+// Wer für Spieler auf Autopilot spricht, erreicht das Modell auf demselben Weg wie der Spielleiter (DSA_AUTOPILOT_MODELL).
+const vertreter = weg === "claude-code" ? new ClaudeCodeVertreter() : weg === "api" ? new ApiVertreter() : MITLAEUFER;
 
 // Sprachausgabe: lokal über sprache/sprachserver.py (mlx-audio, Voxtral). DSA_SPRACHE_PYTHON nennt
 // ein Python mit mlx-audio; ohne diese Angabe bleibt die Sprache aus. DSA_SPRACHE=aus schaltet sie ab,
@@ -77,7 +81,7 @@ spiel.setzeBilder(bilder);
 const musikVerzeichnis = process.env.DSA_MUSIK ?? join(wurzel, "material", "musik");
 const stimmungen = [...musikstuecke(musikVerzeichnis).keys()];
 
-const { server, leitungToken } = erstelleServer({ spiel, runde, meister, speicher, vorleser, basisUrl: basis, webVerzeichnis: join(wurzel, "web", "dist"), bilderVerzeichnis, musikVerzeichnis });
+const { server, leitungToken } = erstelleServer({ spiel, runde, meister, speicher, vorleser, vertreter, basisUrl: basis, webVerzeichnis: join(wurzel, "web", "dist"), bilderVerzeichnis, musikVerzeichnis });
 
 server.listen(port, "0.0.0.0", () => {
   console.log(`Abenteuer: ${abenteuer.titel}`);

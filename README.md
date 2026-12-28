@@ -21,6 +21,8 @@ Regelwerte und Abenteuer aus den Büchern sind **nicht** Teil dieses Repos, sieh
   Was für die ganze Runde gilt (weiter ohne zu warten, Erzählstufe im Kampf, noch einmal vorlesen),
   stellt jeder dort um.
 - **Leitung:** legt Spieler an, startet das Abenteuer und greift ein, wenn etwas hakt.
+- **Autopilot:** Wer kurz weg muss, schaltet ihn am Handy ein (oder die Leitung für ihn). Eine KI spielt den
+  Helden dann zurückhaltend im Sinn des Spielers weiter und würfelt für ihn, bis er zurück ist.
 
 Die Spieler schreiben, was ihre Helden tun. Verlangt der Spielleiter einen Wurf, erscheint
 am Handy eine Würfelkarte: würfeln, Augen eintippen, fertig. Wer keine Würfel zur Hand hat,

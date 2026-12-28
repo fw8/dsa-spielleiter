@@ -200,6 +200,8 @@ interface Stand {
   reaktionen?: Record<string, "gesagt" | "keine">;
   /** Der nächste Zug beginnt, ohne auf die übrigen Spieler zu warten. */
   freigabe?: boolean;
+  /** Spieler, die gerade nicht am Tisch sind: Ihren Helden spielt der Autopilot (Spieler-IDs). */
+  autopilot?: string[];
   zaehler: number;
   kampf?: Kampfrunde;
   kampfstil?: Kampfstil;
@@ -261,6 +263,8 @@ export interface GruppenEintrag {
   lebensenergie: { aktuell: number; max: number };
   /** Nur bei Zauberkundigen; steht auf der Bühne neben der Lebensenergie. */
   astralenergie?: { aktuell: number; max: number };
+  /** Der Spieler ist gerade weg, eine KI spielt den Helden in seinem Sinn weiter. */
+  autopilot?: boolean;
 }
 
 export interface Reaktion {
@@ -316,13 +320,15 @@ export interface SpielerSicht extends SichtBasis {
   markt?: Markt;
   /** Für die Schnellwahl: Namen der Figuren hier, die die Runde schon kennt. Ob jemand feindlich ist, steht nicht dabei. */
   figurenHier: string[];
+  /** Der Autopilot spielt gerade diesen Helden. */
+  autopilot: boolean;
 }
 export interface TischSicht extends SichtBasis {
   rolle: "tisch";
 }
 export interface LeitungSicht extends SichtBasis {
   rolle: "leitung";
-  spieler: { id: string; name: string; token: string; held?: string }[];
+  spieler: { id: string; name: string; token: string; held?: string; autopilot?: boolean }[];
 }
 export type Sicht = SpielerSicht | TischSicht | LeitungSicht;
 
@@ -405,6 +411,47 @@ export class Spiel {
     this.speichere();
   }
 
+  // --------------------------------------------------------------- Autopilot
+
+  istAutopilot(spielerId: string): boolean {
+    return this.stand.autopilot?.includes(spielerId) ?? false;
+  }
+
+  /** Der Spieler ist kurz weg (oder wieder da): Solange spielt eine KI seinen Helden zurückhaltend weiter. */
+  autopilotSetzen(spielerId: string, an: boolean): void {
+    const spieler = this.spieler(spielerId);
+    const figur = this.figurVon(spielerId);
+    if (!figur) throw new Error("Erst einen Helden erschaffen.");
+    if (this.istAutopilot(spielerId) === an) return;
+    this.stand.autopilot = an ? [...(this.stand.autopilot ?? []), spielerId] : this.stand.autopilot!.filter((id) => id !== spielerId);
+    this.ereignis("alle", { art: "system", text: an ? `${spieler.name} ist kurz weg: ${figur.name} spielt auf Autopilot.` : `${spieler.name} ist wieder da und spielt ${figur.name} selbst.` });
+    this.speichere();
+  }
+
+  /** Offene Würfe vertretener Spieler: Für sie würfelt der Server. */
+  autopilotWuerfe(): { spielerId: string; anforderungId: number }[] {
+    return this.stand.anforderungen.filter((a) => this.istAutopilot(a.spielerId)).map((a) => ({ spielerId: a.spielerId, anforderungId: a.id }));
+  }
+
+  /**
+   * Vertretene Spieler, deren Ansage jetzt fällig ist. Der Autopilot spricht zuletzt: erst wenn jeder, der
+   * selbst am Tisch sitzt, reagiert hat. So kann er sich anschließen, statt die Richtung vorzugeben. Sitzt
+   * niemand mehr selbst am Tisch, sagt er nichts; allein spielt die KI das Abenteuer nicht weiter.
+   * `folgen`: Von den Anwesenden hat keiner etwas angesagt, dann wartet auch der Autopilot nur ab.
+   */
+  autopilotDran(): { spielerIds: string[]; folgen: boolean } {
+    const nichts = { spielerIds: [], folgen: false };
+    if (this.stand.phase !== "spiel" || this.stand.anforderungen.length || this.stand.freigabe || !this.abwarten) return nichts;
+    const dabei = this.stand.figuren.filter((f) => zustand(f.lebensenergie.aktuell) === "handlungsfaehig");
+    const art = (f: Figur) => this.stand.reaktionen?.[f.spielerId] ?? "offen";
+    const selbst = dabei.filter((f) => !this.istAutopilot(f.spielerId));
+    if (!selbst.length || selbst.some((f) => art(f) === "offen")) return nichts;
+    return {
+      spielerIds: dabei.filter((f) => this.istAutopilot(f.spielerId) && art(f) === "offen").map((f) => f.spielerId),
+      folgen: selbst.some((f) => art(f) === "gesagt"),
+    };
+  }
+
   /** Der Tisch wartet nicht auf die Übrigen. */
   nichtWarten(): void {
     if (this.stand.phase !== "spiel") throw new Error("Das Spiel läuft gerade nicht.");
@@ -438,6 +485,7 @@ export class Spiel {
     const figur = this.figurVon(spielerId);
     this.stand.spieler = this.stand.spieler.filter((s) => s.id !== spielerId);
     this.stand.figuren = this.stand.figuren.filter((f) => f.spielerId !== spielerId);
+    this.stand.autopilot = this.stand.autopilot?.filter((id) => id !== spielerId);
     if (this.stand.kampf) this.kampfrundeStreichen("Ein Spieler hat die Runde verlassen.");
     this.stand.anforderungen = this.stand.anforderungen.filter((a) => a.spielerId !== spielerId);
     if (figur) {
@@ -536,20 +584,21 @@ export class Spiel {
   // ------------------------------------------------------- Eingaben der Spieler
 
   /** `fuerAlle`: Die Ansage gilt für die ganze Gruppe, auf die anderen Spieler wird nicht gewartet. */
-  aktion(spielerId: string, text: string, fuerAlle = false): void {
+  aktion(spielerId: string, text: string, fuerAlle = false, autopilot = false): void {
     text = text.trim();
     if (!text) return;
     if (this.stand.phase !== "spiel") throw new Error("Das Spiel läuft gerade nicht.");
     const spieler = this.spieler(spielerId);
     const figur = this.figurVon(spielerId);
     if (!figur) throw new Error("Erst einen Helden erschaffen.");
-    this.ereignis("alle", { art: "aktion", spielerId, name: fuerAlle ? `${figur.name} (für alle)` : figur.name, text });
+    this.ereignis("alle", { art: "aktion", spielerId, name: fuerAlle ? `${figur.name} (für alle)` : autopilot ? `${figur.name} (Autopilot)` : figur.name, text });
     this.stand.reaktionen = { ...this.stand.reaktionen, [spielerId]: "gesagt" };
     if (fuerAlle) this.stand.freigabe = true;
     if (this.stand.schluss) this.stand.schluss = "bereit";
     const warnungen = this.stand.zauberwarnungen ?? {};
     for (const k of Object.keys(warnungen)) warnungen[k] = "bestaetigt";
-    this.stand.posteingang.push(`[${figur.name} (${figur.id}), gespielt von ${spieler.name}${fuerAlle ? ", für die ganze Gruppe" : ""}]: ${text}${this.zauberauskunft(figur, text)}`);
+    const wer = `gespielt von ${spieler.name}${autopilot ? " (kurz weg, es spricht der Autopilot)" : ""}`;
+    this.stand.posteingang.push(`[${figur.name} (${figur.id}), ${wer}${fuerAlle ? ", für die ganze Gruppe" : ""}]: ${text}${this.zauberauskunft(figur, text)}`);
     this.speichere();
   }
 
@@ -2031,7 +2080,8 @@ export class Spiel {
       const asp = f.astralenergie ? `, ASP ${f.astralenergie.aktuell}/${f.astralenergie.max}` : "";
       const waffen = f.waffen.map((w) => (waffenwerte(w) === w.trefferpunkte ? w.name : `${w.name} (${waffenwerte(w)})`)).join(", ") || "unbewaffnet";
       const last = lastfolgen(lastVon(f, this.stand.figuren));
-      return `${f.name} (${f.id}): LE ${f.lebensenergie.aktuell}/${f.lebensenergie.max}${asp}, ${zustand(f.lebensenergie.aktuell)}, Waffen: ${waffen}${schuetze(f)}${last.length ? `, Last: ${last.join(" ")}` : ""}`;
+      const vertreten = this.istAutopilot(f.spielerId) ? ", Spieler kurz weg (Autopilot): nichts Folgenreiches allein von diesem Helden verlangen" : "";
+      return `${f.name} (${f.id}): LE ${f.lebensenergie.aktuell}/${f.lebensenergie.max}${asp}, ${zustand(f.lebensenergie.aktuell)}, Waffen: ${waffen}${schuetze(f)}${last.length ? `, Last: ${last.join(" ")}` : ""}${vertreten}`;
     });
     const besitz = (id: string) => {
       const { liegt, weg } = this.besitzstand(id);
@@ -2285,6 +2335,7 @@ export class Spiel {
       last: figur && lastVon(figur, this.stand.figuren),
       markt: figur && this.stand.phase === "vorbereitung" ? marktFuer(figur) : undefined,
       figurenHier: this.figurenHier(),
+      autopilot: this.istAutopilot(spielerId),
     };
   }
 
@@ -2347,7 +2398,7 @@ export class Spiel {
     return {
       ...this.sichtBasis(() => true),
       rolle: "leitung",
-      spieler: this.stand.spieler.map((s) => ({ ...s, held: this.figurVon(s.id)?.name })),
+      spieler: this.stand.spieler.map((s) => ({ ...s, held: this.figurVon(s.id)?.name, autopilot: this.istAutopilot(s.id) || undefined })),
     };
   }
 
@@ -2375,6 +2426,7 @@ export class Spiel {
         zustand: zustand(f.lebensenergie.aktuell),
         lebensenergie: { ...f.lebensenergie },
         astralenergie: f.astralenergie && { ...f.astralenergie },
+        autopilot: this.istAutopilot(f.spielerId) || undefined,
       })),
       imKampf: this.imKampf,
       szene: laeuft

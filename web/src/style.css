@@ -280,3 +280,8 @@ details summary { cursor: pointer; padding: .5rem 0; }
 .held .lage { margin-top: auto; min-height: 1.4em; font-size: .9em; color: var(--leise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .held.dran .lage, .held.wuerfelt .lage { color: var(--gold); }
 .helden .denkt { align-self: center; color: var(--leise); font-style: italic; white-space: nowrap; }
+
+/* Autopilot: Der Spieler ist kurz weg, eine KI spielt seinen Helden weiter. */
+.autopilot { display: flex; align-items: center; justify-content: space-between; gap: .7rem; margin: 0 0 .5rem; border-color: var(--blau); }
+.gruppe em.auto { color: var(--blau); }
+.held .wer em { margin-left: auto; padding: 0 .5em; font-style: normal; font-size: .75em; color: #1c1814; background: var(--blau); border-radius: 99px; }

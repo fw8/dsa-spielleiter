@@ -54,6 +54,11 @@ export type VomClient =
   | { typ: "vorlesen"; an: boolean }
   /** Bühne: alles bis zu dieser Erzählung ist vorgelesen oder abgebrochen. */
   | { typ: "vorgelesen"; ereignisId: number }
+  /**
+   * Autopilot: Eine KI spielt den Helden weiter, solange der Spieler kurz weg ist. Der Spieler schaltet für sich
+   * selbst (ohne `spielerId`), die Leitung für jeden.
+   */
+  | { typ: "autopilot"; an: boolean; spielerId?: string }
   /** Wie laut die Bühne die Hintergrundmusik spielt; darf jeder am Tisch. */
   | { typ: "musik"; stufe: "aus" | "leise" | "normal" }
   /** Die Bühne soll eine Erzählung, die alle kennen, noch einmal vorlesen; darf jeder am Tisch. */

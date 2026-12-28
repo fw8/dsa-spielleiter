@@ -193,8 +193,19 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   eingebettet ist verworfen (Player müsste sichtbar bleiben, Werbung, Internet). `Spiel.musikwunsch()` nennt die Stimmungen zur Lage, die liebste zuerst:
   `kampf` (erst wenn gekämpft wird), Feld `musik` der Szene, `nacht`, `erkunden`; vor dem Start `auftakt`, nach dem Ende `ausklang`. `src/server/musik.ts`
   sucht das Stück aus, der Server trägt es als `Sicht.musik` ein und liefert es unter `/musik/<datei>` (mit Range). Die Bühne spielt in Schleife
-  (`web/src/musik.ts`): zwei `<audio>` durch den gemeinsamen Tonausgang, Überblenden beim Wechsel, leiser solange der Meister spricht. Lautstärke
+  (`web/src/musik.ts`): zwei `<audio>` durch den gemeinsamen Tonausgang, Überblenden beim Wechsel, leiser solange der Meister spricht. Safari gibt jedes `<audio>` einzeln erst nach einem
+  Start bei einer Bedienung frei: Die zweite Spur wird beim Tipp mit dem laufenden Stück freigeschaltet, sonst wechselt das Stück auf der laufenden Spur. Lautstärke
   (aus, leise, normal) am Handy im Reiter "Bühne", gemerkt im Spielstand. Geprüft mit Probetönen in Chromium und WebKit, nicht am iPad oder Fernseher.
+- Autopilot (seit 28.12.2026, Wunsch des Nutzers): Ist ein Spieler kurz weg, spielt eine KI seinen Helden weiter. Einschalten am Handy (Reiter "Bühne")
+  oder in der Leitung; aus geht er mit "Ich bin wieder da" oder sobald der Spieler selbst etwas eingibt (`Stand.autopilot`, `Spiel.autopilotSetzen`).
+  `src/spiel/autopilot.ts`: Der Server würfelt die offenen Würfe des Helden, und die Vertretung sagt für ihn an, aber zuletzt, erst wenn alle Anwesenden
+  reagiert haben (`autopilotDran`), damit sie sich anschließt statt zu führen. Hat von den Anwesenden keiner etwas angesagt, wartet sie ohne Modellaufruf
+  ab; sitzt niemand mehr selbst am Tisch, sagt sie nichts (die KI spielt das Abenteuer nicht allein). Die Vertretung soll im Sinn des Spielers spielen
+  (Vorgabe des Nutzers): Sie bekommt seine eigenen bisherigen Ansagen (höchstens 40, ohne die des Autopiloten), die Erinnerungen des Helden, die letzten
+  30 Ereignisse seines Handys und den Heldenbogen, sonst nichts. Der Auftrag verbietet Unumkehrbares (verschenken, Alleingang, neue Feinde). Jede Anfrage
+  steht für sich, ohne Sitzung. Weg wie beim Spielleiter (`src/meister/vertreter.ts`): Claude Code, API oder bei der Attrappe "Ich folge den anderen";
+  Modell `DSA_AUTOPILOT_MODELL` (Standard `claude-haiku-5-5`, etwa 2,5 s je Ansage). Ansagen stehen als "Name (Autopilot)" im Verlauf, der Spielleiter
+  sieht es im Stand und an der Aussage und soll den Helden nicht allein vor Folgenreiches stellen. Die Bühne zeigt "Autopilot" am Helden.
 - Online (geplant, noch nicht gebaut; Entscheidung 28.12.2026): Zugang von außen über einen Tunnel zum Mac (Tailscale Funnel oder Cloudflare Tunnel),
   kein eigener Server im Netz, weil Stimme und Claude-Code-Login auf dem Mac bleiben. Dafür nötig: Ton wahlweise am eigenen Handy, `DSA_BASIS_URL` für
   Links und QR-Codes, ein Token auch für die Bühne (heute für jeden im Netz offen), längere Spieler-Token. Gespräch der Spieler über einen gewöhnlichen

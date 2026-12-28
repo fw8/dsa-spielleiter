@@ -135,6 +135,11 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
               </div>
             </>
           )}
+          <h3>Kurz weg?</h3>
+          <p className="leise">Auf Autopilot spielt eine KI {figur.name} zurückhaltend in deinem Sinn weiter und würfelt für dich, bis du wieder da bist.</p>
+          <button className={sicht.autopilot ? "aktiv" : ""} aria-pressed={sicht.autopilot} onClick={() => v.sende({ typ: "autopilot", an: !sicht.autopilot })}>
+            {sicht.autopilot ? "Autopilot ausschalten" : "Autopilot einschalten"}
+          </button>
           {sicht.musik && (
             <>
               <h3>Musik</h3>
@@ -194,7 +199,17 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
 
       {/* Unten angeheftet, direkt über der Eingabe: so ist der Wurf ohne Scrollen erreichbar. */}
       <div className="fuss">
-        {sicht.anforderungen.map((a) =>
+        {sicht.autopilot && (
+          <div className="karte autopilot" role="status">
+            <span>
+              <b>Autopilot</b> spielt {figur.name} für dich.
+            </span>
+            <button className="haupt" onClick={() => v.sende({ typ: "autopilot", an: false })}>
+              Ich bin wieder da
+            </button>
+          </div>
+        )}
+        {!sicht.autopilot && sicht.anforderungen.map((a) =>
           a.kampf ? (
             <Kampfkarte key={a.id} a={a} wuerfeln={() => v.sende({ typ: "wuerfle_fuer_mich", anforderungId: a.id })} eintragen={(w) => v.sende({ typ: "kampfwurf", anforderungId: a.id, ...w })} />
           ) : (
@@ -202,7 +217,7 @@ function SpielerAnsicht({ v, sicht }: { v: Verbindung; sicht: SpielerSicht }) {
           ),
         )}
         {reiter === "geschehen" && <Wartestand v={v} sicht={sicht} />}
-        {reiter === "geschehen" && sicht.phase === "spiel" && (
+        {reiter === "geschehen" && sicht.phase === "spiel" && !sicht.autopilot && (
           <form
             className="eingabe"
             onSubmit={(e) => {
@@ -777,7 +792,7 @@ function Gruppe({ gruppe }: { gruppe: GruppenEintrag[] }) {
           <span className="leise">
             {TYP_NAMEN[g.heldentyp as Heldentyp]} · {g.spieler}
           </span>
-          {g.zustand !== "handlungsfaehig" && <em>{ZUSTAND_NAMEN[g.zustand]}</em>}
+          {g.zustand !== "handlungsfaehig" ? <em>{ZUSTAND_NAMEN[g.zustand]}</em> : g.autopilot && <em className="auto">Autopilot</em>}
           {/* Fehlt bei einer Sicht von einem älteren Server; dann bleibt die Zeile ohne Balken. */}
           {g.lebensenergie && (
             <div className="leben" title={`Lebensenergie ${g.lebensenergie.aktuell} von ${g.lebensenergie.max}`}>
@@ -955,6 +970,16 @@ function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
                     </button>
                   );
                 })()}
+                {s.held && (
+                  <button
+                    className={s.autopilot ? "aktiv" : ""}
+                    aria-pressed={!!s.autopilot}
+                    title="Eine KI spielt den Helden zurückhaltend weiter, solange der Spieler kurz weg ist"
+                    onClick={() => v.sende({ typ: "autopilot", spielerId: s.id, an: !s.autopilot })}
+                  >
+                    {s.autopilot ? "Autopilot aus" : "Autopilot"}
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     const frage = s.held

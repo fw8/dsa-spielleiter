@@ -14,6 +14,7 @@ import { parseArgs } from "node:util";
 import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { ladeAbenteuer } from "../abenteuer/laden.js";
 import { ClaudeCodeMeister } from "../meister/claudecode.js";
+import { ereigniszeile } from "../spiel/autopilot.js";
 import type { Eigenschaft, Ereignis, Figur, Heldentyp } from "../modell.js";
 import { bogenhinweise } from "../regeln/bogen.js";
 import { lastfolgen } from "../regeln/last.js";
@@ -165,26 +166,12 @@ Du sagst nur, was dein Held versucht oder sagt, nie, was dabei herauskommt. Was 
 Am Tisch redet nicht immer jeder. Hast du nichts Neues beizutragen, antworte nur mit: PASSE`;
 }
 
-/** Eine Zeile je Ereignis, wie sie am Tisch oder auf dem Handy zu lesen wäre. */
-function zeile(e: Ereignis): string | undefined {
-  switch (e.art) {
-    case "erzaehlung": return `Spielleiter: ${e.text}`;
-    case "aktion": return `${e.name}: ${e.text}`;
-    case "private_nachricht": return `Nur für dich, vom Spielleiter: ${e.text}`;
-    case "handzettel": return `Handzettel "${e.titel}": ${e.text}`;
-    case "szenenwechsel": return `Neuer Ort: ${e.titel}`;
-    case "anforderung": return undefined;
-    case "wert_geaendert": return `Anzeige: ${e.feld} geändert (${e.grund ?? ""})`;
-    default: return `Anzeige: ${e.text}`;
-  }
-}
-
 async function frage(p: Teilnehmer, spielerId: string, schluss: string, merkeGesehen = true): Promise<string> {
   const a = (ablage.spieler[spielerId] ??= { gesehen: 0, worte: 0, beitraege: 0, gepasst: 0 });
   const neu = spiel.ereignisseFuer(spielerId).filter((e) => e.id > a.gesehen);
   const sicht = spiel.spielerSicht(spielerId);
   const gruppe = sicht.gruppe.map((g) => `${g.name} (${g.heldentyp}) LE ${g.lebensenergie.aktuell}/${g.lebensenergie.max}, ${g.zustand}`).join("; ");
-  const prompt = `Seit deinem letzten Beitrag:\n${neu.map(zeile).filter(Boolean).join("\n\n") || "(nichts Neues)"}\n\nDein Heldenbogen: ${JSON.stringify(sicht.figur)}\n${sicht.figur ? [...Object.values(bogenhinweise(sicht.figur)).flat(), ...(sicht.last ? lastfolgen(sicht.last) : [])].join(" ") : ""}\nGruppe: ${gruppe}\n\n${schluss}`;
+  const prompt = `Seit deinem letzten Beitrag:\n${neu.map(ereigniszeile).filter(Boolean).join("\n\n") || "(nichts Neues)"}\n\nDein Heldenbogen: ${JSON.stringify(sicht.figur)}\n${sicht.figur ? [...Object.values(bogenhinweise(sicht.figur)).flat(), ...(sicht.last ? lastfolgen(sicht.last) : [])].join(" ") : ""}\nGruppe: ${gruppe}\n\n${schluss}`;
   const options: Options = {
     model: o.spielermodell,
     systemPrompt: auftrag(p),
@@ -343,7 +330,7 @@ writeFileSync(
 );
 writeFileSync(
   join(ordner, "mitschrift.md"),
-  `# Mitschrift\n\n**Achtung, Spoiler.**\n\n${ereignisse.map((e) => `${e.id}. ${e.sichtbarFuer === "alle" ? "" : `(nur ${e.sichtbarFuer.join(", ") || "Server"}) `}${e.art === "anforderung" ? `Wurf nötig: ${e.text}` : zeile(e)}`).join("\n\n")}\n`,
+  `# Mitschrift\n\n**Achtung, Spoiler.**\n\n${ereignisse.map((e) => `${e.id}. ${e.sichtbarFuer === "alle" ? "" : `(nur ${e.sichtbarFuer.join(", ") || "Server"}) `}${e.art === "anforderung" ? `Wurf nötig: ${e.text}` : ereigniszeile(e)}`).join("\n\n")}\n`,
 );
 console.log(`\n${zahlen}\n\nBericht und Mitschrift (Spoiler): ${ordner}`);
 process.exit(abbruch ? 1 : 0);

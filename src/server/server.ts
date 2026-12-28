@@ -8,6 +8,7 @@ import { EIGENSCHAFTEN, HELDENTYPEN, type Ereignis } from "../modell.js";
 import type { HeldEingabe } from "../spiel/heldenerschaffung.js";
 import type { Runde } from "../spiel/runde.js";
 import type { Speicher } from "../spiel/speicher.js";
+import { Autopilot, MITLAEUFER, type Vertreter } from "../spiel/autopilot.js";
 import type { Vorleser } from "../sprache/vorleser.js";
 import { regelwerk } from "../regeln/regelwerk.js";
 import { sichtbar, type Sicht, type Spiel } from "../spiel/spiel.js";
@@ -44,6 +45,8 @@ export interface ServerTeile {
   speicher: Speicher;
   /** Fehlt er, bleibt die Runde stumm. */
   vorleser?: Vorleser;
+  /** Spricht für Spieler auf Autopilot; ohne Angabe schließt sich der Held nur an. */
+  vertreter?: Vertreter;
   /** Adresse, unter der die Handys den Server erreichen (für QR-Codes), z. B. http://192.168.1.5:3000 */
   basisUrl?: string;
   /** Verzeichnis mit der gebauten Oberfläche. */
@@ -59,7 +62,7 @@ export interface ServerTeile {
  * sieht, entscheidet allein der Token im Link: Spieler, Leitung oder (ohne
  * Token) die Bühne, der gemeinsame Bildschirm.
  */
-export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basisUrl, webVerzeichnis, bilderVerzeichnis, musikVerzeichnis }: ServerTeile): {
+export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vertreter = MITLAEUFER, basisUrl, webVerzeichnis, bilderVerzeichnis, musikVerzeichnis }: ServerTeile): {
   server: Server;
   leitungToken: string;
 } {
@@ -173,10 +176,13 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
       sende(v, { typ: "sicht", sicht: sicht(v) });
     }
   };
+  // Der Autopilot würfelt und sagt erst an, wenn auch die Anwesenden ihre Karten sehen.
+  const autopilot = new Autopilot(spiel, vertreter, () => !kartenZurueck(), () => void runde.anstossen());
   const fertigGelesen = (v: Verbindung) => {
     clearTimeout(v.liest?.frist);
     v.liest = undefined;
     gibKartenFrei();
+    void autopilot.pruefe();
   };
 
   /** Ob es eine Stimme gibt und ob gerade eine Bühne zuhört, die sie auch spielt. */
@@ -240,6 +246,7 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
   runde.beiStatus = () => {
     anAlle({ typ: "status", beschaeftigt: runde.beschaeftigt });
     gibKartenFrei();
+    void autopilot.pruefe();
   };
 
   const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 64 * 1024 });
@@ -273,6 +280,7 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
         const hinweis = verarbeite(v, JSON.parse(String(daten)) as VomClient);
         if (hinweis) sende(v, { typ: "hinweis", text: hinweis });
         void runde.anstossen();
+        void autopilot.pruefe();
       } catch (err) {
         sende(v, { typ: "fehler", text: err instanceof Error ? err.message : String(err) });
       }
@@ -315,7 +323,14 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, basi
     // Ein Tipp, während der Meister noch erzählt, gälte sonst schon für die nächste Frage.
     if ((n.typ === "nicht_warten" || n.typ === "keine_reaktion") && runde.beschaeftigt) throw new Error("Der Meister ist noch dran.");
     if (n.typ === "nicht_warten" && v.rolle !== "tisch") return spiel.nichtWarten();
+    if (n.typ === "autopilot") {
+      const wen = v.rolle === "spieler" ? v.spielerId : v.rolle === "leitung" ? text(n.spielerId, 40) : undefined;
+      if (!wen) throw new Error("Das ist in dieser Ansicht nicht erlaubt.");
+      return spiel.autopilotSetzen(wen, n.an === true);
+    }
     if (v.rolle === "spieler" && v.spielerId) {
+      // Wer selbst wieder spielt, ist zurück: Der Autopilot gibt den Helden ab.
+      if (["aktion", "keine_reaktion", "wurf", "wuerfle_fuer_mich", "kampfwurf"].includes(n.typ)) spiel.autopilotSetzen(v.spielerId, false);
       switch (n.typ) {
         case "aktion":
           return spiel.aktion(v.spielerId, text(n.text, 2000), n.fuerAlle === true);
