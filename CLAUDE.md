@@ -193,7 +193,7 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
 - Hintergrundmusik (seit 28.12.2026, Wunsch des Nutzers): lokale Dateien in `material/musik/` (`DSA_MUSIK`). Je Stimmung gelten die Stücke
   im Unterordner des Abenteuers (`<abenteuer-id>/`), sonst die des Regelsystems: für DSA der Musikordner selbst, für ein Abenteuer mit
   `regelsystem` nur der Unterordner dieses Namens (`symbol/`), nie die DSA-Stücke (`musikOrdner` in `start.ts`). Der Name bis zum
-  ersten Bindestrich ist die Stimmung (`erkunden.mp3`, `kampf-2.ogg`), mehrere je Stimmung wählt der Zufall. Fehlt der Ordner, bleibt es still. YouTube
+  ersten Bindestrich ist die Stimmung (`erkunden.mp3`, `kampf-2.ogg`), mehrere je Stimmung wählt der Zufall, nie zweimal dasselbe hintereinander; bleibt die Stimmung, wechselt das Stück nach vier Minuten (`MUSIKWECHSEL_MS`, seit 29.12.2026, bei der nächsten Sicht). Fehlt der Ordner, bleibt es still. YouTube
   eingebettet ist verworfen (Player müsste sichtbar bleiben, Werbung, Internet). `Spiel.musikwunsch()` nennt die Stimmungen zur Lage, die liebste zuerst:
   `kampf` (erst wenn gekämpft wird), Feld `musik` der Szene, `nacht`, `erkunden`; vor dem Start `auftakt`, nach dem Ende `ausklang`. `src/server/musik.ts`
   sucht das Stück aus, der Server trägt es als `Sicht.musik` ein und liefert es unter `/musik/<datei>` (mit Range). Die Bühne spielt in Schleife

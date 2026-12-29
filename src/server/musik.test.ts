@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Musikwahl, musikstuecke } from "./musik.js";
+import { MUSIKWECHSEL_MS, Musikwahl, musikstuecke } from "./musik.js";
 
 const ordner = (...dateien: string[]) => {
   const pfad = mkdtempSync(join(tmpdir(), "musik-"));
@@ -31,6 +31,23 @@ describe("Musik zur Lage", () => {
     expect(wahl.waehle(["nacht"])).toBeUndefined();
     expect(wahl.kennt("kampf-1.mp3")).toBe(true);
     expect(wahl.kennt("../geheim.mp3")).toBe(false);
+  });
+
+  it("wechselt in derselben Stimmung nach einer Weile auf ein anderes Stück", () => {
+    const pfad = ordner("erkunden-a.mp3", "erkunden-b.mp3", "erkunden-c.mp3", "nacht.mp3");
+    let zeit = 0;
+    const wahl = new Musikwahl(pfad, () => 0, [""], () => zeit);
+    expect(wahl.waehle(["erkunden"])).toBe("erkunden-a.mp3");
+    zeit = MUSIKWECHSEL_MS - 1;
+    expect(wahl.waehle(["erkunden"])).toBe("erkunden-a.mp3");
+    zeit = MUSIKWECHSEL_MS;
+    expect(wahl.waehle(["erkunden"])).toBe("erkunden-b.mp3");
+    zeit *= 2;
+    expect(wahl.waehle(["erkunden"])).toBe("erkunden-a.mp3");
+    // Ein einziges Stück läuft einfach weiter.
+    expect(wahl.waehle(["nacht"])).toBe("nacht.mp3");
+    zeit *= 2;
+    expect(wahl.waehle(["nacht"])).toBe("nacht.mp3");
   });
 
   it("nimmt je Stimmung die Musik des Abenteuers, sonst die des Regelsystems, und nichts darüber hinaus", () => {

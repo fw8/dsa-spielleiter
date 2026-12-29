@@ -43,17 +43,25 @@ export function musikstuecke(verzeichnis: string | undefined, ordner: readonly s
   return stuecke;
 }
 
+/** So lange läuft ein Stück mindestens, bevor in derselben Stimmung ein anderes drankommt. */
+export const MUSIKWECHSEL_MS = 4 * 60 * 1000;
+
 /**
- * Sucht zur Lage ein Stück aus: die erste gewünschte Stimmung, zu der es eines gibt. Solange die
- * Stimmung bleibt, bleibt auch das Stück; bei mehreren zur selben Stimmung entscheidet der Zufall.
+ * Sucht zur Lage ein Stück aus: die erste gewünschte Stimmung, zu der es eines gibt. Bei mehreren zur selben
+ * Stimmung entscheidet der Zufall, aber nie zweimal hintereinander dasselbe. Bleibt die Stimmung lange, kommt
+ * nach `MUSIKWECHSEL_MS` ein anderes Stück dran (Wunsch des Nutzers, 29.12.2026: mehr Abwechslung); gewechselt
+ * wird bei der nächsten Sicht, die Bühne blendet über.
  */
 export class Musikwahl {
-  private jetzt?: { stimmung: string; datei: string };
+  private jetzt?: { stimmung: string; datei: string; seit: number };
+  /** Das zuletzt gespielte Stück je Stimmung, damit es nach einem Kampf nicht wieder dasselbe ist. */
+  private zuletzt = new Map<string, string>();
 
   constructor(
     private verzeichnis: string | undefined,
     private zufall: () => number = Math.random,
     private ordner: readonly string[] = [""],
+    private uhr: () => number = Date.now,
   ) {}
 
   get gibtEs(): boolean {
@@ -67,10 +75,14 @@ export class Musikwahl {
     const stimmung = wunsch.map((w) => w.toLowerCase()).find((w) => stuecke.has(w));
     if (!stimmung) return (this.jetzt = undefined);
     const auswahl = stuecke.get(stimmung)!;
-    if (this.jetzt?.stimmung !== stimmung || !auswahl.includes(this.jetzt.datei)) {
-      this.jetzt = { stimmung, datei: auswahl[Math.floor(this.zufall() * auswahl.length)] ?? auswahl[0]! };
+    const bleibt = this.jetzt?.stimmung === stimmung && auswahl.includes(this.jetzt.datei) && (auswahl.length < 2 || this.uhr() - this.jetzt.seit < MUSIKWECHSEL_MS);
+    if (!bleibt) {
+      const andere = auswahl.filter((d) => d !== this.zuletzt.get(stimmung));
+      const aus = andere.length ? andere : auswahl;
+      this.jetzt = { stimmung, datei: aus[Math.floor(this.zufall() * aus.length)] ?? aus[0]!, seit: this.uhr() };
+      this.zuletzt.set(stimmung, this.jetzt.datei);
     }
-    return this.jetzt.datei;
+    return this.jetzt!.datei;
   }
 
   /** Nur Dateien, die als Musik erkannt sind, werden ausgeliefert. */
