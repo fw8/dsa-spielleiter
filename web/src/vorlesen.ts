@@ -147,7 +147,8 @@ export function useVorlesen(v: Verbindung, an = true) {
  */
 export function useMusik(musik: Sicht["musik"], spricht: boolean, an = true) {
   const stueck = an && musik?.stufe !== "aus" ? musik?.stueck : undefined;
-  const pegel = (musik?.stufe === "leise" ? 0.2 : 0.5) * (spricht ? 0.3 : 1);
+  // Die Stücke sind auf gleiche Lautheit gebracht (-20 LUFS, `material/musik/angleichen.sh`), darauf sind die Stufen abgestimmt.
+  const pegel = (musik?.stufe === "leise" ? 0.2 : 0.7) * (spricht ? 0.3 : 1);
   useEffect(() => spieleMusik(stueck, pegel), [stueck, pegel]);
   const [gesperrt, setGesperrt] = useState(false);
   useEffect(() => {

@@ -101,9 +101,13 @@ describe("Schießen und Werfen", () => {
 
   it("schießt sofort, wenn der Bogen gespannt war, und verfehlt über dem Höchstwurf", () => {
     const { spiel, anna, held, ruf } = mitBogen();
+    expect(spiel.spielerSicht(anna.id).schusswaffe).toBeUndefined();
     expect(ruf("waffe_bereithalten", { held: held().id, waffe: "Haselbogen" }).fehler).toBe(false);
+    expect(spiel.spielerSicht(anna.id).schusswaffe).toEqual({ waffe: "Haselbogen", bereit: true });
     ruf("kampfrunde", { fern: `${held().id}>wolf_1:Haselbogen:nah:klein` });
     spiel.kampfwurfEintragen(anna.id, karte(spiel, anna.id).id, { attacke: 9, trefferpunkte: 6 });
+    // Nach dem Schuss ist der Bogen noch in der Hand, aber leer.
+    expect(spiel.spielerSicht(anna.id).schusswaffe).toEqual({ waffe: "Haselbogen", bereit: false });
     expect(spiel.holePost().join()).toContain("Haselbogen verfehlt (Wurf 9, höchstens 8)");
   });
 

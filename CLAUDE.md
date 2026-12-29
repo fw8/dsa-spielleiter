@@ -181,6 +181,8 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Textfeld, "Ich folge den anderen" und "Wie eben" (nur im Kampf) gehen sofort ab. Der Server rechnet sie aus der Lage, der Spielleiter schlägt nichts vor und
   bekommt gewöhnlichen Text. Ziele (`figurenHier`) sind nur Figuren, die auf der Karte stehen, erzählt wurden oder gekämpft haben (`Stand.genannt`), sonst
   verriete die Auswahl einen Hinterhalt; wer feindlich ist, steht nicht dabei.
+  Seit 29.12.2026 stehen unter "Angriff" auch Schusswaffen: "Schussbereit machen", "Wegstecken", Schuss auf ein Ziel oder auf den, den der Held frei vor sich hat;
+  ob die Waffe in der Hand und geladen ist, nennt `SpielerSicht.schusswaffe`. Werfen steht nicht dabei.
 - Bühne statt Tischansicht (seit 28.12.2026, Entscheidung des Nutzers): Am Tisch sahen zuletzt alle nur aufs Handy, der gemeinsame Bildschirm war nur
   noch Lautsprecher. Er zeigt deshalb keinen Verlauf mehr, sondern ist Bühne für den Fernseher (`web/src/Buehne.tsx`, Rolle `tisch`, Adresse ohne Token):
   Szenenbild groß (ohne Bild Titel und Beschreibung), Karte daneben (im Kampf groß), der gerade gesprochene Satz als Untertitel, Leiste der Helden mit
@@ -199,7 +201,7 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   sucht das Stück aus, der Server trägt es als `Sicht.musik` ein und liefert es unter `/musik/<datei>` (mit Range). Die Bühne spielt in Schleife
   (`web/src/musik.ts`): zwei `<audio>` durch den gemeinsamen Tonausgang, Überblenden beim Wechsel, leiser solange der Meister spricht. Safari gibt jedes `<audio>` einzeln erst nach einem
   Start bei einer Bedienung frei: Die zweite Spur wird beim Tipp mit dem laufenden Stück freigeschaltet, sonst wechselt das Stück auf der laufenden Spur. Lautstärke
-  (aus, leise, normal) am Handy im Reiter "Bühne", gemerkt im Spielstand. Geprüft mit Probetönen in Chromium und WebKit, nicht am iPad oder Fernseher.
+  (aus, leise, normal) am Handy im Reiter "Bühne", gemerkt im Spielstand. Alle Stücke sind auf -20 LUFS gebracht (`material/musik/angleichen.sh`, nach dem Nachlegen aufrufen), darauf sind die Stufen abgestimmt (seit 29.12.2026: auch "leise" war bei lauten Stücken zu laut). Geprüft mit Probetönen in Chromium und WebKit, nicht am iPad oder Fernseher.
 - Autopilot (seit 28.12.2026, Wunsch des Nutzers): Ist ein Spieler kurz weg, spielt eine KI seinen Helden weiter. Einschalten am Handy (Reiter "Bühne")
   oder in der Leitung; aus geht er mit "Ich bin wieder da" oder sobald der Spieler selbst etwas eingibt (`Stand.autopilot`, `Spiel.autopilotSetzen`).
   `src/spiel/autopilot.ts`: Der Server würfelt die offenen Würfe des Helden, und die Vertretung sagt für ihn an, aber zuletzt, erst wenn alle Anwesenden

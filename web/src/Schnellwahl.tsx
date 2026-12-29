@@ -25,8 +25,11 @@ export function Schnellwahl({ sicht, figur, letzteAnsage, gesperrt, fuelle, send
   const [waffe, setWaffe] = useState<string>();
   if (zustand(figur.lebensenergie.aktuell) !== "handlungsfaehig") return null;
 
-  const nahkampf = figur.waffen.filter((w) => !w.nurFern);
-  const gewaehlt = nahkampf.find((w) => w.name === waffe) ?? nahkampf[0];
+  // Zur Auswahl steht jede Waffe. Wer eine Schusswaffe in der Hand hält, schießt zuerst damit; sonst die erste Nahkampfwaffe.
+  const haelt = figur.waffen.find((w) => w.nurFern && w.name === sicht.schusswaffe?.waffe);
+  const gewaehlt = figur.waffen.find((w) => w.name === waffe) ?? haelt ?? figur.waffen.find((w) => !w.nurFern) ?? figur.waffen[0];
+  const schiesst = !!gewaehlt?.nurFern;
+  const inDerHand = schiesst && gewaehlt === haelt;
   const zauber = figur.astralenergie?.aktuell ? zauberVon(figur.heldentyp) : [];
   const vorhin = sicht.imKampf && letzteAnsage?.art === "aktion" ? letzteAnsage.text : undefined;
   const uebernimm = (ansage: string) => {
@@ -38,6 +41,7 @@ export function Schnellwahl({ sicht, figur, letzteAnsage, gesperrt, fuelle, send
     setOffen(undefined);
   };
   const greifAn = (ziel?: string) => {
+    if (schiesst) return uebernimm(ziel ? `Ich schieße mit ${gewaehlt!.name}. Ziel: ${ziel}.` : `Ich schieße mit ${gewaehlt!.name}:`);
     const mit = gewaehlt ? ` mit ${gewaehlt.name}` : "";
     uebernimm(ziel ? `Ich greife an${mit}. Ziel: ${ziel}.` : `Ich greife an${mit}:`);
   };
@@ -66,14 +70,31 @@ export function Schnellwahl({ sicht, figur, letzteAnsage, gesperrt, fuelle, send
       </div>
       {offen === "angriff" && (
         <>
-          {nahkampf.length > 1 && (
+          {figur.waffen.length > 1 && (
             <div className="chips" role="group" aria-label="Waffe">
               <span className="leise">Womit?</span>
-              {nahkampf.map((w, i) => (
+              {figur.waffen.map((w, i) => (
                 <button key={i} type="button" aria-pressed={w === gewaehlt} className={w === gewaehlt ? "aktiv" : ""} onClick={() => setWaffe(w.name)}>
                   {w.name}
                 </button>
               ))}
+            </div>
+          )}
+          {schiesst && (
+            <div className="chips" role="group" aria-label="Schusswaffe">
+              <span className="leise">
+                {!inDerHand ? `${gewaehlt!.name} ist nicht in der Hand.` : sicht.schusswaffe!.bereit ? "Schussbereit." : "In der Hand, noch nicht schussbereit."}
+              </span>
+              {!(inDerHand && sicht.schusswaffe!.bereit) && (
+                <button type="button" onClick={() => uebernimm(`Ich mache ${gewaehlt!.name} schussbereit.`)}>
+                  Schussbereit machen
+                </button>
+              )}
+              {inDerHand && (
+                <button type="button" onClick={() => uebernimm(`Ich stecke ${gewaehlt!.name} weg und habe die Hände wieder frei.`)}>
+                  Wegstecken
+                </button>
+              )}
             </div>
           )}
           <div className="chips" role="group" aria-label="Ziel des Angriffs">
@@ -83,6 +104,11 @@ export function Schnellwahl({ sicht, figur, letzteAnsage, gesperrt, fuelle, send
                 {name}
               </button>
             ))}
+            {schiesst && (
+              <button type="button" onClick={() => uebernimm(`Ich schieße mit ${gewaehlt!.name} auf den, den ich frei vor mir habe.`)}>
+                Wen ich frei vor mir habe
+              </button>
+            )}
             <button type="button" onClick={() => greifAn()}>Selbst schreiben</button>
           </div>
         </>

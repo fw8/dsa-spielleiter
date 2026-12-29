@@ -354,6 +354,8 @@ export interface SpielerSicht extends SichtBasis {
   markt?: Markt;
   /** Für die Schnellwahl: Namen der Figuren hier, die die Runde schon kennt. Ob jemand feindlich ist, steht nicht dabei. */
   figurenHier: string[];
+  /** Für die Schnellwahl: die Schusswaffe, die der Held gerade in der Hand hält, und ob sie geladen und gespannt ist. */
+  schusswaffe?: { waffe: string; bereit: boolean };
   /** Der Autopilot spielt gerade diesen Helden. */
   autopilot: boolean;
   /** Nur mit Symbolwürfeln und vor dem Spielbeginn: die fertigen Helden zur Auswahl; `spieler` nennt, wer ihn schon hat. */
@@ -1527,6 +1529,12 @@ export class Spiel {
   private haeltSchusswaffe(figur: Figur): boolean {
     const s = this.stand.schuetzen?.[figur.id];
     return !!s && figur.waffen.some((w) => w.name === s.waffe);
+  }
+
+  private schusswaffeVon(figur: Figur): { waffe: string; bereit: boolean } | undefined {
+    if (!this.haeltSchusswaffe(figur)) return undefined;
+    const s = this.stand.schuetzen![figur.id]!;
+    return { waffe: s.waffe, bereit: s.runden >= (fernwaffe(s.waffe)?.laden ?? 1) };
   }
 
   /** Nach dem Schuss fehlt ein Pfeil und der Bogen ist leer; eine geworfene Waffe liegt beim Ziel. */
@@ -2793,6 +2801,7 @@ export class Spiel {
       symbolbogen: figur?.symbol && symbolbogen(symbolspiel().regeln, figur.symbol),
       kampflage: figur?.symbol && this.kampflageVon(figur),
       figurenHier: this.figurenHier(),
+      schusswaffe: figur && !figur.symbol ? this.schusswaffeVon(figur) : undefined,
       autopilot: this.istAutopilot(spielerId),
     };
   }
