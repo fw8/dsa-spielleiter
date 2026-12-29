@@ -221,8 +221,21 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
   // offenen Würfe neu, denn er beginnt keinen, solange noch einer offen ist.
   const kartenZurueck = () => runde.beschaeftigt || [...verbindungen].some((v) => v.liest);
   let zurueckgehalten: Ereignis[] = [];
+  // Der Spielleiter setzt die Nacht und bucht die Nachtruhe meist im selben Zug, erst danach erzählt er sie.
+  // Das Nachtbild bliebe so nur Sekunden stehen. Für Spieler und Bühne dauert die Nacht deshalb, bis sein
+  // Zug zu Ende und die Erzählung vorgelesen ist.
+  let nachtHaelt = false;
+  const nachtNoch = (nacht: boolean | undefined): boolean | undefined => {
+    if (nacht) nachtHaelt = true;
+    else if (nachtHaelt && !kartenZurueck()) nachtHaelt = false;
+    return nachtHaelt || undefined;
+  };
   const gibKartenFrei = () => {
-    if (kartenZurueck() || !zurueckgehalten.length) return;
+    if (kartenZurueck()) return;
+    if (!zurueckgehalten.length) {
+      if (nachtHaelt) sendeSichten();
+      return;
+    }
     const frei = zurueckgehalten;
     zurueckgehalten = [];
     for (const v of verbindungen) {
@@ -252,7 +265,7 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
   const sicht = (v: Verbindung): Sicht => {
     if (v.rolle === "leitung") return { ...spiel.leitungSicht(), ...drumherum(v), links: { basis: basisUrl ?? "", buehne: `${basisUrl ?? ""}${buehnenPfad}` } };
     const s = v.rolle === "spieler" && v.spielerId ? spiel.spielerSicht(v.spielerId) : spiel.tischSicht();
-    return { ...s, ...drumherum(v), ...(zurueckgehalten.length ? { anforderungen: [] } : {}) };
+    return { ...s, nacht: nachtNoch(s.nacht), ...drumherum(v), ...(zurueckgehalten.length ? { anforderungen: [] } : {}) };
   };
   const sendeSichten = () => {
     for (const v of verbindungen) sende(v, { typ: "sicht", sicht: sicht(v) });

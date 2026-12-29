@@ -134,6 +134,21 @@ describe("Würfelkarten kommen nach der Erzählung", () => {
     expect(anna.arten()).toEqual(["aktion", "erzaehlung", "anforderung"]);
   });
 
+  it("die Nacht bleibt auf der Bühne, bis der Zug des Spielleiters zu Ende ist", async () => {
+    const { anna, tisch, istAngefordert, erzaehle, spiel } = await aufbau();
+    const nacht = () => tisch.post.flatMap((n) => (n.typ === "sicht" ? [n.sicht.nacht ?? false] : [])).at(-1);
+    anna.sende({ typ: "aktion", text: "Ich lege mich schlafen." });
+    await istAngefordert;
+    spiel.tageszeitSetzen("nacht");
+    await kurz();
+    spiel.tageszeitSetzen("tag");
+    await kurz();
+    expect(nacht()).toBe(true);
+
+    erzaehle();
+    await expect.poll(nacht).toBe(false);
+  });
+
   it("mit Vorlesen erst, wenn der Tisch fertig gelesen hat", async () => {
     const { anna, tisch, istAngefordert, erzaehle } = await aufbau();
     tisch.sende({ typ: "vorlesen", an: true });

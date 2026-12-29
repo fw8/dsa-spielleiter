@@ -255,6 +255,8 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
 - Nachtruhe (seit 27.12.2026, Entscheidung des Nutzers): Feld `nachtruhe` im Abenteuer, nur wo die Vorlage es vorsieht (bisher nur "Wald ohne Wiederkehr", bis zu 10
   Lebenspunkte je Nacht; gestört 5, eigene Festlegung). `tageszeit_setzen` macht Nacht, `nachtruhe` bucht am Morgen und macht wieder Tag (`Stand.nacht`).
   Nachts zeigt die Oberfläche `szene-<id>-nacht.png`, wenn es das gibt. Astralenergie bringt der Schlaf nicht zurück.
+  Der Spielleiter setzt Nacht und bucht `nachtruhe` meist im selben Zug und erzählt erst danach: Für Spieler und Bühne bleibt es deshalb Nacht, bis
+  sein Zug zu Ende und die Erzählung vorgelesen ist (`nachtNoch` in `server.ts`, seit 29.12.2026); die Musik wechselt weiter sofort.
 - Helden mitnehmen (seit 27.12.2026): `pnpm spiel <neu> --abenteuer <datei> --helden <altes Spiel>` kopiert Spieler und überlebende Helden eines
   abgeschlossenen Spiels samt Besitz und Punkten in das neue; das alte bleibt unverändert.
 - Erinnerungen (seit 27.12.2026, Wunsch des Nutzers): hängen am einzelnen Helden (`Figur.erinnerungen`), nicht an der Gruppe, und ziehen mit ihm ins nächste
