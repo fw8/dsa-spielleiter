@@ -11,5 +11,5 @@ WORKDIR /app
 COPY --from=bau /bau/vermittler.cjs .
 ENV PORT=8080
 EXPOSE 8080
-USER node
+USER 1000
 CMD ["node", "vermittler.cjs"]

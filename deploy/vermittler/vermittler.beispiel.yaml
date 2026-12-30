@@ -41,6 +41,8 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             runAsNonRoot: true
+            # Der Benutzer "node" des Images, als Nummer: Nur so kann Kubernetes prüfen, dass es nicht root ist.
+            runAsUser: 1000
 ---
 apiVersion: v1
 kind: Service
