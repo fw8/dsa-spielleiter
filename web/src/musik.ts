@@ -25,7 +25,7 @@ let wunsch: { stueck?: string; pegel: number } = { pegel: 0 };
 let gesperrt = false;
 let meldeSperre: ((gesperrt: boolean) => void) | undefined;
 
-const adresse = (stueck: string) => `/musik/${encodeURIComponent(stueck)}`;
+const adresse = (stueck: string) => `musik/${encodeURIComponent(stueck)}`;
 
 function setzeSperre(an: boolean): void {
   if (gesperrt === an) return;

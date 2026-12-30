@@ -6,7 +6,8 @@
  * Beim Anlegen wahlweise: --meister api|claude-code|attrappe, --port, --bilder <ordner>,
  * --spielstand <datei.sqlite> (übernimmt einen vorhandenen Spielstand),
  * --helden <name oder datei.sqlite> (Spieler und Helden eines abgeschlossenen Spiels, als Kopie).
- * Bei jedem Start wahlweise: --online <adresse> für Mitspieler von außen über einen Tunnel (docs/online.md).
+ * Bei jedem Start wahlweise: --online <adresse> für Mitspieler von außen über einen Tunnel, oder
+ * --vermittler über den eigenen Vermittler im Netz (docs/online.md).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
@@ -36,6 +37,7 @@ try {
       meister: { type: "string" },
       helden: { type: "string" },
       online: { type: "string" },
+      vermittler: { type: "boolean" },
     },
   });
   if (positionals.length > 1) throw new Error("Bitte nur einen Namen angeben.");
@@ -87,8 +89,13 @@ async function starte(name: string, wunsch: Parameters<Spiele["entwirf"]>[1] & {
   process.env.DSA_PORT = String(e.port);
   process.env.DSA_MEISTER = e.meister;
   // Die öffentliche Adresse gehört zum Port und damit zum einzelnen Spiel.
+  // Der Vermittler gilt nur auf Wunsch (Angabe am Spiel oder --vermittler); seine Adresse und der Token stehen in der .env.
+  const vermittler = !wunsch.online && (wunsch.vermittler ?? e.vermittler ?? false);
+  if (wunsch.online && wunsch.vermittler) throw new Error("Entweder --online (fremder Tunnel) oder --vermittler, nicht beides.");
+  if (vermittler) process.env.DSA_ONLINE = "vermittler";
+  else delete process.env.DSA_ONLINE;
   const online = wunsch.online ?? e.basisUrl ?? process.env.DSA_BASIS_URL;
-  if (online) process.env.DSA_BASIS_URL = online;
+  if (online && !vermittler) process.env.DSA_BASIS_URL = online;
   // Jedes Spiel startet seinen eigenen Sprachserver; mit gleichem Port kämen sie sich in die Quere.
   process.env.DSA_SPRACHE_PORT = String(e.port + 10000);
   console.log(`Spiel: ${name}`);

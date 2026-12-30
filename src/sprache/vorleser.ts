@@ -60,7 +60,32 @@ export interface VorleserEinstellung {
   aussprache?: Aussprache;
   /** Wie viele Erzählungen als Ton vorgehalten werden. */
   merke?: number;
+  /**
+   * Macht den Ton kleiner, bevor er an die Ansichten geht (siehe `alsMp3`). Scheitert es, bleibt es beim WAV
+   * des Sprachservers. Ohne Angabe wird nichts gewandelt.
+   */
+  verkleinere?: (wav: Buffer) => Promise<Buffer>;
 }
+
+/**
+ * WAV nach MP3 (mono, 64 kbit/s) mit dem `ffmpeg` des Rechners: etwa ein Sechstel der Größe, und jeder Browser
+ * spielt es. Das zählt, sobald die Stimme über das Netz zu Mitspielern in der Ferne geht.
+ */
+export function alsMp3(wav: Buffer, programm = "ffmpeg"): Promise<Buffer> {
+  return new Promise((fertig, fehler) => {
+    const kind = spawn(programm, ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-b:a", "64k", "-f", "mp3", "pipe:1"], { stdio: ["pipe", "pipe", "ignore"] });
+    const teile: Buffer[] = [];
+    kind.stdout.on("data", (d: Buffer) => teile.push(d));
+    kind.on("error", fehler);
+    kind.on("close", (code) => (code === 0 && teile.length ? fertig(Buffer.concat(teile)) : fehler(new Error(`ffmpeg endet mit ${code}`))));
+    // Bricht ffmpeg früh ab, schlägt das Schreiben fehl; gemeldet wird das über `close`.
+    kind.stdin.on("error", () => undefined);
+    kind.stdin.end(wav);
+  });
+}
+
+/** Woran der Browser erkennt, was er bekommt: WAV beginnt mit "RIFF", alles andere hier ist MP3. */
+export const tonart = (ton: Buffer): string => (ton.subarray(0, 4).toString("latin1") === "RIFF" ? "audio/wav" : "audio/mpeg");
 
 /**
  * Macht aus Erzählungen des Spielleiters Ton. Die Häppchen werden nacheinander
@@ -70,6 +95,7 @@ export interface VorleserEinstellung {
 export class Vorleser {
   private ton = new Map<number, { saetze: string[]; teile: Promise<Buffer>[] }>();
   private schlange: Promise<unknown> = Promise.resolve();
+  private gewarnt = false;
 
   constructor(private e: VorleserEinstellung) {}
 
@@ -108,7 +134,16 @@ export class Vorleser {
       body: JSON.stringify({ input: text, voice: this.e.stimme, response_format: "wav" }),
     });
     if (!antwort.ok) throw new Error(`Sprachserver: ${antwort.status} ${await antwort.text()}`);
-    return Buffer.from(await antwort.arrayBuffer());
+    const wav = Buffer.from(await antwort.arrayBuffer());
+    if (!this.e.verkleinere) return wav;
+    try {
+      return await this.e.verkleinere(wav);
+    } catch (f) {
+      // Einmal sagen genügt: Meist fehlt ffmpeg, und das bleibt für alle weiteren Sätze so.
+      if (!this.gewarnt) console.error(`Sprachausgabe: Ton bleibt WAV (${f instanceof Error ? f.message : f})`);
+      this.gewarnt = true;
+      return wav;
+    }
   }
 }
 

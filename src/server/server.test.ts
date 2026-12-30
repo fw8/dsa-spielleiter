@@ -30,7 +30,7 @@ const aufraeumen: (() => void)[] = [];
 afterEach(() => aufraeumen.splice(0).forEach((f) => f()));
 
 /** Ein Spieler, ein Tisch und ein Spielleiter, der wie der echte erst den Wurf anfordert und dann erzählt. */
-async function aufbau({ online = false }: { online?: boolean } = {}) {
+async function aufbau({ online = false, basis = "https://spiel.example", koppeln }: { online?: boolean; basis?: string; koppeln?: (code: string, ziel: string) => Promise<boolean> } = {}) {
   // Oberfläche, ein Szenenbild und ein Musikstück, damit auch die Abrufe über HTTP etwas finden.
   const ordner = mkdtempSync(join(tmpdir(), "dsa-server-"));
   aufraeumen.push(() => rmSync(ordner, { recursive: true, force: true }));
@@ -75,7 +75,8 @@ async function aufbau({ online = false }: { online?: boolean } = {}) {
     speicher,
     vorleser,
     online,
-    basisUrl: online ? "https://spiel.example" : undefined,
+    basisUrl: online ? basis : undefined,
+    koppeln,
     webVerzeichnis: join(ordner, "web"),
     bilderVerzeichnis: join(ordner, "bilder"),
     musikVerzeichnis: join(ordner, "musik"),
@@ -323,5 +324,28 @@ describe("Online über einen Tunnel", () => {
     // Die Leitung bekommt die Links mit der öffentlichen Adresse.
     const sicht = letzte(l.post, "sicht")!.sicht;
     expect(sicht.rolle === "leitung" && sicht.links).toEqual({ basis: "https://spiel.example", buehne: `https://spiel.example/?t=${buehnenToken}` });
+  });
+
+  it("hinter dem Vermittler gilt das Cookie nur für den Pfad des Spiels, und die Leitung koppelt die Bühne", async () => {
+    const gekoppelt: string[] = [];
+    const { hole, spieler, leitung, anna, buehnenToken } = await aufbau({
+      online: true,
+      basis: "https://spiel.example/s/k7mqab",
+      koppeln: async (code, ziel) => (gekoppelt.push(`${code} ${ziel}`), code === "ABCD"),
+    });
+    expect((await hole(`/?t=${spieler.token}`)).headers.get("set-cookie")).toMatch(/; Path=\/s\/k7mqab\/; HttpOnly/);
+
+    const l = await leitung();
+    const sicht = letzte(l.post, "sicht")!.sicht;
+    expect(sicht.rolle === "leitung" && sicht.links).toEqual({ basis: "https://spiel.example/s/k7mqab", buehne: `https://spiel.example/s/k7mqab/?t=${buehnenToken}`, koppeln: true });
+    l.sende({ typ: "buehne_koppeln", code: "abcd" });
+    await expect.poll(() => letzte(l.post, "hinweis")?.text).toMatch(/zeigt jetzt die Bühne/);
+    expect(gekoppelt).toEqual([`ABCD /?t=${buehnenToken}`]);
+    l.sende({ typ: "buehne_koppeln", code: "WXYZ" });
+    await expect.poll(() => letzte(l.post, "fehler")?.text).toMatch(/WXYZ wartet gerade kein Bildschirm/);
+    // Spieler koppeln nichts.
+    anna.sende({ typ: "buehne_koppeln", code: "ABCD" });
+    await expect.poll(() => letzte(anna.post, "fehler")?.text).toMatch(/nicht erlaubt/);
+    expect(gekoppelt).toHaveLength(2);
   });
 });

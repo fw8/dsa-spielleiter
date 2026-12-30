@@ -733,7 +733,7 @@ describe("Bilder", () => {
   it("zeigt Szenen erst nach dem Betreten und Figuren erst dort, wo sie sind", () => {
     const { spiel } = aufbau();
     spiel.setzeBilder(["szene-stube", "szene-keller", "npc-ratte"]);
-    expect(spiel.tischSicht().bilder).toEqual({ szenen: { stube: "/bilder/szene-stube.png" }, figuren: [] });
+    expect(spiel.tischSicht().bilder).toEqual({ szenen: { stube: "bilder/szene-stube.png" }, figuren: [] });
     expect(spiel.bildErlaubt("szene-stube")).toBe(true);
     expect(spiel.bildErlaubt("szene-keller")).toBe(false);
     expect(spiel.bildErlaubt("npc-ratte")).toBe(false);
@@ -741,7 +741,7 @@ describe("Bilder", () => {
     spiel.szeneWechseln("keller");
     const bilder = spiel.tischSicht().bilder!;
     expect(Object.keys(bilder.szenen)).toEqual(["stube", "keller"]);
-    expect(bilder.figuren).toEqual([{ name: "Riesenratte", bild: "/bilder/npc-ratte.png", anzahl: 2, besiegt: false }]);
+    expect(bilder.figuren).toEqual([{ name: "Riesenratte", bild: "bilder/npc-ratte.png", anzahl: 2, besiegt: false }]);
     expect(spiel.bildErlaubt("szene-keller")).toBe(true);
     expect(spiel.bildErlaubt("npc-ratte")).toBe(true);
     expect(spiel.bildErlaubt("npc-drache")).toBe(false);

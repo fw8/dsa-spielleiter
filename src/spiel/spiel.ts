@@ -372,7 +372,8 @@ export interface LeitungSicht extends SichtBasis {
   rolle: "leitung";
   spieler: { id: string; name: string; token: string; held?: string; autopilot?: boolean }[];
   /** Trägt der Server ein: die Adresse, unter der die Runde ihn erreicht, und der Link der Bühne (online mit Token). */
-  links?: { basis: string; buehne: string };
+  /** `koppeln`: Der Server hängt an einem Vermittler, ein Bildschirm lässt sich dort per Code zur Bühne machen. */
+  links?: { basis: string; buehne: string; koppeln?: boolean };
 }
 export type Sicht = SpielerSicht | TischSicht | LeitungSicht;
 
@@ -2760,7 +2761,7 @@ export class Spiel {
   private bilderSicht(): BilderSicht | undefined {
     if (this.bilder.size === 0) return undefined;
     const szenen: Record<string, string> = {};
-    for (const id of this.stand.besucht.flatMap((s) => [s, `${s}-nacht`])) if (this.bilder.has(`szene-${id}`)) szenen[id] = `/bilder/szene-${id}.png`;
+    for (const id of this.stand.besucht.flatMap((s) => [s, `${s}-nacht`])) if (this.bilder.has(`szene-${id}`)) szenen[id] = `bilder/szene-${id}.png`;
     // Zu sehen ist, wer ohne Bedingung in der Szene ist oder vom Spielleiter auf die Karte gestellt wurde.
     const hier = this.stand.npcs.filter(
       (n) => n.szeneId === this.stand.aktuelleSzeneId && (!n.bedingung || this.stand.positionen?.[n.id] !== undefined),
@@ -2771,7 +2772,7 @@ export class Spiel {
       figuren.push({
         name: this.vorlage(vorlageId).name,
         // Bilder sind Beiwerk: Wer da ist, steht auch ohne Bild auf der Bühne.
-        ...(this.bilder.has(`npc-${vorlageId}`) ? { bild: `/bilder/npc-${vorlageId}.png` } : {}),
+        ...(this.bilder.has(`npc-${vorlageId}`) ? { bild: `bilder/npc-${vorlageId}.png` } : {}),
         anzahl: gleiche.length,
         besiegt: gleiche.every((n) => n.lebensenergie !== undefined && n.lebensenergie.aktuell <= 0),
       });
@@ -2915,7 +2916,7 @@ export class Spiel {
           id,
           titel,
           beschreibung,
-          bild: this.bilder.has(`zettel-${id}`) ? `/bilder/zettel-${id}.png` : undefined,
+          bild: this.bilder.has(`zettel-${id}`) ? `bilder/zettel-${id}.png` : undefined,
         })),
       anforderungen: this.stand.anforderungen.filter(zeige).map((a) => ({
         id: a.id,

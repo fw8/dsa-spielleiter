@@ -6,6 +6,7 @@
     "start": "pnpm build && tsx src/server/start.ts",
     "server": "tsx src/server/start.ts",
     "spiel": "tsx src/werkzeug/spiel.ts",
+    "vermittler": "tsx src/vermittler/start.ts",
     "build": "vite build",
     "dev:web": "vite",
     "test": "vitest run",

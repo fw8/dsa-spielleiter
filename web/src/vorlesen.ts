@@ -107,7 +107,7 @@ export function useVorlesen(v: Verbindung, an = true) {
     if (ereignisId <= juengste.current) stumm();
     juengste.current = Math.max(juengste.current, ereignisId);
     setGehoert(juengste.current);
-    saetze.forEach((satz, n) => schlange.current.push({ url: `/sprache/${ereignisId}/${n}?${Date.now()}`, satz }));
+    saetze.forEach((satz, n) => schlange.current.push({ url: `sprache/${ereignisId}/${n}?${Date.now()}`, satz }));
     if (!laeuft.current) void weiter();
   };
 

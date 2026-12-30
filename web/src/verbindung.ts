@@ -41,7 +41,11 @@ export function useVerbindung(): Verbindung {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const verbinde = () => {
       const token = new URLSearchParams(location.search).get("t");
-      const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws${token ? `?t=${encodeURIComponent(token)}` : ""}`;
+      // Relativ zur Seite: Hinter dem Vermittler liegt das Spiel unter /s/<kürzel>/, nicht an der Wurzel.
+      const ziel = new URL("ws", document.baseURI);
+      ziel.protocol = ziel.protocol === "https:" ? "wss:" : "ws:";
+      ziel.search = token ? `?t=${encodeURIComponent(token)}` : "";
+      const url = ziel.href;
       const socket = new WebSocket(url);
       ws.current = socket;
       socket.onopen = () => setVerbunden(true);

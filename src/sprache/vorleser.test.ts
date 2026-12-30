@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fuerDieStimme, teileInSaetze, Vorleser } from "./vorleser.js";
+import { alsMp3, fuerDieStimme, teileInSaetze, tonart, Vorleser } from "./vorleser.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -63,5 +63,24 @@ describe("Vorleser", () => {
     v.bereite(2, "Noch ein Satz, der lang genug ist, um für sich allein gesprochen zu werden.");
     await expect(v.hole(1, 0)).rejects.toThrow(/500/);
     expect(String(await v.hole(2, 0))).toBe("ton");
+  });
+
+  it("verkleinert den Ton, wenn es geht, und bleibt sonst beim WAV", async () => {
+    vi.stubGlobal("fetch", async () => new Response("RIFFton"));
+    const satz = "Ein Satz, der lang genug ist, um für sich allein gesprochen zu werden, ganz sicher.";
+    const klein = new Vorleser({ url: "http://x", stimme: "de_male", verkleinere: async (wav) => Buffer.from(`mp3 aus ${wav.length}`) });
+    klein.bereite(1, satz);
+    expect(String(await klein.hole(1, 0))).toBe("mp3 aus 7");
+    expect(tonart((await klein.hole(1, 0))!)).toBe("audio/mpeg");
+
+    const fehler = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const ohne = new Vorleser({ url: "http://x", stimme: "de_male", verkleinere: (wav) => alsMp3(wav, "/gibt/es/nicht/ffmpeg") });
+    ohne.bereite(1, satz);
+    ohne.bereite(2, satz);
+    expect(String(await ohne.hole(1, 0))).toBe("RIFFton");
+    expect(tonart((await ohne.hole(2, 0))!)).toBe("audio/wav");
+    // Gewarnt wird nur einmal.
+    expect(fehler).toHaveBeenCalledTimes(1);
+    fehler.mockRestore();
   });
 });

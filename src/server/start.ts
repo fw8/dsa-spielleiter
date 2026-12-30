@@ -13,12 +13,15 @@ import { Speicher } from "../spiel/speicher.js";
 import { Spiel } from "../spiel/spiel.js";
 import { bindeAnAbenteuer } from "../spiel/zuordnung.js";
 import { existsSync, readdirSync } from "node:fs";
-import { ladeAussprache, starteSprachserver, Vorleser } from "../sprache/vorleser.js";
+import { alsMp3, ladeAussprache, starteSprachserver, Vorleser } from "../sprache/vorleser.js";
 import { musikstuecke } from "./musik.js";
 import { ApiVertreter, ClaudeCodeVertreter } from "../meister/vertreter.js";
 import { MITLAEUFER } from "../spiel/autopilot.js";
 import { erstelleServer } from "./server.js";
 import { bilderordner } from "../werkzeug/spiele.js";
+import { randomBytes } from "node:crypto";
+import { verbindeMitVermittler, type Anschluss } from "../vermittler/anschluss.js";
+import { KUERZEL, neuesKuerzel } from "../vermittler/protokoll.js";
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // Eigene Einstellungen des Rechners (Pfade, Stimme) stehen in einer .env neben package.json; sie gehört nicht ins Repo.
@@ -71,6 +74,8 @@ const vorleser =
         url: sprachUrl,
         stimme: process.env.DSA_STIMME ?? "de_male",
         aussprache: ladeAussprache(process.env.DSA_AUSSPRACHE ?? join(wurzel, "material", "aufbereitet", "aussprache.tsv")),
+        // Als MP3 ist die Stimme etwa ein Sechstel so groß (zählt online); DSA_SPRACHE_FORMAT=wav lässt sie, wie sie kommt.
+        verkleinere: process.env.DSA_SPRACHE_FORMAT === "wav" ? undefined : (wav) => alsMp3(wav),
       })
     : undefined;
 const adressen = Object.values(networkInterfaces())
@@ -79,7 +84,22 @@ const adressen = Object.values(networkInterfaces())
   .map((n) => n!.address);
 // Online über einen Tunnel zum Mac (Tailscale Funnel, Cloudflare Tunnel): DSA_BASIS_URL nennt die Adresse, unter der
 // der Server von außen zu erreichen ist. Dann gelten alle Links dafür, und ohne gültigen Link gibt es nichts zu sehen.
-const oeffentlich = oeffentlicheAdresse(process.env.DSA_BASIS_URL);
+// Oder über den eigenen Vermittler im Netz: DSA_VERMITTLER (Adresse) und DSA_VERMITTLER_TOKEN stehen in der .env,
+// eingeschaltet wird je Start mit DSA_ONLINE=vermittler (`pnpm spiel <name> --vermittler`). Dann verbindet sich dieser
+// Rechner nach außen, und das Spiel liegt dort unter /s/<kürzel>. Das Kürzel bleibt dem Spielstand, damit die Links halten.
+const ueberVermittler = process.env.DSA_ONLINE === "vermittler";
+if (process.env.DSA_ONLINE && !ueberVermittler) throw new Error(`Unbekannter Wert für DSA_ONLINE: ${process.env.DSA_ONLINE} (erwartet: vermittler)`);
+const vermittler = ueberVermittler ? oeffentlicheAdresse(process.env.DSA_VERMITTLER, "DSA_VERMITTLER") : undefined;
+if (ueberVermittler && !vermittler) throw new Error("DSA_VERMITTLER fehlt: die Adresse des Vermittlers (in die .env), z. B. https://spiel.beispiel.org");
+const hostToken = process.env.DSA_VERMITTLER_TOKEN ?? "";
+if (vermittler && !hostToken) throw new Error("DSA_VERMITTLER_TOKEN fehlt: der Token, mit dem sich dieser Rechner beim Vermittler anmeldet (in die .env).");
+let kuerzel = speicher.lies<string>("kuerzel");
+if (vermittler && (!kuerzel || !KUERZEL.test(kuerzel))) {
+  kuerzel = neuesKuerzel((n) => randomBytes(n));
+  speicher.schreibe("kuerzel", kuerzel);
+}
+let anschluss: Anschluss | undefined;
+const oeffentlich = vermittler ? `${vermittler}/s/${kuerzel}` : oeffentlicheAdresse(process.env.DSA_BASIS_URL);
 const basis = oeffentlich ?? `http://${adressen[0] ?? "localhost"}:${port}`;
 
 // Bilder zum Abenteuer liegen wie das übrige Material nur lokal: szene-<szeneId>.png npc-<vorlageId>.png, zettel-<id>.png.
@@ -107,6 +127,7 @@ const { server, leitungToken, buehnenPfad } = erstelleServer({
   vertreter,
   basisUrl: basis,
   online: !!oeffentlich,
+  koppeln: vermittler ? (code, ziel) => anschluss?.koppeln(code, ziel) ?? Promise.resolve(false) : undefined,
   webVerzeichnis: join(wurzel, "web", "dist"),
   bilderVerzeichnis,
   musikVerzeichnis,
@@ -117,7 +138,22 @@ server.listen(port, "0.0.0.0", () => {
   console.log(`Abenteuer: ${abenteuer.titel}`);
   if (!original.regelsystem && (hausregel.length || process.env.DSA_HAUSREGEL)) console.log(`Hausregel in diesem Spielstand: ${hausregel.join(", ") || "aus (steht seit Spielbeginn fest)"}`);
   console.log(`Spielleiter: ${{ api: "Claude-API", "claude-code": "lokales Claude Code", attrappe: "Attrappe, kein Sprachmodell" }[weg]}`);
-  if (oeffentlich) console.log(`Online: von außen erreichbar unter ${oeffentlich} (Tunnel auf Port ${port}); ohne gültigen Link gibt es nichts zu sehen.`);
+  if (vermittler) {
+    let gemeldet: string | undefined;
+    anschluss = verbindeMitVermittler({
+      vermittler,
+      hostToken,
+      kuerzel: kuerzel!,
+      port,
+      // Jede Lage nur einmal melden, nicht bei jedem neuen Versuch.
+      beiStatus: (verbunden, grund) => {
+        const text = verbunden ? "Vermittler: verbunden" : `Vermittler: keine Verbindung${grund ? ` (${grund})` : ""}, neuer Versuch läuft`;
+        if (text !== gemeldet) console.log(text);
+        gemeldet = text;
+      },
+    });
+    console.log(`Online über den Vermittler ${vermittler}; ein Fernseher wird dort mit einem Code zur Bühne (Leitung: "Bühne koppeln").`);
+  } else if (oeffentlich) console.log(`Online: von außen erreichbar unter ${oeffentlich} (Tunnel auf Port ${port}); ohne gültigen Link gibt es nichts zu sehen.`);
   console.log(`Leitung (Spieler anlegen, starten): ${basis}/?t=${leitungToken}`);
   console.log(`Bühne (Fernseher, ohne Bedienung):  ${basis}${buehnenPfad}`);
   console.log(bilder.length > 0 ? `Bilder: ${bilder.length} aus ${bilderVerzeichnis}` : "Bilder: keine");
@@ -132,15 +168,15 @@ server.listen(port, "0.0.0.0", () => {
   void runde.anstossen();
 });
 
-/** Nur Protokoll und Rechner zählen; ein Pfad oder ein Schrägstrich am Ende fällt weg. */
-function oeffentlicheAdresse(angabe: string | undefined): string | undefined {
+/** Protokoll, Rechner und wahlweise ein Pfad (hinter dem Vermittler /s/<kürzel>); der Schrägstrich am Ende fällt weg. */
+function oeffentlicheAdresse(angabe: string | undefined, name = "DSA_BASIS_URL"): string | undefined {
   if (!angabe?.trim()) return undefined;
   let adresse: URL;
   try {
     adresse = new URL(angabe.trim());
   } catch {
-    throw new Error(`DSA_BASIS_URL ist keine Adresse: ${angabe} (erwartet etwa https://mein-mac.beispiel.ts.net)`);
+    throw new Error(`${name} ist keine Adresse: ${angabe} (erwartet etwa https://mein-mac.beispiel.ts.net)`);
   }
-  if (!["http:", "https:"].includes(adresse.protocol)) throw new Error(`DSA_BASIS_URL muss mit http:// oder https:// beginnen: ${angabe}`);
-  return adresse.origin;
+  if (!["http:", "https:"].includes(adresse.protocol)) throw new Error(`${name} muss mit http:// oder https:// beginnen: ${angabe}`);
+  return adresse.origin + adresse.pathname.replace(/\/+$/, "");
 }

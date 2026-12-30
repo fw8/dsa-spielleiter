@@ -212,8 +212,8 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   steht für sich, ohne Sitzung. Weg wie beim Spielleiter (`src/meister/vertreter.ts`): Claude Code, API oder bei der Attrappe "Ich folge den anderen";
   Modell `DSA_AUTOPILOT_MODELL` (Standard `claude-haiku-5-5`, etwa 2,5 s je Ansage). Ansagen stehen als "Name (Autopilot)" im Verlauf, der Spielleiter
   sieht es im Stand und an der Aussage und soll den Helden nicht allein vor Folgenreiches stellen. Die Bühne zeigt "Autopilot" am Helden.
-- Online (seit 28.12.2026, Anleitung `docs/online.md`): Zugang von außen über einen Tunnel zum Mac (gewünscht Tailscale Funnel), kein eigener Server im
-  Netz, weil Stimme und Claude-Code-Login auf dem Mac bleiben. `DSA_BASIS_URL` bzw. `pnpm spiel <name> --online <adresse>` (oder `basisUrl` in
+- Online (seit 28.12.2026, Anleitung `docs/online.md`): Zugang von außen über einen Tunnel zum Mac (Tailscale Funnel, oder seit 30.12.2026 der eigene
+  Vermittler, siehe dort); der Spielserver bleibt auf dem Mac, weil Stimme und Claude-Code-Login dort bleiben. `DSA_BASIS_URL` bzw. `pnpm spiel <name> --online <adresse>` (oder `basisUrl` in
   `spiele/<name>.json`) schaltet den Online-Betrieb ein (`online` in `erstelleServer`): Links und QR-Codes mit der öffentlichen Adresse, die Bühne braucht
   dann ihren eigenen Token (`buehne` im Spielstand), und `/bilder`, `/sprache`, `/musik` gibt es nur mit dem Cookie, das die Seite beim Öffnen eines
   gültigen Links setzt (Wert ist der Token, also mit dem Spieler entfernt). Ohne die Angabe bleibt im WLAN alles offen wie zuvor. Token haben 16 Bytes
@@ -222,7 +222,19 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   wie die Bühne (`web/src/vorlesen.ts`: `useVorlesen`, `useMusik`). `vorlesen`/`vorgelesen` nimmt der Server deshalb von jeder Ansicht; Würfelkarten
   warten auf alle, die vorlesen, höchstens aber nach Textlänge (20 s plus 100 ms je Zeichen) statt fest zwei Minuten. "▶ vorlesen" spielt am eigenen
   Gerät, wenn es Ton hat, sonst auf der Bühne. Gespräch der Spieler über einen gewöhnlichen Anruf daneben, nicht selbst bauen. Geprüft lokal im Browser
-  (WebKit), noch nicht über einen echten Tunnel; Funnel muss im Tailnet erst freigeschaltet sein. Zurückgestellt: Stimme kleiner als WAV.
+  (WebKit) und am 28.12.2026 über Funnel (Seite und Zugangssperre über den öffentlichen Eingang), aber noch keinen Abend lang gespielt.
+- Vermittler (seit 30.12.2026, Wunsch des Nutzers, Anleitung `docs/online.md`): eigener kleiner Dienst im Netz statt Funnel (`src/vermittler/`, `pnpm vermittler`,
+  Image und Beispiel-Manifest in `deploy/vermittler/`). Er bleibt dumm: kennt keinen Spielstand und keine Rollen, reicht nur GET und WebSocket weiter; Token, Cookie
+  und Rollen prüft weiter der Spielserver. Der Host verbindet sich nach außen (`anschluss.ts`, Host-Token) und spielt jede Anfrage gegen `127.0.0.1:<port>` ab,
+  `server.ts` weiß davon nichts. Adressen `https://<name>/s/<kürzel>/?t=…`; das Kürzel wird einmal gewürfelt und bleibt im Spielstand (`kuerzel`). Deshalb sind alle
+  Adressen der Oberfläche relativ zur Seite (Vite `base: "./"`, Sichten nennen `bilder/…` ohne Schrägstrich vorn), und das Cookie gilt nur für den Pfad des Spiels.
+  Einschalten: `DSA_VERMITTLER` und `DSA_VERMITTLER_TOKEN` in der `.env`, dann `pnpm spiel <name> --vermittler` (`DSA_ONLINE=vermittler`, oder `"vermittler": true` am Spiel).
+  Bühne koppeln: Die Wurzel des Vermittlers zeigt einem Bildschirm einen Code aus vier Buchstaben, die Leitung tippt ihn ein (`buehne_koppeln`), der Bildschirm wechselt
+  zum Bühnen-Link. Bewusst keine Liste laufender Spiele (verriete sie, samt Bühne mit Bildern). Ist der Host weg: Pausenseite (503), WebSockets schließen mit 1013 und
+  verbinden neu. Vorerst ein Host-Token für alle Hosts; genau eine Instanz, weil der Zustand nur im Speicher liegt. Geprüft lokal im Browser (WebKit); noch nicht
+  im Cluster ausgerollt, Image noch nie gebaut (kein Docker auf dem Mac). Echte Namen, Registry und Token gehören nicht ins öffentliche Repo.
+- Stimme als MP3 (seit 30.12.2026): Der Vorleser wandelt mit `ffmpeg` nach MP3 mono 64 kbit/s (`alsMp3` in `src/sprache/vorleser.ts`, gemessen 8 statt 48 kB je Sekunde),
+  ohne `ffmpeg` bleibt es WAV; `DSA_SPRACHE_FORMAT=wav` schaltet es ab.
 - Würfelkarten nach der Erzählung (seit 26.12.2026): Der Spielleiter fordert Würfe an, bevor er erzählt. `server.ts` zeigt Spielern und Tisch Karte
   und Verlaufszeile erst, wenn sein Zug zu Ende ist und jede Bühne mit freigegebenem Ton fertig gelesen hat (Nachrichten `vorlesen`,
   `vorgelesen`; höchstens so lange, wie der Text etwa dauert, siehe Online). Die Leitung sieht sie sofort.

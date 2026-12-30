@@ -3,6 +3,8 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   root: "web",
+  // Alle Adressen relativ zur Seite: Hinter dem Vermittler liegt das Spiel unter /s/<kürzel>/.
+  base: "./",
   plugins: [react()],
   build: { outDir: "dist", emptyOutDir: true },
   // `pnpm dev:web` neben dem laufenden Server: Spielverbindung durchreichen.

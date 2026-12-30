@@ -933,6 +933,7 @@ function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
   const [name, setName] = useState("");
   const bildschau = useBildschau();
   const [kopiert, setKopiert] = useState("");
+  const [koppelcode, setKoppelcode] = useState("");
   // Die Adresse, unter der die Runde den Server erreicht (online die öffentliche), nicht die, unter der die Leitung ihn gerade offen hat.
   const basis = sicht.links?.basis || location.origin;
   const link = (token: string) => `${basis}/?t=${token}`;
@@ -1027,6 +1028,26 @@ function LeitungAnsicht({ v, sicht }: { v: Verbindung; sicht: LeitungSicht }) {
               {kopiert === "buehne" ? "Kopiert" : "Link kopieren"}
             </button>
           </div>
+          {sicht.links?.koppeln && (
+            <form
+              className="zeile koppeln"
+              onSubmit={(e) => {
+                e.preventDefault();
+                v.sende({ typ: "buehne_koppeln", code: koppelcode.trim() });
+                setKoppelcode("");
+              }}
+            >
+              <span className="leise">
+                Bühne koppeln: Der Fernseher öffnet{" "}
+                <a className="link" href={new URL("/", basis).href} target="_blank" rel="noreferrer">
+                  {new URL("/", basis).host}
+                </a>{" "}
+                und zeigt einen Code.
+              </span>
+              <input value={koppelcode} placeholder="Code" maxLength={4} size={6} autoCapitalize="characters" autoComplete="off" onChange={(e) => setKoppelcode(e.target.value.toUpperCase())} />
+              <button disabled={koppelcode.trim().length !== 4}>Koppeln</button>
+            </form>
+          )}
           {sicht.spieler.length > 0 && (
             <div className="zeile">
               <span className="leise">Zum Einchecken: Die Bühne zeigt die Codes aller, die ihr Handy noch nicht verbunden haben.</span>

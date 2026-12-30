@@ -9,7 +9,7 @@ import type { HeldEingabe } from "../spiel/heldenerschaffung.js";
 import type { Runde } from "../spiel/runde.js";
 import type { Speicher } from "../spiel/speicher.js";
 import { Autopilot, MITLAEUFER, type Vertreter } from "../spiel/autopilot.js";
-import type { Vorleser } from "../sprache/vorleser.js";
+import { tonart, type Vorleser } from "../sprache/vorleser.js";
 import { regelwerk } from "../regeln/regelwerk.js";
 import { sichtbar, type Sicht, type Spiel } from "../spiel/spiel.js";
 import { MUSIK_MIME, MUSIKSTUFEN, Musikwahl, type Musikstufe } from "./musik.js";
@@ -61,6 +61,11 @@ export interface ServerTeile {
    * und Musik gibt es nur für Ansichten, die mit einem gültigen Link geöffnet wurden.
    */
   online?: boolean;
+  /**
+   * Hinter dem Vermittler: macht den Bildschirm, der dort unter `code` wartet, zur Bühne (`ziel` ist der Link der Bühne
+   * ab der Basisadresse). `false`: Unter dem Code wartet keiner. Fehlt die Angabe, gibt es kein Koppeln.
+   */
+  koppeln?: (code: string, ziel: string) => Promise<boolean>;
   /** Verzeichnis mit der gebauten Oberfläche. */
   webVerzeichnis: string;
   /** Verzeichnis mit den Bildern zum Abenteuer (`szene-<id>.png`, `npc-<id>.png`). */
@@ -76,7 +81,7 @@ export interface ServerTeile {
  * sieht, entscheidet allein der Token im Link: Spieler, Leitung oder die Bühne,
  * der gemeinsame Bildschirm (im WLAN ohne Token, online mit eigenem).
  */
-export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vertreter = MITLAEUFER, basisUrl, online = false, webVerzeichnis, bilderVerzeichnis, musikVerzeichnis, musikOrdner }: ServerTeile): {
+export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vertreter = MITLAEUFER, basisUrl, online = false, koppeln, webVerzeichnis, bilderVerzeichnis, musikVerzeichnis, musikOrdner }: ServerTeile): {
   server: Server;
   leitungToken: string;
   /** Link der Bühne ab der Basisadresse: online mit Token, sonst "/". */
@@ -104,6 +109,8 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
   // Bilder, Stimme und Musik holt der Browser ohne den Token aus dem Link. Online weist er sich dafür mit einem
   // Cookie aus, das er beim Öffnen eines gültigen Links bekommt. Der Name gehört zu diesem Spiel, damit sich
   // mehrere Spiele unter derselben Adresse (andere Ports) nicht in die Quere kommen.
+  // Liegt das Spiel unter einem Pfad (Vermittler: /s/<kürzel>), gilt das Cookie nur dort.
+  const cookiePfad = `${basisUrl ? new URL(basisUrl).pathname.replace(/\/+$/, "") : ""}/`;
   const cookieName = `dsa_${createHash("sha256").update(leitungToken).digest("hex").slice(0, 8)}`;
   const hatZugang = (kopf: string | undefined): boolean => {
     if (!online) return true;
@@ -131,7 +138,7 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
         return;
       }
       ton.then(
-        (wav) => res.writeHead(200, { "content-type": "audio/wav", "content-length": wav.length, "cache-control": "no-store" }).end(wav),
+        (daten) => res.writeHead(200, { "content-type": tonart(daten), "content-length": daten.length, "cache-control": "no-store" }).end(daten),
         (err) => {
           console.error(`Sprachausgabe: ${err instanceof Error ? err.message : err}`);
           res.writeHead(503).end();
@@ -203,7 +210,7 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
       kopf["cache-control"] = "no-store";
       const token = adresse.searchParams.get("t");
       if (online && token && rolleVon(token)) {
-        kopf["set-cookie"] = `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Lax${basisUrl?.startsWith("https:") ? "; Secure" : ""}`;
+        kopf["set-cookie"] = `${cookieName}=${token}; Path=${cookiePfad}; HttpOnly; SameSite=Lax${basisUrl?.startsWith("https:") ? "; Secure" : ""}`;
       }
     }
     res.writeHead(200, kopf);
@@ -263,7 +270,7 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
     musik: musikwahl.gibtEs ? { stueck: musikwahl.waehle(spiel.musikwunsch()), stufe: musikstufe } : undefined,
   });
   const sicht = (v: Verbindung): Sicht => {
-    if (v.rolle === "leitung") return { ...spiel.leitungSicht(), ...drumherum(v), links: { basis: basisUrl ?? "", buehne: `${basisUrl ?? ""}${buehnenPfad}` } };
+    if (v.rolle === "leitung") return { ...spiel.leitungSicht(), ...drumherum(v), links: { basis: basisUrl ?? "", buehne: `${basisUrl ?? ""}${buehnenPfad}`, ...(koppeln ? { koppeln: true } : {}) } };
     const s = v.rolle === "spieler" && v.spielerId ? spiel.spielerSicht(v.spielerId) : spiel.tischSicht();
     return { ...s, nacht: nachtNoch(s.nacht), ...drumherum(v), ...(zurueckgehalten.length ? { anforderungen: [] } : {}) };
   };
@@ -458,6 +465,16 @@ export function erstelleServer({ spiel, runde, meister, speicher, vorleser, vert
           return spiel.starten();
         case "anforderung_abbrechen":
           return spiel.anforderungAbbrechen(ganzzahl(n.anforderungId));
+        case "buehne_koppeln": {
+          if (!koppeln) throw new Error("Koppeln gibt es nur über den Vermittler.");
+          const code = text(n.code, 8).toUpperCase();
+          if (!/^[A-Z]{4}$/.test(code)) throw new Error("Der Code hat vier Buchstaben.");
+          void koppeln(code, buehnenPfad).then(
+            (ok) => sende(v, ok ? { typ: "hinweis", text: "Der Bildschirm zeigt jetzt die Bühne." } : { typ: "fehler", text: `Unter dem Code ${code} wartet gerade kein Bildschirm.` }),
+            () => sende(v, { typ: "fehler", text: "Das Koppeln ist gescheitert." }),
+          );
+          return;
+        }
         case "qr_zeigen": {
           const alle = spiel.leitungSicht().spieler.map((s) => s.id);
           // Ohne Angabe alle auf einmal (Einchecken), außer wer sein Handy schon verbunden hat.

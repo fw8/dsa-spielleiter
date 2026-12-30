@@ -14,6 +14,8 @@ export interface Spieleintrag {
   meister: string;
   /** Öffentliche Adresse, wenn dieses Spiel immer über einen Tunnel läuft (siehe docs/online.md); sonst je Start mit --online. */
   basisUrl?: string;
+  /** Dieses Spiel läuft immer über den eigenen Vermittler (Adresse und Token in der .env); sonst je Start mit --vermittler. */
+  vermittler?: boolean;
 }
 
 export interface Wunsch {
@@ -24,6 +26,8 @@ export interface Wunsch {
   meister?: string;
   /** Gilt nur für diesen Start und wird nicht gemerkt. */
   online?: string;
+  /** Gilt nur für diesen Start: über den eigenen Vermittler. */
+  vermittler?: boolean;
 }
 
 export class Spiele {

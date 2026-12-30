@@ -66,6 +66,8 @@ export type VomClient =
   | { typ: "nochmal_vorlesen"; ereignisId: number }
   /** Zeigt (oder verbirgt) den Link eines Spielers als QR-Code auf der Bühne; ohne `spielerId` die Links aller. */
   | { typ: "qr_zeigen"; spielerId?: string; an: boolean }
+  /** Nur die Leitung, nur hinter dem Vermittler: Der Bildschirm, der dort diesen Code zeigt, wird zur Bühne. */
+  | { typ: "buehne_koppeln"; code: string }
   | { typ: "erneut" };
 
 export interface QrCode {
