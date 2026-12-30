@@ -88,6 +88,8 @@ eigenen Rechner. Der verbindet sich nach außen zum Vermittler, braucht also kei
 ### Einrichten (einmal)
 
 1. Image bauen und in die eigene Registry schieben: `docker build -f deploy/vermittler/Dockerfile -t <image> .`
+   Auf GitHub erledigt das der Workflow `.github/workflows/vermittler.yml` (Ziel `ghcr.io/<besitzer>/spielleiter-vermittler`);
+   das Paket dort einmal auf öffentlich stellen oder dem Cluster ein Pull-Secret geben.
 2. Host-Token als Secret anlegen und `deploy/vermittler/vermittler.beispiel.yaml` mit eigenem Namen, Image und
    Aussteller anwenden. Genau eine Instanz, denn wer unter welchem Kürzel hängt, steht nur im Speicher. Der Ingress
    muss WebSockets lange offen lassen.

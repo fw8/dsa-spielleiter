@@ -1,34 +1,35 @@
-# Beispiel für Kubernetes (k3s mit Traefik und cert-manager). Vor dem Anwenden ersetzen:
+# Beispiel für Kubernetes mit ingress-nginx und cert-manager. Vor dem Anwenden ersetzen:
 #   spiel.beispiel.org        der eigene DNS-Name
-#   registry.beispiel.org/... das eigene Image (siehe Dockerfile)
+#   registry.beispiel.org/... das eigene Image (siehe Dockerfile und .github/workflows/vermittler.yml)
 #   letsencrypt               der eigene ClusterIssuer
+# Den Namensraum vorher anlegen: kubectl create namespace spielleiter
 # Den Host-Token nicht in diese Datei schreiben, sondern so anlegen:
-#   kubectl -n dsa create secret generic dsa-vermittler --from-literal=token="$(openssl rand -hex 24)"
+#   kubectl -n spielleiter create secret generic spielleiter-vermittler --from-literal=token="$(openssl rand -hex 24)"
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: dsa-vermittler
-  namespace: dsa
+  name: spielleiter-vermittler
+  namespace: spielleiter
 spec:
   # Genau eine Instanz: Welcher Host unter welchem Kürzel hängt, steht nur im Speicher.
   replicas: 1
   strategy:
     type: Recreate
   selector:
-    matchLabels: { app: dsa-vermittler }
+    matchLabels: { app: spielleiter-vermittler }
   template:
     metadata:
-      labels: { app: dsa-vermittler }
+      labels: { app: spielleiter-vermittler }
     spec:
       containers:
         - name: vermittler
-          image: registry.beispiel.org/dsa-vermittler:1
+          image: registry.beispiel.org/spielleiter-vermittler:1
           ports:
             - containerPort: 8080
           env:
             - name: VERMITTLER_TOKEN
               valueFrom:
-                secretKeyRef: { name: dsa-vermittler, key: token }
+                secretKeyRef: { name: spielleiter-vermittler, key: token }
           readinessProbe:
             httpGet: { path: /healthz, port: 8080 }
           livenessProbe:
@@ -44,10 +45,10 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: dsa-vermittler
-  namespace: dsa
+  name: spielleiter-vermittler
+  namespace: spielleiter
 spec:
-  selector: { app: dsa-vermittler }
+  selector: { app: spielleiter-vermittler }
   ports:
     - port: 80
       targetPort: 8080
@@ -55,17 +56,20 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: dsa-vermittler
-  namespace: dsa
+  name: spielleiter-vermittler
+  namespace: spielleiter
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt
-    # Mit ingress-nginx statt Traefik: WebSockets (Tunnel und Spiel) bleiben stundenlang offen.
-    # nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-    # nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    # WebSockets (Tunnel und Spiel) bleiben stundenlang offen; ohne das trennt nginx sie nach einer Minute Stille.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    # Musik und Stimme nicht zwischenpuffern, sondern durchreichen.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
 spec:
+  ingressClassName: nginx
   tls:
     - hosts: [spiel.beispiel.org]
-      secretName: dsa-vermittler-tls
+      secretName: spielleiter-vermittler-tls
   rules:
     - host: spiel.beispiel.org
       http:
@@ -74,5 +78,5 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: dsa-vermittler
+                name: spielleiter-vermittler
                 port: { number: 80 }

@@ -53,10 +53,10 @@ export function App() {
 
 /** Titel des Browserfensters: Damit man Leitung, Bühne und die Spieler in Reitern und Fenstern auseinanderhält. */
 function fenstertitel(sicht: Sicht | undefined): string {
-  if (!sicht) return "Das Schwarze Auge";
-  if (sicht.rolle === "leitung") return "DSA Leitung";
-  if (sicht.rolle === "tisch") return "DSA Bühne";
-  return `DSA ${sicht.figur?.name ?? sicht.spieler.name}`;
+  if (!sicht) return "Spielleiter";
+  // Die Rolle zuerst (ein schmaler Reiter zeigt nur den Anfang), dann das Abenteuer, das laufende Spiele unterscheidet.
+  const wer = sicht.rolle === "leitung" ? "Leitung" : sicht.rolle === "tisch" ? "Bühne" : (sicht.figur?.name ?? sicht.spieler.name);
+  return `${wer} · ${sicht.abenteuer}`;
 }
 
 /** Solange eine Bühne mit Ton zuhört, lässt sich jede Erzählung dort noch einmal vorlesen. */

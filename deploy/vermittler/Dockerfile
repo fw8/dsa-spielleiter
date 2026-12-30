@@ -1,5 +1,5 @@
 # Der Vermittler als kleines Image: eine gebündelte Datei, nichts vom Spiel selbst.
-# Bauen aus dem Projektordner:  docker build -f deploy/vermittler/Dockerfile -t <registry>/dsa-vermittler:<version> .
+# Bauen aus dem Projektordner:  docker build -f deploy/vermittler/Dockerfile -t <registry>/spielleiter-vermittler:<version> .
 FROM node:22-alpine AS bau
 WORKDIR /bau
 RUN npm install --no-save ws@^8 esbuild@^0.25

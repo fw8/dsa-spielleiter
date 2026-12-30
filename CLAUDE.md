@@ -1,6 +1,7 @@
-# KI-Spielleiter für DSA
+# KI-Spielleiter
 
-KI-gestützter Spielleiter für Das Schwarze Auge: führt Abenteuer, spielt NPCs,
+KI-gestützter Spielleiter, gebaut für Das Schwarze Auge (Repo `fw8/ki-spielleiter`, bis 30.12.2026 `dsa-spielleiter`; die
+Einstellungen heißen weiter `DSA_…`): führt Abenteuer, spielt NPCs,
 übernimmt Buchhaltung und Regelarbeit. Gewürfelt wird am Handy: Der Spieler tippt auf seine
 Würfelkarte, der Server würfelt für ihn.
 
