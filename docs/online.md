@@ -117,5 +117,6 @@ gilt für diesen Start; dauerhaft mit `"vermittler": true` in `spiele/<name>.jso
   aber kein laufendes übernehmen (je Kürzel ein Host).
 
 Geprüft lokal (Vermittler und Spiel auf demselben Rechner, WebKit): Leitung, Handy mit Ton, Koppeln, Musik, Stimme
-als MP3, Neustart des Spielservers. Noch nicht in einem Cluster ausgerollt, das Image noch nicht gebaut.
+als MP3, Neustart des Spielservers. Am 30.12.2026 in einem Cluster hinter ingress-nginx ausgerollt und von außen geprüft
+(Zertifikat, Zugangssperre, Musik, WebSocket, Koppeln); noch keinen Abend lang darüber gespielt.
 

@@ -232,8 +232,10 @@ Systemprompt (`src/meister/prompt.ts`); Würfe und Zustand des Servers verdreht 
   Einschalten: `DSA_VERMITTLER` und `DSA_VERMITTLER_TOKEN` in der `.env`, dann `pnpm spiel <name> --vermittler` (`DSA_ONLINE=vermittler`, oder `"vermittler": true` am Spiel).
   Bühne koppeln: Die Wurzel des Vermittlers zeigt einem Bildschirm einen Code aus vier Buchstaben, die Leitung tippt ihn ein (`buehne_koppeln`), der Bildschirm wechselt
   zum Bühnen-Link. Bewusst keine Liste laufender Spiele (verriete sie, samt Bühne mit Bildern). Ist der Host weg: Pausenseite (503), WebSockets schließen mit 1013 und
-  verbinden neu. Vorerst ein Host-Token für alle Hosts; genau eine Instanz, weil der Zustand nur im Speicher liegt. Geprüft lokal im Browser (WebKit); noch nicht
-  im Cluster ausgerollt, Image noch nie gebaut (kein Docker auf dem Mac). Echte Namen, Registry und Token gehören nicht ins öffentliche Repo.
+  verbinden neu. Vorerst ein Host-Token für alle Hosts; genau eine Instanz, weil der Zustand nur im Speicher liegt. Geprüft lokal im Browser (WebKit). Seit
+  30.12.2026 ausgerollt auf dem eigenen Cluster des Nutzers (ingress-nginx, cert-manager); das Image baut `.github/workflows/vermittler.yml` nach
+  `ghcr.io/<besitzer>/spielleiter-vermittler` (kein Docker auf dem Mac). Dort von außen geprüft: Zertifikat, Seite, Cookie, Sperre, Musik mit Teilabruf, WebSocket,
+  Koppeln; noch nicht am Handy über Mobilfunk oder am Fernseher. Echte Namen und Token stehen nur in `deploy/lokal/` und `.env` (beide ignoriert), nie im Repo.
 - Stimme als MP3 (seit 30.12.2026): Der Vorleser wandelt mit `ffmpeg` nach MP3 mono 64 kbit/s (`alsMp3` in `src/sprache/vorleser.ts`, gemessen 8 statt 48 kB je Sekunde),
   ohne `ffmpeg` bleibt es WAV; `DSA_SPRACHE_FORMAT=wav` schaltet es ab.
 - Würfelkarten nach der Erzählung (seit 26.12.2026): Der Spielleiter fordert Würfe an, bevor er erzählt. `server.ts` zeigt Spielern und Tisch Karte
